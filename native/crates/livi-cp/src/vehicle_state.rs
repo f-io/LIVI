@@ -956,7 +956,11 @@ impl VehicleState {
         let current =
             |source: &RadioSource| Value::String(source.current.clone().unwrap_or_default());
         let dab_off = !radio.available || radio.dab.stations.is_empty();
-        let state = if radio.playing { PLAYING } else { PAUSED };
+        let state = if radio.selected && radio.playing {
+            PLAYING
+        } else {
+            PAUSED
+        };
         let mut changed = Vec::new();
         self.car_sets(RADIO_DISABLED, Value::Bool(dab_off), &mut changed);
         self.car_sets(RADIO_ITEMS, items(&radio.dab, RadioBand::Dab), &mut changed);
@@ -968,19 +972,17 @@ impl VehicleState {
         if let Some(khz) = radio.frequency {
             self.car_sets(FM_FREQUENCY, Value::Int(i64::from(khz)), &mut changed);
         }
-        self.car_sets(
-            NOW_PLAYING_SOURCE,
-            Value::str(radio.band.source()),
-            &mut changed,
-        );
-        self.car_sets(NOW_PLAYING_TITLE, Value::str(&radio.title), &mut changed);
-        self.car_sets(NOW_PLAYING_ARTIST, Value::str(&radio.artist), &mut changed);
-        self.car_sets(NOW_PLAYING_ALBUM, Value::str(&radio.album), &mut changed);
-        self.car_sets(
-            NOW_PLAYING_ARTWORK,
-            Value::Data(radio.artwork.clone()),
-            &mut changed,
-        );
+        let shown = |text: &str| Value::str(if radio.selected { text } else { "" });
+        self.car_sets(NOW_PLAYING_SOURCE, shown(radio.band.source()), &mut changed);
+        self.car_sets(NOW_PLAYING_TITLE, shown(&radio.title), &mut changed);
+        self.car_sets(NOW_PLAYING_ARTIST, shown(&radio.artist), &mut changed);
+        self.car_sets(NOW_PLAYING_ALBUM, shown(&radio.album), &mut changed);
+        let artwork = if radio.selected {
+            radio.artwork.clone()
+        } else {
+            Vec::new()
+        };
+        self.car_sets(NOW_PLAYING_ARTWORK, Value::Data(artwork), &mut changed);
         self.car_sets(PLAYBACK_STATE, Value::Int(state), &mut changed);
         update_notify(changed).into_iter().collect()
     }

@@ -122,6 +122,7 @@ fn radio(dab: &Dab, fm: &Fm, before: RadioBand) -> Radio {
     let fm_khz = fm.station.or(fm.last_station);
     Radio {
         available: dab.receiver.is_some(),
+        selected: dab.receiver.is_some() && (dab.active || fm.active),
         dab: RadioSource {
             stations: dab
                 .stations
@@ -255,6 +256,22 @@ mod tests {
         assert_eq!(r.title, "Dlf");
         assert_eq!(r.album, "DR Deutschland");
         assert!(!r.playing);
+        assert!(!r.selected, "a stopped radio is no source for the phone");
+    }
+
+    #[test]
+    fn the_radio_is_the_source_only_when_chosen_and_present() {
+        let chosen = Dab {
+            receiver: Some("stick".into()),
+            active: true,
+            ..Default::default()
+        };
+        assert!(radio(&chosen, &Fm::default(), RadioBand::Dab).selected);
+        let absent = Dab {
+            receiver: None,
+            ..chosen
+        };
+        assert!(!radio(&absent, &Fm::default(), RadioBand::Dab).selected);
     }
 
     #[test]

@@ -7,6 +7,7 @@ use super::*;
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Radio {
     pub available: bool,
+    pub selected: bool,
     pub dab: RadioSource,
     pub fm: RadioSource,
     pub band: RadioBand,
@@ -236,7 +237,7 @@ pub(super) fn now_playing() -> Accessory {
                     0x3200_0023,
                     "currentMediaSource",
                     String,
-                    Value::str(RADIO_SOURCE),
+                    Value::str(""),
                 ),
                 car(
                     NOW_PLAYING_TITLE,

@@ -1751,6 +1751,7 @@ fn the_radio_reaches_the_phone_as_updates() {
     state.handle(Lane::High, &command("registerRequest", Value::Array(iids)));
     let radio = Radio {
         available: true,
+        selected: true,
         dab: RadioSource {
             stations: vec![
                 RadioStation {
@@ -1804,10 +1805,7 @@ fn the_radio_reaches_the_phone_as_updates() {
     assert_eq!(value(RADIO_DISABLED), Some(&Value::Bool(false)));
     assert_eq!(value(FM_DISABLED), Some(&Value::Bool(false)));
     assert_eq!(value(FM_FREQUENCY), Some(&Value::Int(99_100)));
-    assert!(
-        value(NOW_PLAYING_SOURCE).is_none(),
-        "DAB was the source already"
-    );
+    assert_eq!(value(NOW_PLAYING_SOURCE), Some(&Value::str("DAB")));
     let fm = value(FM_ITEMS).and_then(Value::as_array).unwrap();
     assert_eq!(
         fm[0].get("mediaItemType").and_then(Value::as_str),
@@ -1892,6 +1890,21 @@ fn the_radio_reaches_the_phone_as_updates() {
         update.get("values"),
         Some(&by_iid(&[(NOW_PLAYING_SOURCE, Value::str("FM"))]))
     );
+    let left = state.set_radio(&Radio {
+        selected: false,
+        ..on_fm
+    });
+    let update = opened(&left[0].1);
+    let values = update.get("values").and_then(Value::as_dict).unwrap();
+    let value = |iid| {
+        values
+            .iter()
+            .find(|(k, _)| k.as_int() == Some(iid))
+            .map(|(_, v)| v)
+    };
+    assert_eq!(value(NOW_PLAYING_SOURCE), Some(&Value::str("")));
+    assert_eq!(value(NOW_PLAYING_TITLE), Some(&Value::str("")));
+    assert_eq!(value(PLAYBACK_STATE), Some(&Value::Int(PAUSED)));
     assert_eq!(shown(&Value::Data(vec![0; 3])), "3 B");
     assert_eq!(shown(&Value::Array(vec![Value::Null; 5])), "5 items");
 }
