@@ -18,6 +18,7 @@ pub mod hfp;
 pub mod ident;
 pub mod livi_sock;
 pub mod net;
+pub mod pairing;
 pub mod privileged;
 pub mod reconnect;
 pub mod sco;

@@ -152,7 +152,10 @@ impl Projection {
                         .insert(instance_id, serial);
                 }
             }
-            AaHelperEvent::Input { .. } | AaHelperEvent::AaSession { .. } => {}
+            AaHelperEvent::Input { .. }
+            | AaHelperEvent::AaSession { .. }
+            | AaHelperEvent::Pairing { .. }
+            | AaHelperEvent::PairingDone { .. } => {}
         }
     }
 

@@ -177,7 +177,6 @@ pub(super) fn render_screen(c: &mut Controller, s: &SettingsState, state: &Value
         Some(b) => Screen::List {
             title: b.title(&c.strings),
             rows: b.rows(&c.strings),
-            dialog: None,
         },
         None => screen,
     };
@@ -187,14 +186,8 @@ pub(super) fn render_screen(c: &mut Controller, s: &SettingsState, state: &Value
     s.set_hue_label(c.strings.t("settings.colorHue", "Hue").into());
     s.set_saturation_label(c.strings.t("settings.colorSaturation", "Saturation").into());
     s.set_lightness_label(c.strings.t("settings.colorLightness", "Lightness").into());
-    s.set_dialog_open(false);
     match screen {
-        Screen::List {
-            title,
-            rows,
-            dialog,
-        } => {
-            show_dialog(c, s, dialog);
+        Screen::List { title, rows } => {
             s.set_title(title.into());
             let mut focus_rows = Vec::new();
             let data: Vec<RowData> = rows

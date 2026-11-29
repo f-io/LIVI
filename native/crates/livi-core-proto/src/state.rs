@@ -31,7 +31,24 @@ pub struct State {
     pub dab: Dab,
     #[serde(default)]
     pub fm: Fm,
+    #[serde(default)]
+    pub interaction: Option<Interaction>,
     pub config: Config,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Interaction {
+    Pairing {
+        id: u32,
+        name: String,
+        mac: String,
+        passkey: Option<u32>,
+    },
 }
 
 impl State {
@@ -55,6 +72,7 @@ impl State {
             "cluster" => self.cluster = read(value)?,
             "dab" => self.dab = read(value)?,
             "fm" => self.fm = read(value)?,
+            "interaction" => self.interaction = read(value)?,
             "config" => self.config = read(value)?,
             _ => return Err(format!("unknown section {section}")),
         }
@@ -192,6 +210,8 @@ pub struct Release {
     pub run: String,
     pub url: Option<String>,
 }
+
+pub const UPDATE_ABORTED: &str = "Aborted";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

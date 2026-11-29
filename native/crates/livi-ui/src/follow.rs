@@ -40,6 +40,10 @@ pub enum Update {
     Mirrored(bool),
     Held(bool),
     ScreenMm(Option<(u32, u32)>),
+    Ask(
+        Option<livi_core_proto::state::Interaction>,
+        Box<livi_core_proto::state::Update>,
+    ),
 }
 
 #[derive(Default)]
@@ -64,6 +68,10 @@ pub struct Follow {
     mirrored: Option<bool>,
     held: Option<bool>,
     screen_mm: Option<Option<(u32, u32)>>,
+    ask: Option<(
+        Option<livi_core_proto::state::Interaction>,
+        livi_core_proto::state::Update,
+    )>,
 }
 
 impl Follow {
@@ -111,6 +119,13 @@ impl Follow {
             if self.held != Some(held) {
                 self.held = Some(held);
                 out.push(Update::Held(held));
+            }
+        }
+        if hit("interaction") || hit("update") {
+            let ask = (state.interaction.clone(), state.update.clone());
+            if self.ask.as_ref() != Some(&ask) {
+                out.push(Update::Ask(ask.0.clone(), Box::new(ask.1.clone())));
+                self.ask = Some(ask);
             }
         }
         if hit("front") {

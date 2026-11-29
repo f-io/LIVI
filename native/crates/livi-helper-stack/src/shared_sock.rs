@@ -14,6 +14,7 @@ use zbus::OwnedVariant;
 
 use crate::BtError;
 use crate::livi_sock::{Broadcaster, Bus};
+use crate::pairing::Pairing;
 
 #[cfg(feature = "bluez")]
 const WAKE_UUID: &str = "0000111f-0000-1000-8000-00805f9b34fb";
@@ -29,6 +30,7 @@ pub struct SharedSockDeps {
     pub set_playback_status: SetPlaybackStatus,
     pub deauth_dongle: Option<fn() -> Option<usize>>,
     pub bluetooth: Option<Bluetooth>,
+    pub pairing: Pairing,
 }
 
 pub async fn serve(path: &Path, bus: Option<Bus>, deps: SharedSockDeps) -> io::Result<()> {
@@ -80,6 +82,14 @@ async fn handle(
                     .unwrap_or_else(|e| err_json(&e.to_string()))
             }
             (None, None) => err_json("bluetooth unavailable on this platform"),
+        },
+        "pairing-answer" => match arg.split_once(' ') {
+            Some((id, answer @ ("yes" | "no"))) => match id.parse::<u32>() {
+                Ok(id) if deps.pairing.answer(id, answer == "yes") => ok_json(),
+                Ok(id) => err_json(&format!("no pairing {id} waits for an answer")),
+                Err(_) => err_json(&format!("{id} is no pairing id")),
+            },
+            _ => err_json("pairing-answer needs <id> yes|no"),
         },
         "playback-status" => match arg {
             "playing" | "paused" | "stopped" => {

@@ -311,6 +311,11 @@ fn connections() -> Node {
             .on_pick(OnPick::SwitchDongleOn(Radio::Bt))
             .page(Label::new("settings.btAdapter", "Bluetooth Interface")),
             Node::checkbox(
+                Label::new("settings.pairingEnabled", "Allow Pairing"),
+                "pairingEnabled",
+            )
+            .icon("btInterface"),
+            Node::checkbox(
                 Label::new("settings.wirelessAaEnabled", "Wireless Android Auto"),
                 "wirelessAaEnabled",
             )

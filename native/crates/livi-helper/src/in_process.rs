@@ -160,6 +160,7 @@ fn serve(start: HelperStart, host: Host) -> Held {
         !over_dongle && cfg!(feature = "bluez") && livi_core_proto::helper::kernel_bluetooth();
     let dongle_ap = start.settings.wifi_iface == livi_link_host::link::CHOICE;
     let dongle = crate::bt_dongle::Dongle::default();
+    let pairing = livi_helper_stack::pairing::Pairing::default();
     let auth = SharedCoprocessor::new(chip.unwrap_or_else(|| Box::new(NoCoprocessor)));
     let (identity, cp) = crate::carplay(&start, Transport::Wired);
     #[cfg(all(target_os = "linux", feature = "bluez"))]
@@ -281,7 +282,7 @@ fn serve(start: HelperStart, host: Host) -> Held {
     }
     if over_dongle && !kernel_bt {
         let arrivals = crate::dongle::start_bluetooth(
-            radios(&start, &host),
+            radios(&start, &host, pairing.clone()),
             link.clone(),
             state.clone(),
             dongle.clone(),
@@ -367,7 +368,12 @@ fn serve(start: HelperStart, host: Host) -> Held {
     #[cfg(not(target_os = "android"))]
     let shared_bluetooth = None;
     if !kernel_bt {
-        serve_shared(&host.sockets.shared, shared_bluetooth, dongle_ap);
+        serve_shared(
+            &host.sockets.shared,
+            shared_bluetooth,
+            dongle_ap,
+            pairing.clone(),
+        );
     }
     #[cfg(all(target_os = "linux", feature = "bluez"))]
     let bluetooth = kernel_bt.then(|| {
@@ -392,14 +398,16 @@ fn serve(start: HelperStart, host: Host) -> Held {
             aa_events: aa_events.clone(),
             wired_phones: wired_phones.clone(),
             sco_sink: sco_sink.clone(),
+            pairing: pairing.clone(),
         };
         let shared = host.sockets.shared.clone();
+        let fallback = pairing.clone();
         let task = tokio::spawn(async move {
             if let Err(e) = crate::bluez::serve(b, stopped).await {
                 eprintln!(
                     "[helper] no Bluetooth ({e}), wireless Android Auto and calls are off, wired Android Auto and CarPlay carry on"
                 );
-                serve_shared(&shared, None, dongle_ap);
+                serve_shared(&shared, None, dongle_ap, fallback);
             }
         });
         (stop, task)
@@ -564,7 +572,11 @@ fn attach_net(
     });
 }
 
-fn radios(start: &HelperStart, host: &Host) -> crate::dongle::Radios {
+fn radios(
+    start: &HelperStart,
+    host: &Host,
+    pairing: livi_helper_stack::pairing::Pairing,
+) -> crate::dongle::Radios {
     let s = &start.settings;
     let channel = if s.channel == 0 {
         crate::DEFAULT_CHANNEL
@@ -582,6 +594,7 @@ fn radios(start: &HelperStart, host: &Host) -> crate::dongle::Radios {
         wifi: crate::or(&s.wifi_iface, "wlan0"),
         sockets: host.sockets.clone(),
         keys: host.bt_keys.clone(),
+        pairing,
     }
 }
 
@@ -589,14 +602,16 @@ fn serve_shared(
     path: &std::path::Path,
     bluetooth: Option<livi_helper_stack::shared_sock::Bluetooth>,
     dongle_ap: bool,
+    pairing: livi_helper_stack::pairing::Pairing,
 ) {
     let deps = livi_helper_stack::shared_sock::SharedSockDeps {
         adapter: String::new(),
         wifi_iface: String::new(),
-        events: Broadcaster::default(),
+        events: pairing.events(),
         set_playback_status: Box::new(|_| {}),
         deauth_dongle: dongle_ap.then_some(livi_link_host::ap::deauth as fn() -> Option<usize>),
         bluetooth,
+        pairing,
     };
     let path = path.to_path_buf();
     tokio::spawn(async move {

@@ -365,6 +365,11 @@ impl Core {
                 tokio::spawn(self.shared.clone().connect_paired(id));
                 Ok(())
             }
+            Action::AnswerPairing { id, accept } => {
+                self.hub.update(|s| crate::pairing::close(s, id));
+                tokio::spawn(crate::pairing::answer(self.shared.clone(), id, accept));
+                Ok(())
+            }
             Action::ApplySettings => {
                 let _ = self.asks.commands.send(UiCommand::ApplySettings);
                 Ok(())
@@ -606,6 +611,7 @@ mod tests {
             cluster: Default::default(),
             dab: Default::default(),
             fm: Default::default(),
+            interaction: None,
             cameras: Vec::new(),
             mfi: Default::default(),
             config: defaults(),

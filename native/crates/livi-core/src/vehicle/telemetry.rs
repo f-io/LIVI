@@ -507,6 +507,7 @@ mod tests {
             cluster: Default::default(),
             dab: Default::default(),
             fm: Default::default(),
+            interaction: None,
             cameras: Vec::new(),
             mfi: Default::default(),
             config,

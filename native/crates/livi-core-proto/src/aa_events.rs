@@ -53,6 +53,16 @@ pub enum AaHelperEvent {
         instance_id: String,
         usb_serial: String,
     },
+    Pairing {
+        id: u32,
+        mac: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        passkey: Option<u32>,
+    },
+    PairingDone {
+        id: u32,
+    },
     AaSession {
         socket: String,
         peer: String,

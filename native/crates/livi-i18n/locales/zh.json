@@ -334,7 +334,8 @@
     "fm": "FM",
     "fmDeemphasis": "去加重",
     "fmDeemphasis50": "50 µs（欧洲）",
-    "fmDeemphasis75": "75 µs（美洲、韩国）"
+    "fmDeemphasis75": "75 µs（美洲、韩国）",
+    "pairingEnabled": "允许配对"
   },
   "softwareUpdate": {
     "channelNightly": "每日构建",
@@ -358,7 +359,8 @@
     "installing": "正在安装",
     "relaunching": "正在重启",
     "error": "错误",
-    "starting": "正在启动…"
+    "starting": "正在启动…",
+    "aborted": "用户已取消"
   },
   "media": {
     "source": "来源",
@@ -422,5 +424,12 @@
     "changeHighway": "变更高速",
     "changeHighwayLeft": "变更高速（向左）",
     "changeHighwayRight": "变更高速（向右）"
+  },
+  "interaction": {
+    "pairingTitle": "配对请求",
+    "pairingMessage": "{{name}} 请求配对",
+    "pairingHint": "仅当手机显示相同代码时才配对",
+    "pair": "配对",
+    "decline": "拒绝"
   }
 }

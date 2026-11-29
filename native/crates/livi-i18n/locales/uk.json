@@ -334,7 +334,8 @@
     "fm": "FM",
     "fmDeemphasis": "Деемфазис",
     "fmDeemphasis50": "50 мкс (Європа)",
-    "fmDeemphasis75": "75 мкс (Америка, Корея)"
+    "fmDeemphasis75": "75 мкс (Америка, Корея)",
+    "pairingEnabled": "Дозволити підключення"
   },
   "softwareUpdate": {
     "channelNightly": "Nightly",
@@ -358,7 +359,8 @@
     "installing": "Встановлення",
     "relaunching": "Перезапуск",
     "error": "Помилка",
-    "starting": "Запуск…"
+    "starting": "Запуск…",
+    "aborted": "Скасовано користувачем"
   },
   "media": {
     "source": "Джерело",
@@ -422,5 +424,12 @@
     "changeHighway": "Зміна автомагістралі",
     "changeHighwayLeft": "Зміна автомагістралі (ліворуч)",
     "changeHighwayRight": "Зміна автомагістралі (праворуч)"
+  },
+  "interaction": {
+    "pairingTitle": "Запит на підключення",
+    "pairingMessage": "{{name}} хоче підключитися",
+    "pairingHint": "Підключайте, лише якщо телефон показує той самий код",
+    "pair": "Підключити",
+    "decline": "Відхилити"
   }
 }

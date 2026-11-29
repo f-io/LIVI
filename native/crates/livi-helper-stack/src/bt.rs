@@ -11,6 +11,7 @@ use zbus::Connection;
 use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 use crate::BtError;
+use crate::pairing::Pairing;
 
 pub use crate::bluetoothd::Wireless;
 
@@ -108,6 +109,27 @@ impl Profile {
 
 struct Agent {
     adapter: String,
+    pairing: Pairing,
+}
+
+impl Agent {
+    async fn ask(
+        &self,
+        conn: &Connection,
+        device: &ObjectPath<'_>,
+        passkey: Option<u32>,
+    ) -> zbus::fdo::Result<()> {
+        refuse_other_adapter(device.as_str(), &self.adapter)?;
+        let mac = mac_from_device_path(device.as_str());
+        let name = device_alias(conn, device.as_str()).await;
+        if self.pairing.asked(&mac, &name, passkey).await {
+            Ok(())
+        } else {
+            Err(zbus::fdo::Error::AccessDenied(format!(
+                "pairing with {mac} declined"
+            )))
+        }
+    }
 }
 
 #[zbus::interface(name = "org.bluez.Agent1")]
@@ -116,23 +138,57 @@ impl Agent {
     fn authorize_service(&self, device: ObjectPath<'_>, _uuid: String) -> zbus::fdo::Result<()> {
         refuse_other_adapter(device.as_str(), &self.adapter)
     }
-    fn request_pin_code(&self, device: ObjectPath<'_>) -> zbus::fdo::Result<String> {
-        refuse_other_adapter(device.as_str(), &self.adapter)?;
+    async fn request_pin_code(
+        &self,
+        device: ObjectPath<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> zbus::fdo::Result<String> {
+        self.ask(conn, &device, None).await?;
         Ok("0000".into())
     }
-    fn request_passkey(&self, device: ObjectPath<'_>) -> zbus::fdo::Result<u32> {
-        refuse_other_adapter(device.as_str(), &self.adapter)?;
+    async fn request_passkey(
+        &self,
+        device: ObjectPath<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> zbus::fdo::Result<u32> {
+        self.ask(conn, &device, None).await?;
         Ok(0)
     }
     fn display_passkey(&self, _device: ObjectPath<'_>, _passkey: u32, _entered: u16) {}
     fn display_pin_code(&self, _device: ObjectPath<'_>, _pincode: String) {}
-    fn request_confirmation(&self, device: ObjectPath<'_>, _passkey: u32) -> zbus::fdo::Result<()> {
-        refuse_other_adapter(device.as_str(), &self.adapter)
+    async fn request_confirmation(
+        &self,
+        device: ObjectPath<'_>,
+        passkey: u32,
+        #[zbus(connection)] conn: &Connection,
+    ) -> zbus::fdo::Result<()> {
+        self.ask(conn, &device, Some(passkey)).await
     }
-    fn request_authorization(&self, device: ObjectPath<'_>) -> zbus::fdo::Result<()> {
-        refuse_other_adapter(device.as_str(), &self.adapter)
+    async fn request_authorization(
+        &self,
+        device: ObjectPath<'_>,
+        #[zbus(connection)] conn: &Connection,
+    ) -> zbus::fdo::Result<()> {
+        self.ask(conn, &device, None).await
     }
     fn cancel(&self) {}
+}
+
+async fn device_alias(conn: &Connection, device: &str) -> String {
+    let answer = conn
+        .call_method(
+            Some("org.bluez"),
+            device,
+            Some("org.freedesktop.DBus.Properties"),
+            "Get",
+            &("org.bluez.Device1", "Alias"),
+        )
+        .await;
+    answer
+        .ok()
+        .and_then(|m| m.body().deserialize::<OwnedVariant>().ok())
+        .and_then(|v| String::try_from(v).ok())
+        .unwrap_or_default()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -294,13 +350,20 @@ pub async fn start(
     adapter: &str,
     alias: &str,
     wireless: Wireless,
+    pairing: Pairing,
 ) -> Result<(Connection, mpsc::UnboundedReceiver<IncomingConn>, Held), BtError> {
     let conn = Connection::system().await?;
     let (tx, rx) = mpsc::unbounded_channel();
 
     let ours = || adapter.to_string();
     conn.object_server()
-        .at(AGENT_PATH, Agent { adapter: ours() })
+        .at(
+            AGENT_PATH,
+            Agent {
+                adapter: ours(),
+                pairing,
+            },
+        )
         .await?;
     if wireless.carplay {
         start_carplay(&conn, adapter, tx).await?;

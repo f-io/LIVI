@@ -25,7 +25,7 @@ const COMMAND_STALL: Duration = Duration::from_secs(2);
 const PAGE_WAIT: Duration = Duration::from_secs(10);
 const SECURE_WAIT: Duration = Duration::from_secs(30);
 const STEP_WAIT: Duration = Duration::from_secs(10);
-const IO_CAPABILITY: [u8; 3] = [0x03, 0x00, 0x04];
+const IO_CAPABILITY: [u8; 3] = [0x01, 0x00, 0x05];
 const EVENT_MASK: [u8; 8] = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xbf, 0x3d];
 const CLASS: [u8; 3] = [0x20, 0x04, 0x20];
 const VOICE_16BIT: u16 = 0x0060;
@@ -61,6 +61,11 @@ pub enum Notice {
     Connected(Addr),
     Disconnected(Addr),
     Bonded(Addr),
+    Confirm {
+        peer: Addr,
+        passkey: u32,
+        name: String,
+    },
     Ended,
 }
 
@@ -179,6 +184,7 @@ struct State {
     pages: HashMap<Addr, Option<Result<u16, u8>>>,
     keys: Keys,
     offered: HashSet<Service>,
+    asking: HashMap<Addr, u32>,
 }
 
 impl State {
@@ -373,6 +379,17 @@ impl Shared {
                             *page = Some(Err(status));
                         }
                     }
+                    if opcode == hci::REMOTE_NAME_REQUEST {
+                        let unnamed: Vec<(Addr, u32)> = st.asking.drain().collect();
+                        drop(guard);
+                        for (peer, passkey) in unnamed {
+                            self.notice(Notice::Confirm {
+                                peer,
+                                passkey,
+                                name: String::new(),
+                            });
+                        }
+                    }
                 }
             }
             Event::ConnectionRequest { addr, link } => {
@@ -487,9 +504,24 @@ impl Shared {
                     &[&addr[..], &IO_CAPABILITY].concat(),
                 );
             }
-            Event::UserConfirmationRequest(addr) => {
-                println!("[bt] {} wants to bond, confirming", text(&addr));
-                st.command(hci::USER_CONFIRM_REPLY, &addr);
+            Event::UserConfirmationRequest { addr, passkey } => {
+                println!("[bt] {} wants to bond, asking for its name", text(&addr));
+                st.asking.insert(addr, passkey);
+                st.command(
+                    hci::REMOTE_NAME_REQUEST,
+                    &[&addr[..], &[0x01, 0x00, 0x00, 0x00]].concat(),
+                );
+            }
+            Event::RemoteName { status, addr, name } => {
+                if let Some(passkey) = st.asking.remove(&addr) {
+                    let name = if status == 0 { name } else { String::new() };
+                    drop(guard);
+                    self.notice(Notice::Confirm {
+                        peer: addr,
+                        passkey,
+                        name,
+                    });
+                }
             }
             Event::SimplePairingComplete { status, addr } if status != 0 => {
                 println!(
@@ -944,6 +976,7 @@ impl Stack {
                 pages: HashMap::new(),
                 keys: Keys::load(cfg.keys),
                 offered: HashSet::new(),
+                asking: HashMap::new(),
             }),
             changed: Condvar::new(),
             outlets: Mutex::new(Some(Outlets {
@@ -1128,6 +1161,15 @@ impl Stack {
             );
         }
         handle.is_some()
+    }
+
+    pub fn confirm(&self, peer: &Addr, accept: bool) {
+        let opcode = if accept {
+            hci::USER_CONFIRM_REPLY
+        } else {
+            hci::USER_CONFIRM_NEGATIVE_REPLY
+        };
+        self.queue(opcode, peer);
     }
 
     pub fn forget(&self, peer: &Addr) {

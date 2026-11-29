@@ -90,6 +90,10 @@ pub enum Action {
     ConnectDevice {
         id: String,
     },
+    AnswerPairing {
+        id: u32,
+        accept: bool,
+    },
     NextDevice,
     SelectClusterLayout {
         layout: String,

@@ -442,6 +442,7 @@ impl CarPlay {
         let wants = *asks.wants.borrow();
         let shared = Shared::new(&self.sockets.shared);
         tokio::spawn(remote_input(shared.clone(), asks.commands_back.clone()));
+        tokio::spawn(crate::pairing::run(shared.clone(), hub.clone()));
         let devices = Devices::new(
             &self.user_data.join("devices.json"),
             HelperSock::new(&self.sockets.carplay),

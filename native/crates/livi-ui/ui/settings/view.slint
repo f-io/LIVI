@@ -54,12 +54,9 @@ export global SettingsState {
     in property <[KnobData]> cal-knobs;
     in property <image> reset-icon;
     in property <[int]> focus-rows;
-    in property <bool> dialog-open;
     in property <bool> capture-open;
     in property <string> capture-title;
     in property <string> capture-hint;
-    in property <string> dialog-title;
-    in property <[RowData]> dialog-rows;
     out property <int> focus-base: (can-back ? 1 : 0) + (show-apply ? 1 : 0);
 
     callback back();
@@ -83,7 +80,6 @@ export global SettingsState {
     callback cal-reset(int);
     callback press(int);
     callback tool(int, int);
-    callback dialog-press(int);
     callback capture(int);
     callback capture-cancel();
 }
@@ -276,82 +272,6 @@ export component SettingsView inherits Rectangle {
             }
         }
         if root.keyboard-shown: KeyboardPanel {}
-    }
-
-    if SettingsState.dialog-open: Rectangle {
-        background: #00000080;
-        TouchArea {}
-        card := Rectangle {
-            width: min(parent.width - 32px, 444px);
-            height: content.preferred-height;
-            border-radius: 4px;
-            background: Theme.dark ? #383838 : #ffffff;
-            drop-shadow-blur: 24px;
-            drop-shadow-color: #00000080;
-            content := VerticalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 8px;
-                padding-bottom: 8px;
-                spacing: 4px;
-                Text {
-                    text: SettingsState.dialog-title;
-                    color: Theme.text;
-                    font-size: 20px;
-                    font-weight: 500;
-                    height: 40px;
-                    vertical-alignment: center;
-                }
-                for r in SettingsState.dialog-rows: Rectangle {
-                    height: r.kind == RowKind.progress ? 4px : r.kind == RowKind.button ? 0 : 24px;
-                    if r.kind == RowKind.progress: Rectangle {
-                        background: Theme.primary.with-alpha(0.3);
-                        Rectangle {
-                            x: 0;
-                            width: parent.width * r.level;
-                            background: Theme.primary;
-                        }
-                    }
-                    if r.kind == RowKind.info: HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: r.label;
-                            color: r.alert ? #f44336 : Theme.text;
-                            font-size: 15px;
-                            vertical-alignment: center;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
-                        if r.value != "": Text {
-                            text: r.value;
-                            color: Theme.text-secondary;
-                            font-size: 14px;
-                            vertical-alignment: center;
-                            horizontal-alignment: right;
-                            horizontal-stretch: 0;
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    alignment: end;
-                    spacing: 8px;
-                    padding-top: 8px;
-                    height: 52px;
-                    for r[i] in SettingsState.dialog-rows: Rectangle {
-                        visible: r.kind == RowKind.button;
-                        width: r.kind == RowKind.button ? b.width : 0;
-                        b := RowButton {
-                            y: (parent.height - self.height) / 2;
-                            text: r.button;
-                            outlined: r.outlined;
-                            enabled: r.enabled;
-                            focused: Focus.zone == FocusZone.main && r.focus-at >= 0 && Focus.main-index == r.focus-at;
-                            clicked => { SettingsState.dialog-press(i); }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     if SettingsState.capture-open: Rectangle {

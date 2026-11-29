@@ -337,6 +337,7 @@ mod tests {
         };
         let mut s = State {
             front: livi,
+            interaction: None,
             sessions: Default::default(),
             now_playing: Default::default(),
             audio: None,

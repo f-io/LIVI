@@ -98,18 +98,10 @@ pub struct Device {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Local {
-    CloseDialog,
     ToProjection,
     Browse(crate::settings::custom::files::Wanted),
     PickEntry(usize),
     CalibrateTouch(usize),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Dialog {
-    pub title: String,
-    pub rows: Vec<Row>,
-    pub key: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -142,7 +134,6 @@ pub enum Screen {
     List {
         title: String,
         rows: Vec<Row>,
-        dialog: Option<Dialog>,
     },
     Select {
         title: String,
@@ -508,10 +499,6 @@ impl Settings {
                                 .map(move |r| Row { node: i, ..r })
                         })
                         .collect(),
-                    dialog: children.iter().find_map(|c| match c.kind {
-                        Kind::Custom(page) => custom::dialog(page, state, t, &self.facts),
-                        _ => None,
-                    }),
                 }
             }
             Kind::Select { .. } => Screen::Select {

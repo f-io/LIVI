@@ -14,6 +14,7 @@ use livi_bt_host::{Call, Config, Inbox, Incoming, Notice, Stack, hci};
 use livi_helper_stack::bringup::OnCable;
 use livi_helper_stack::hfp::Hfp;
 use livi_helper_stack::livi_sock::Broadcaster;
+use livi_helper_stack::pairing::{ANSWER_WAIT, Pairing};
 use livi_helper_stack::reconnect::{self, Link, PING_TIMEOUT, Paging};
 use livi_helper_stack::sco::ScoSink;
 use livi_helper_stack::state::HelperState;
@@ -38,6 +39,7 @@ pub struct Profiles {
     pub hfp: Hfp,
     pub events: Broadcaster,
     pub sco_sink: ScoSink,
+    pub pairing: Pairing,
 }
 
 #[derive(Clone, Default)]
@@ -76,6 +78,25 @@ impl Dongle {
             }
         })
     }
+}
+
+fn confirm(
+    rt: &Handle,
+    stack: &Stack,
+    pairing: &Pairing,
+    peer: hci::Addr,
+    passkey: u32,
+    name: &str,
+) {
+    let answering = stack.clone();
+    let id = pairing.ask(&hci::text(&peer), name, Some(passkey), move |accept| {
+        answering.confirm(&peer, accept);
+    });
+    let pairing = pairing.clone();
+    rt.spawn(async move {
+        tokio::time::sleep(ANSWER_WAIT).await;
+        pairing.answer(id, false);
+    });
 }
 
 pub struct Radio {
@@ -152,8 +173,21 @@ pub async fn run(
             },
             state.clone(),
         ));
-        let _ =
-            tokio::task::spawn_blocking(move || notices.iter().find(|n| *n == Notice::Ended)).await;
+        let (s, pairing, r) = (stack.clone(), profiles.pairing.clone(), Handle::current());
+        let _ = tokio::task::spawn_blocking(move || {
+            for notice in notices {
+                match notice {
+                    Notice::Confirm {
+                        peer,
+                        passkey,
+                        name,
+                    } => confirm(&r, &s, &pairing, peer, passkey, &name),
+                    Notice::Ended => return,
+                    _ => {}
+                }
+            }
+        })
+        .await;
         dongle.0.lock().unwrap().take();
         tokio::time::sleep(RETRY).await;
     }

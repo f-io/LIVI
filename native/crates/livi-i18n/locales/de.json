@@ -334,7 +334,8 @@
     "fm": "FM",
     "fmDeemphasis": "Deemphasis",
     "fmDeemphasis50": "50 µs (Europa)",
-    "fmDeemphasis75": "75 µs (Amerika, Korea)"
+    "fmDeemphasis75": "75 µs (Amerika, Korea)",
+    "pairingEnabled": "Kopplung erlauben"
   },
   "softwareUpdate": {
     "channelNightly": "Nightly",
@@ -358,7 +359,8 @@
     "installing": "Wird installiert",
     "relaunching": "Wird neu gestartet",
     "error": "Fehler",
-    "starting": "Wird gestartet…"
+    "starting": "Wird gestartet…",
+    "aborted": "Vom Benutzer abgebrochen"
   },
   "media": {
     "source": "Quelle",
@@ -422,5 +424,12 @@
     "changeHighway": "Autobahnwechsel",
     "changeHighwayLeft": "Autobahnwechsel (links)",
     "changeHighwayRight": "Autobahnwechsel (rechts)"
+  },
+  "interaction": {
+    "pairingTitle": "Kopplungsanfrage",
+    "pairingMessage": "{{name}} möchte sich koppeln",
+    "pairingHint": "Nur koppeln, wenn das Telefon denselben Code zeigt",
+    "pair": "Koppeln",
+    "decline": "Ablehnen"
   }
 }

@@ -372,7 +372,7 @@ pub async fn run(
                         let _ = tokio::fs::remove_file(f).await;
                     }
                     state.phase = UpdatePhase::Error;
-                    state.error = Some("Aborted".into());
+                    state.error = Some(livi_core_proto::state::UPDATE_ABORTED.into());
                     publish(&core, &state);
                 }
                 Some(UpdateAsk::Install) => {

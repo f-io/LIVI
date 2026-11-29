@@ -334,7 +334,8 @@
     "fm": "FM",
     "fmDeemphasis": "Désaccentuation",
     "fmDeemphasis50": "50 µs (Europe)",
-    "fmDeemphasis75": "75 µs (Amériques, Corée)"
+    "fmDeemphasis75": "75 µs (Amériques, Corée)",
+    "pairingEnabled": "Autoriser l'association"
   },
   "softwareUpdate": {
     "channelNightly": "Nightly",
@@ -358,7 +359,8 @@
     "installing": "Installation",
     "relaunching": "Redémarrage",
     "error": "Erreur",
-    "starting": "Démarrage…"
+    "starting": "Démarrage…",
+    "aborted": "Annulé par l'utilisateur"
   },
   "media": {
     "source": "Source",
@@ -422,5 +424,12 @@
     "changeHighway": "Changement d'autoroute",
     "changeHighwayLeft": "Changement d'autoroute (à gauche)",
     "changeHighwayRight": "Changement d'autoroute (à droite)"
+  },
+  "interaction": {
+    "pairingTitle": "Demande d'association",
+    "pairingMessage": "{{name}} souhaite s'associer",
+    "pairingHint": "Associez uniquement si le téléphone affiche le même code",
+    "pair": "Associer",
+    "decline": "Refuser"
   }
 }

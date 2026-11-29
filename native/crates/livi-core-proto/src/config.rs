@@ -28,6 +28,7 @@ pub struct Config {
     pub wifi_channel_width: u32,
     pub country: String,
     pub bind_shell: bool,
+    pub pairing_enabled: bool,
 
     pub car_play_source_version: String,
     pub car_play_mfi_power_gpio: i32,
@@ -554,6 +555,7 @@ pub fn defaults() -> Config {
         wifi_channel_width: 40,
         country: "DE".into(),
         bind_shell: false,
+        pairing_enabled: true,
         car_play_source_version: "950.7.1".into(),
         car_play_mfi_power_gpio: -1,
         car_play_mfi_files: String::new(),

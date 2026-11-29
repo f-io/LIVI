@@ -334,7 +334,8 @@
     "fm": "FM",
     "fmDeemphasis": "De-emphasis",
     "fmDeemphasis50": "50 µs (Europe)",
-    "fmDeemphasis75": "75 µs (Americas, Korea)"
+    "fmDeemphasis75": "75 µs (Americas, Korea)",
+    "pairingEnabled": "Allow Pairing"
   },
   "softwareUpdate": {
     "channelNightly": "Nightly",
@@ -358,7 +359,8 @@
     "installing": "Installing",
     "relaunching": "Relaunching",
     "error": "Error",
-    "starting": "Starting…"
+    "starting": "Starting…",
+    "aborted": "Aborted by user"
   },
   "media": {
     "source": "Source",
@@ -422,5 +424,12 @@
     "changeHighway": "Change highway",
     "changeHighwayLeft": "Change highway (left)",
     "changeHighwayRight": "Change highway (right)"
+  },
+  "interaction": {
+    "pairingTitle": "Pairing Request",
+    "pairingMessage": "{{name}} wants to pair",
+    "pairingHint": "Pair only if the phone shows the same code",
+    "pair": "Pair",
+    "decline": "Decline"
   }
 }

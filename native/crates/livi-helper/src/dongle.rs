@@ -38,6 +38,7 @@ pub struct Radios {
     pub wifi: String,
     pub sockets: HelperSockets,
     pub keys: PathBuf,
+    pub pairing: livi_helper_stack::pairing::Pairing,
 }
 
 pub fn phones_iface(wifi: &str) -> String {
@@ -205,6 +206,7 @@ pub fn start_bluetooth(
         hfp,
         events,
         sco_sink,
+        pairing: radios.pairing.clone(),
     };
     #[cfg(feature = "uart-module")]
     if radios.module {

@@ -19,8 +19,8 @@ use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Model};
 
 use crate::{
-    AppWindow, DabState, DashState, Focus, FocusZone, MediaSource, Page, PhoneState, RowKind,
-    ScreenKind, SettingsState,
+    AppWindow, DabState, DashState, Focus, FocusZone, InteractionState, MediaSource, Page,
+    PhoneState, RowKind, ScreenKind, SettingsState,
 };
 
 const SEEK_STEP_MS: f32 = 15_000.0;
@@ -32,7 +32,6 @@ enum Target {
     Apply,
     Row(usize, RowKind),
     Tool(usize, usize),
-    DialogButton(usize),
     Pick(usize),
     NumberMinus,
     Number,
@@ -51,6 +50,7 @@ enum Target {
     Source(MediaSource),
     Favorite,
     Station(usize),
+    Choose(usize),
 }
 
 thread_local! {
@@ -61,10 +61,6 @@ thread_local! {
 
 fn settings_targets(s: &SettingsState) -> Vec<Target> {
     let mut out = Vec::new();
-    let dialog = crate::settings_ui::dialog_buttons(s);
-    if !dialog.is_empty() {
-        return dialog.into_iter().map(Target::DialogButton).collect();
-    }
     if s.get_can_back() {
         out.push(Target::Back);
     }
@@ -140,6 +136,10 @@ fn targets(ui: &AppWindow) -> Vec<Target> {
             }
             out
         }
+        Page::Interaction => crate::interaction_ui::targets(ui)
+            .into_iter()
+            .map(Target::Choose)
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -249,7 +249,6 @@ fn activate(ui: &AppWindow, target: Target) {
             }
         }
         Target::Tool(i, j) => s.invoke_tool(i as i32, j as i32),
-        Target::DialogButton(i) => s.invoke_dialog_press(i as i32),
         Target::Pick(i) => {
             let depth = crate::settings_ui::depth();
             s.invoke_pick(i as i32);
@@ -277,6 +276,7 @@ fn activate(ui: &AppWindow, target: Target) {
                 d.invoke_pick(st.id);
             }
         }
+        Target::Choose(i) => ui.global::<InteractionState>().invoke_choose(i as i32),
         _ => {}
     }
 }
