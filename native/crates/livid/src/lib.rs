@@ -131,7 +131,6 @@ fn web_caps(args: &[String]) -> livi_web::WebCaps {
             .get(1)
             .cloned()
             .unwrap_or_else(|| "livi-link.local".into()),
-        switches: std::path::Path::new("/usr/bin/livi-radio").exists(),
         model: model.into(),
         target: target.into(),
         port: 80,

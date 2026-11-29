@@ -3,22 +3,19 @@
 // Additional terms: see NOTICE
 
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
-use std::net::{SocketAddr, TcpStream};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use livi_link_ap::radio::{self, Radio};
 
-use crate::http::{S_200, S_400, S_500, T_JSON, err_json, js, json_num};
+use crate::http::js;
 use crate::{BUILD, VERSION, caps};
 
 pub(crate) fn caps_json() -> String {
     format!(
-        r#"{{"flash":{{"mtd":{}}},"led":{},"switches":{}}}"#,
+        r#"{{"flash":{{"mtd":{}}},"led":{}}}"#,
         !caps().flash.mtd.is_empty(),
-        caps().led,
-        caps().switches
+        caps().led
     )
 }
 
@@ -201,52 +198,6 @@ fn busy_percent((busy0, total0): (u64, u64), (busy1, total1): (u64, u64)) -> Opt
     let total = total1.checked_sub(total0).filter(|&t| t > 0)?;
     let busy = busy1.saturating_sub(busy0).min(total);
     Some((busy * 100 + total / 2) / total)
-}
-
-pub(crate) fn switch_radio(
-    body: Option<&[u8]>,
-    radio: Radio,
-) -> (&'static str, &'static str, Vec<u8>) {
-    let Some(s) = body.and_then(|b| std::str::from_utf8(b).ok()) else {
-        return (S_400, T_JSON, err_json("empty body"));
-    };
-    let on = match json_num(s.trim(), "enabled").as_deref() {
-        Some("1") => true,
-        Some("0") => false,
-        _ => return (S_400, T_JSON, err_json("enabled must be 0 or 1")),
-    };
-    let command = match (radio, on) {
-        (Radio::Wifi, true) => "on",
-        (Radio::Wifi, false) => "off",
-        (Radio::Bt, true) => "bt on",
-        (Radio::Bt, false) => "bt off",
-    };
-    if let Err(e) = wifid(command) {
-        return (S_500, T_JSON, err_json(&e));
-    }
-    let json = match radio {
-        Radio::Wifi => wifi_json(),
-        Radio::Bt => bt_json(),
-    };
-    (S_200, T_JSON, json.into_bytes())
-}
-
-pub(crate) fn wifid(command: &str) -> Result<(), String> {
-    let addr = SocketAddr::from(([127, 0, 0, 1], livi_net::port::CONTROL));
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
-        .map_err(|e| format!("wifid: {e}"))?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
-    stream
-        .write_all(format!("{command}\n").as_bytes())
-        .map_err(|e| format!("wifid: {e}"))?;
-    let mut line = String::new();
-    BufReader::new(stream)
-        .read_line(&mut line)
-        .map_err(|e| format!("wifid: {e}"))?;
-    match line.trim() {
-        "ok" => Ok(()),
-        other => Err(other.strip_prefix("error ").unwrap_or(other).to_string()),
-    }
 }
 
 pub(crate) fn read_trim(path: &str) -> String {

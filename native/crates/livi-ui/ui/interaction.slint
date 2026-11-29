@@ -1,0 +1,110 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
+import { Theme } from "theme.slint";
+import { Focus, FocusZone } from "focus.slint";
+import { RowButton } from "settings/actions.slint";
+
+export struct InteractionChoice {
+    label: string,
+    outlined: bool,
+    enabled: bool,
+    focus-at: int,
+}
+
+export global InteractionState {
+    in property <string> title;
+    in property <string> message;
+    in property <string> code;
+    in property <bool> has-progress;
+    in property <float> progress;
+    in property <string> detail;
+    in property <string> hint;
+    in property <bool> alert;
+    in property <[InteractionChoice]> choices;
+    callback choose(int);
+}
+
+export component InteractionPage inherits Rectangle {
+    background: Theme.background;
+    TouchArea {}
+    VerticalLayout {
+        alignment: center;
+        padding: 24px;
+        spacing: 16px;
+        Text {
+            text: InteractionState.title;
+            height: 24px;
+            vertical-alignment: center;
+            color: Theme.text-secondary;
+            font-size: 18px;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: InteractionState.message;
+            height: 36px;
+            vertical-alignment: center;
+            overflow: elide;
+            color: Theme.text;
+            font-size: 26px;
+            font-weight: 500;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: InteractionState.code;
+            height: 60px;
+            vertical-alignment: center;
+            color: Theme.primary;
+            font-size: 48px;
+            font-weight: 700;
+            letter-spacing: 4px;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            height: 4px;
+            Rectangle {
+                visible: InteractionState.has-progress;
+                width: min(root.width - 48px, 444px);
+                height: 4px;
+                background: Theme.primary.with-alpha(0.3);
+                Rectangle {
+                    x: 0;
+                    width: parent.width * InteractionState.progress;
+                    background: Theme.primary;
+                }
+            }
+        }
+        Text {
+            text: InteractionState.detail;
+            height: 20px;
+            vertical-alignment: center;
+            color: Theme.text-secondary;
+            font-size: 15px;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: InteractionState.hint;
+            height: 40px;
+            vertical-alignment: top;
+            color: InteractionState.alert ? #f44336 : Theme.text-secondary;
+            font-size: 15px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 16px;
+            padding-top: 16px;
+            height: 52px;
+            for c[i] in InteractionState.choices: RowButton {
+                text: c.label;
+                outlined: c.outlined;
+                enabled: c.enabled;
+                focused: c.focus-at >= 0 && Focus.main(c.focus-at);
+                clicked => { InteractionState.choose(i); }
+            }
+        }
+    }
+}

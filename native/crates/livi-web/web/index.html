@@ -11,7 +11,6 @@
   h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
   h1 small { color:var(--dim); font-size: 13px; font-weight: 400; margin-left: 8px; }
   h2 { font-size: 13px; font-weight: 600; color:var(--dim); text-transform: uppercase; letter-spacing: 0.06em; margin: 24px 0 8px; }
-  h2.switched { display:flex; align-items:center; justify-content:space-between; }
   .card { background:var(--card); border:1px solid var(--br); border-radius: 10px; padding: 14px 16px; }
   .kv { display:grid; grid-template-columns: 140px 1fr; gap: 6px 12px; }
   .kv dt { color:var(--dim); }
@@ -72,8 +71,8 @@
     </dl>
   </div>
 
-  <h2 class="switched">WiFi <label class="switch"><input type="checkbox" id="wifi-on" aria-label="WiFi on" checked><span class="track"></span></label></h2>
-  <div class="card" id="wifi-card">
+  <h2>WiFi</h2>
+  <div class="card">
     <dl class="kv">
       <dt>SSID</dt><dd id="wifi-ssid">loading…</dd>
       <dt>MAC</dt><dd id="wifi-mac">loading…</dd>
@@ -86,8 +85,8 @@
     </dl>
   </div>
 
-  <h2 class="switched">Bluetooth <label class="switch"><input type="checkbox" id="bt-on" aria-label="Bluetooth on" checked><span class="track"></span></label></h2>
-  <div class="card" id="bt-card">
+  <h2>Bluetooth</h2>
+  <div class="card">
     <dl class="kv">
       <dt>Name</dt><dd id="bt-name">—</dd>
       <dt>MAC</dt><dd id="bt-mac">loading…</dd>
@@ -139,37 +138,6 @@
   </div>
 </main>
 <script>
-// WiFi and Bluetooth switch on the dongle and stay so across a boot. Off folds the section away.
-const radios = {
-  wifi: { label: 'WiFi', input: document.getElementById('wifi-on'), card: document.getElementById('wifi-card'), busy: false },
-  bt: { label: 'Bluetooth', input: document.getElementById('bt-on'), card: document.getElementById('bt-card'), busy: false },
-};
-function showRadio(name, enabled) {
-  const r = radios[name];
-  if (r.busy || typeof enabled !== 'boolean') return;
-  r.input.checked = enabled;
-  r.card.hidden = !enabled;
-}
-for (const [name, r] of Object.entries(radios)) {
-  r.input.addEventListener('change', async () => {
-    const on = r.input.checked;
-    r.busy = true;
-    r.input.disabled = true;
-    r.card.hidden = !on;
-    try {
-      const res = await fetch('/api/' + name, { method: 'POST', body: JSON.stringify({ enabled: on ? 1 : 0 }) });
-      if (!res.ok) throw new Error((await res.json()).error || res.status);
-    } catch (e) {
-      r.input.checked = !on;
-      r.card.hidden = on;
-      say(`could not switch ${r.label} ${on ? 'on' : 'off'}: ${e.message || e}`, 'err');
-    } finally {
-      r.busy = false;
-      r.input.disabled = false;
-    }
-  });
-}
-
 // Previous wifi byte sample, so /api/wifi's counters become a throughput between polls.
 let wifiPrev = null;
 async function tick() {
@@ -186,7 +154,6 @@ async function tick() {
     const r = await fetch('/api/bt');
     if (r.ok) {
       const b = await r.json();
-      showRadio('bt', b.enabled);
       document.getElementById('bt-name').textContent = b.name || '—';
       document.getElementById('bt-mac').textContent = b.mac || '—';
       document.getElementById('bt-state').textContent = b.state || '—';
@@ -196,7 +163,6 @@ async function tick() {
     const r = await fetch('/api/wifi');
     if (r.ok) {
       const w = await r.json();
-      showRadio('wifi', w.enabled);
       document.getElementById('wifi-ssid').textContent = w.ssid || '—';
       document.getElementById('wifi-mac').textContent = w.mac || '—';
       document.getElementById('wifi-band').textContent = w.band || '—';
@@ -224,12 +190,11 @@ const ledBriV  = document.getElementById('led-brightness-val');
 const ledMsg = document.getElementById('status-msg');
 
 // Which sections this dongle offers. flash.mtd: it takes a .lfwb bundle.
-let CAPS = { flash: {}, led: false, switches: true };
+let CAPS = { flash: {}, led: false };
 (async () => {
   try {
     CAPS = await (await fetch('/api/caps')).json();
     if (CAPS.led) document.getElementById('sec-led').hidden = false;
-    if (CAPS.switches === false) document.querySelectorAll('label.switch').forEach(s => { s.hidden = true; });
     if ((CAPS.flash || {}).mtd) {
       document.getElementById('sec-flash').hidden = false;
       document.getElementById('flash-slot').textContent = '.lfwb';

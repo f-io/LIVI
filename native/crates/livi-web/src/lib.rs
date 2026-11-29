@@ -12,12 +12,10 @@ mod update;
 
 use std::sync::OnceLock;
 
-use livi_link_ap::radio::Radio;
-
 use flash::{flash_dispatch, flash_status_json, reboot_soon};
 use http::{INDEX_HTML, S_200, S_404, T_HTML, T_JSON, T_TEXT, serve_forever};
 use led::{led_json, set_led};
-use status::{bt_json, caps_json, flash_room_json, status_json, switch_radio, wifi_json};
+use status::{bt_json, caps_json, flash_room_json, status_json, wifi_json};
 use update::{set_update, update_json};
 
 #[derive(Default)]
@@ -47,7 +45,6 @@ pub type Stage = fn(&[u8], &[u8]) -> Result<Vec<u8>, String>;
 pub struct WebCaps {
     pub product: String,
     pub host: String,
-    pub switches: bool,
     pub model: String,
     pub target: String,
     pub port: u16,
@@ -124,9 +121,7 @@ fn route(
         ("GET", "/") | ("GET", "/index.html") => (S_200, T_HTML, page()),
         ("GET", "/api/status") => (S_200, T_JSON, status_json().into_bytes()),
         ("GET", "/api/wifi") => (S_200, T_JSON, wifi_json().into_bytes()),
-        ("POST", "/api/wifi") => switch_radio(body, Radio::Wifi),
         ("GET", "/api/bt") => (S_200, T_JSON, bt_json().into_bytes()),
-        ("POST", "/api/bt") => switch_radio(body, Radio::Bt),
         ("GET", "/api/caps") => (S_200, T_JSON, caps_json().into_bytes()),
         ("GET", "/api/flash/status") => (S_200, T_JSON, flash_status_json().into_bytes()),
         ("GET", "/api/flash/room") => (S_200, T_JSON, flash_room_json().into_bytes()),
