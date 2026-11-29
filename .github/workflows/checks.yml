@@ -80,7 +80,7 @@ jobs:
 
   macos:
     name: macOS (clippy, tests)
-    if: ${{ github.actor != 'github-actions' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') }}
+    if: ${{ github.actor != 'github-actions' }}
     runs-on: macos-latest
     timeout-minutes: 40
 
