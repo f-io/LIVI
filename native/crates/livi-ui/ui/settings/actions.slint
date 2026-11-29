@@ -4,6 +4,7 @@
 
 import { Theme, Ui } from "../theme.slint";
 import { Metrics } from "metrics.slint";
+import { Focus, FocusZone } from "../focus.slint";
 
 export component RowButton inherits Rectangle {
     in property <string> text;
@@ -13,15 +14,16 @@ export component RowButton inherits Rectangle {
     callback clicked();
 
     property <bool> lit: touch.has-hover || touch.pressed || root.focused;
+    property <bool> filled: root.focused || (!root.outlined && Focus.zone != FocusZone.main);
 
     width: max(120px, label.preferred-width + 32px);
     height: 36px;
     border-radius: 4px;
     opacity: root.enabled ? 1 : 0.45;
-    background: root.outlined ? (root.lit ? Theme.primary.with-alpha(0.08) : transparent) : Theme.primary;
-    border-width: root.outlined ? 1px : 0;
+    background: root.filled ? Theme.primary : (root.lit ? Theme.primary.with-alpha(0.08) : transparent);
+    border-width: root.filled ? 0 : 1px;
     border-color: Theme.primary.with-alpha(0.5);
-    drop-shadow-blur: !root.outlined && root.lit ? 16px : 0;
+    drop-shadow-blur: root.filled && root.lit ? 16px : 0;
     drop-shadow-color: Theme.highlight.with-alpha(0.55);
     Rectangle {
         border-radius: 4px;
@@ -33,7 +35,7 @@ export component RowButton inherits Rectangle {
         font-size: 14px;
         font-weight: 500;
         letter-spacing: 0.4px;
-        color: root.outlined ? Theme.primary : #000000de;
+        color: root.filled ? #000000de : Theme.primary;
     }
     touch := TouchArea {
         enabled: root.enabled;
