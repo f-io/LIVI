@@ -56,6 +56,14 @@ Some i.MX6UL with older kernels offer no network over USB on their vendor firmwa
   <img src="docs/media/livi-link/LL.png" width="600" alt="LIVI Link web interface" />
 </p>
 
+## Wi-Fi
+
+A freshly flashed dongle starts its access point as `LIVI-Link` with the password `livilink`.
+
+When it first connects to LIVI, LIVI sets a unique random password like `abcd-efgh-jkmn-pqrs` on the dongle. The dongle stores it and keeps it, also when LIVI is not running. You can change it at any time in LIVI's settings.
+
+This hardens the dongle against access by anyone who knows the default password. Under normal circumstances no one needs to enter this password by hand, as it is part of the automated session setup of carplay and android auto.
+
 ## Updating
 
 Under **Firmware**, **Check** looks for a newer version and **Update** installs it. With **Nightly** on it checks the nightly builds instead of the latest release. Do not unplug the dongle while it writes. Some dongles restarts twice when an update brings a new kernel.
@@ -87,4 +95,6 @@ that did the install and pick **back to the vendor firmware**. It takes the back
 
 If the dongle does not come up on USB or Wi-Fi, give it 30 seconds, then replug it. A dongle whose system does not come up on first boot stays in a rescue system after the next restart.
 
-It is reachable over USB at `telnet 10.10.10.1` or `nc 10.10.10.1 23`. The logs are under `/tmp` on the dongle. The rescue system can take up to 15 s until the dongle is reachable via USB NCM.
+The rescue system is reachable over USB at `telnet 10.10.10.1` or `nc 10.10.10.1 23`. It can take up to 15 s until the dongle is reachable via USB NCM.
+
+On the LIVI Link firmware the shell is off by default. To turn it on, set `"bindShell": true` in LIVI's `config.json`. LIVI switches it on when the dongle connects. It is off again after every restart of the dongle until LIVI turns it on. The logs are under `/tmp` on the dongle.
