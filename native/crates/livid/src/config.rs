@@ -20,6 +20,7 @@ const MAX_ENTRY: usize = 8 * 1024;
 const TMPFS_BT_KEYS: &str = "/tmp/livi/bt-keys";
 const TMPFS_RADIO: &str = livi_link_ap::radio::PATH;
 const TMPFS_WLAN_MAC: &str = "/tmp/livi/wlan-mac";
+const TMPFS_NET: &str = crate::netd::NET_CONF;
 const DEFAULT_LED: &str = "/etc/livi/led.toml";
 const DEFAULT_HOSTAPD: &str = "/etc/hostapd.conf";
 
@@ -29,6 +30,7 @@ const ENTRY_BT_KEYS: &str = "bt-keys";
 const ENTRY_UPDATE: &str = "update.conf";
 const ENTRY_RADIO: &str = "radio.conf";
 const ENTRY_WLAN_MAC: &str = "wlan-mac";
+const ENTRY_NET: &str = "net.conf";
 
 fn mtd_dev() -> std::io::Result<&'static str> {
     static DEV: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
@@ -76,6 +78,7 @@ fn cmd_load() -> i32 {
                     ENTRY_UPDATE => UPDATE_CONF,
                     ENTRY_RADIO => TMPFS_RADIO,
                     ENTRY_WLAN_MAC => TMPFS_WLAN_MAC,
+                    ENTRY_NET => TMPFS_NET,
                     _ => {
                         eprintln!("[livid config load] skipping unknown entry {:?}", e.name);
                         continue;
@@ -138,6 +141,7 @@ fn cmd_save() -> i32 {
         (ENTRY_UPDATE, UPDATE_CONF),
         (ENTRY_RADIO, TMPFS_RADIO),
         (ENTRY_WLAN_MAC, TMPFS_WLAN_MAC),
+        (ENTRY_NET, TMPFS_NET),
     ] {
         match fs::read(path) {
             Ok(data) if !data.is_empty() && data.len() <= MAX_ENTRY => {
