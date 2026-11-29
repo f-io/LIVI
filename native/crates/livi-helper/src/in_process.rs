@@ -573,7 +573,7 @@ fn radios(start: &HelperStart, host: &Host) -> crate::dongle::Radios {
     };
     crate::dongle::Radios {
         name: crate::or(&s.car_name, crate::DEFAULT_NAME),
-        passphrase: crate::or(&s.passphrase, crate::DEFAULT_PASSPHRASE),
+        passphrase: s.passphrase.clone(),
         channel: livi_wifi::Channel::of_number(channel),
         port: livi_aa::consts::TCP_PORT,
         carplay: s.wireless_carplay,

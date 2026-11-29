@@ -172,8 +172,13 @@ impl ConfigFile {
         keep_known_hidden(&mut config);
         config.settle_night_modes(|_| false);
         if !WIFI_PASSWORD_LEN.contains(&config.wifi_password.chars().count()) {
-            println!("[core] wifiPassword is no WPA passphrase, falling back to the default");
-            config.wifi_password = self::defaults().wifi_password;
+            match random_wifi_password() {
+                Some(password) => {
+                    println!("[core] wifiPassword missing or no WPA passphrase, set a random one");
+                    config.wifi_password = password;
+                }
+                None => eprintln!("[core] wifiPassword missing and no random one available"),
+            }
         }
 
         if !self.path.exists() || file != for_file(&config, &self.board) {
@@ -207,6 +212,23 @@ fn read_json(path: &Path) -> Option<Value> {
             None
         }
     }
+}
+
+fn random_wifi_password() -> Option<String> {
+    const CHARS: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+    let mut pool = [0u8; 64];
+    io::Read::read_exact(&mut fs::File::open("/dev/urandom").ok()?, &mut pool).ok()?;
+    let limit = CHARS.len() * (256 / CHARS.len());
+    let mut picks = pool
+        .iter()
+        .map(|b| usize::from(*b))
+        .filter(|b| *b < limit)
+        .map(|b| char::from(CHARS[b % CHARS.len()]));
+    let groups: Vec<String> = (0..4).map(|_| picks.by_ref().take(4).collect()).collect();
+    groups
+        .iter()
+        .all(|g| g.len() == 4)
+        .then(|| groups.join("-"))
 }
 
 fn for_file(config: &Config, board: &Board) -> Value {
@@ -471,11 +493,68 @@ pub mod tests {
     fn a_fresh_install_writes_the_defaults_and_their_mirror() {
         let dir = TempDir::new();
         let config = file_in(&dir).load(&HostFacts::default());
-        assert_eq!(config, defaults());
+        assert_eq!(
+            Config {
+                wifi_password: defaults().wifi_password,
+                ..config.clone()
+            },
+            defaults()
+        );
         let live = written(&dir, "LIVI/config.json");
         assert_eq!(live, written(&dir, "backup/config.json"));
         assert_eq!(live["carName"], "LIVI");
+        assert_eq!(live["wifiPassword"], config.wifi_password.as_str());
         assert!(live.get("carplayIcon120").is_none());
+    }
+
+    #[test]
+    fn a_fresh_install_gets_a_random_wifi_password_that_stays() {
+        let dir = TempDir::new();
+        let first = file_in(&dir).load(&HostFacts::default()).wifi_password;
+        let groups: Vec<&str> = first.split('-').collect();
+        assert_eq!(groups.len(), 4);
+        assert!(groups.iter().all(|g| {
+            g.len() == 4
+                && g.bytes()
+                    .all(|b| b"abcdefghjkmnpqrstuvwxyz23456789".contains(&b))
+        }));
+        assert_eq!(
+            file_in(&dir).load(&HostFacts::default()).wifi_password,
+            first
+        );
+        let other = TempDir::new();
+        assert_ne!(
+            file_in(&other).load(&HostFacts::default()).wifi_password,
+            first
+        );
+    }
+
+    #[test]
+    fn a_set_wifi_password_stays_and_only_a_missing_one_is_replaced() {
+        let dir = TempDir::new();
+        fs::create_dir_all(dir.0.join("LIVI")).unwrap();
+        fs::write(
+            dir.0.join("LIVI/config.json"),
+            json!({ "wifiPassword": "lmx4-di3j-rdv4-8cqi" }).to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            file_in(&dir).load(&HostFacts::default()).wifi_password,
+            "lmx4-di3j-rdv4-8cqi"
+        );
+        for file in [
+            json!({}),
+            json!({ "wifiPassword": "" }),
+            json!({ "wifiPassword": "short" }),
+        ] {
+            fs::write(dir.0.join("LIVI/config.json"), file.to_string()).unwrap();
+            let password = file_in(&dir).load(&HostFacts::default()).wifi_password;
+            assert_eq!(password.len(), 19);
+            assert_eq!(
+                written(&dir, "LIVI/config.json")["wifiPassword"],
+                password.as_str()
+            );
+        }
     }
 
     #[test]
@@ -675,7 +754,15 @@ pub mod tests {
         let dir = TempDir::new();
         fs::create_dir_all(dir.0.join("LIVI")).unwrap();
         fs::write(dir.0.join("LIVI/config.json"), "{ nope").unwrap();
-        assert_eq!(file_in(&dir).load(&HostFacts::default()), defaults());
+        let config = file_in(&dir).load(&HostFacts::default());
+        assert_eq!(config.wifi_password.len(), 19);
+        assert_eq!(
+            Config {
+                wifi_password: String::new(),
+                ..config
+            },
+            defaults()
+        );
 
         fs::write(
             dir.0.join("LIVI/config.json"),
@@ -683,8 +770,11 @@ pub mod tests {
         )
         .unwrap();
         assert_eq!(
-            file_in(&dir).load(&HostFacts::default()).wifi_password,
-            "12345678"
+            file_in(&dir)
+                .load(&HostFacts::default())
+                .wifi_password
+                .len(),
+            19
         );
     }
 
@@ -738,7 +828,14 @@ pub mod tests {
         let path = dir.0.join("LIVI/config.json");
         fs::write(
             &path,
-            serde_json::to_string(&for_file(&defaults(), &Board::default())).unwrap(),
+            serde_json::to_string(&for_file(
+                &Config {
+                    wifi_password: "lmx4-di3j-rdv4-8cqi".into(),
+                    ..defaults()
+                },
+                &Board::default(),
+            ))
+            .unwrap(),
         )
         .unwrap();
         let before = fs::read_to_string(&path).unwrap();

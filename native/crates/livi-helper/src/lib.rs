@@ -23,7 +23,6 @@ use livi_helper_stack::vehicle::{Fuels, Plugs};
 use livi_wifi::{Band, Channel};
 
 pub const DEFAULT_NAME: &str = "LIVI";
-pub const DEFAULT_PASSPHRASE: &str = "12345678";
 pub const DEFAULT_CHANNEL: u32 = 36;
 pub const SOURCE_VERSION: &str = "950.7.1";
 pub const AVAILABLE_CURRENT_MA: u16 = 500;
@@ -57,7 +56,7 @@ pub fn carplay(start: &HelperStart, transport: Transport) -> (Identity, CpConfig
     let cp = CpConfig {
         wifi_iface: s.wifi_iface.clone(),
         ssid: name.clone(),
-        passphrase: or(&s.passphrase, DEFAULT_PASSPHRASE),
+        passphrase: s.passphrase.clone(),
         channel: Channel::of_setting(
             Band::of_setting(&s.wifi_type).unwrap_or(Band::Ghz5),
             channel,

@@ -249,11 +249,7 @@ pub fn from_livi(
             .map(|ap| ap.ssid.clone())
             .filter(|s| !s.is_empty())
             .unwrap_or(name),
-        wifi_password: if cfg.wifi_password.is_empty() {
-            "12345678".to_string()
-        } else {
-            cfg.wifi_password.clone()
-        },
+        wifi_password: cfg.wifi_password.clone(),
         wifi_security: on_air.map(|ap| ap.security).unwrap_or_default(),
         wifi_channel: Some(on_air.map_or(cfg.wifi_channel, |ap| ap.channel.number)),
         fuel_types: fuel_types(cfg.car_type),
@@ -426,7 +422,7 @@ pub(crate) mod tests {
         cfg.projection_height = 720;
         cfg.projection_dpi = 0;
         cfg.car_name = "  ".into();
-        cfg.wifi_password = String::new();
+        cfg.wifi_password = "lmx4-di3j-rdv4-8cqi".into();
         cfg.hand = HandDriveType::Rhd;
         cfg.car_type = Some(CarType::HybridGasoline);
         cfg.dashboard.main = true;
@@ -444,7 +440,7 @@ pub(crate) mod tests {
         );
         assert_eq!(aa.hu_name.as_deref(), Some("LIVI"));
         assert_eq!(aa.wifi_ssid, "LIVI");
-        assert_eq!(aa.wifi_password, "12345678");
+        assert_eq!(aa.wifi_password, "lmx4-di3j-rdv4-8cqi");
         assert_eq!((aa.video_width, aa.video_height), (Some(1920), Some(1080)));
         assert_eq!(aa.video_dpi, Some(200));
         assert_eq!(aa.driver_position, 1);

@@ -271,7 +271,7 @@ mod tests {
                 bt_adapter: "hci1".into(),
                 mfi_files: "files".into(),
                 wifi_iface: "wlan1".into(),
-                passphrase: "12345678".into(),
+                passphrase: "lmx4-di3j-rdv4-8cqi".into(),
                 wifi_type: "2.4ghz".into(),
                 channel: 6,
                 country: "DE".into(),

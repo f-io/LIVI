@@ -814,7 +814,7 @@ mod tests {
         CpConfig {
             wifi_iface: "usb0".into(),
             ssid: "LIVI".into(),
-            passphrase: "12345678".into(),
+            passphrase: "lmx4-di3j-rdv4-8cqi".into(),
             channel: Channel::of_number(36),
             airplay_port: 7000,
             source_version: "950.7.1".into(),

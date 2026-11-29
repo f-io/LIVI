@@ -57,17 +57,12 @@ fn country_of(cfg: &Config) -> String {
 
 fn settings_for(cfg: &Config) -> Vec<String> {
     let or = |v: u32, d: u32| if v == 0 { d } else { v };
-    let pass = if cfg.wifi_password.is_empty() {
-        "12345678"
-    } else {
-        &cfg.wifi_password
-    };
     vec![
         format!("set ssid {}", ssid_of(cfg)),
         format!("set country {}", country_of(cfg)),
         format!("set channel {}", or(cfg.wifi_channel, 36)),
         format!("set width {}", or(cfg.wifi_channel_width, 40)),
-        format!("set passphrase {pass}"),
+        format!("set passphrase {}", cfg.wifi_password),
         "apply".into(),
         "save".into(),
     ]
@@ -408,6 +403,7 @@ mod tests {
         cfg.wifi_interface = CHOICE.into();
         cfg.car_name = "Car".into();
         cfg.country = "at".into();
+        cfg.wifi_password = "lmx4-di3j-rdv4-8cqi".into();
         cfg
     }
 
@@ -444,8 +440,7 @@ mod tests {
         assert!(commands_for(&defaults(), &Status::new()).is_empty());
 
         let mut blank = on_dongle();
-        (blank.car_name, blank.country, blank.wifi_password) =
-            (String::new(), String::new(), String::new());
+        (blank.car_name, blank.country) = (String::new(), String::new());
         (blank.wifi_channel, blank.wifi_channel_width) = (0, 0);
         assert_eq!(
             settings_for(&blank)[..5],
@@ -454,7 +449,7 @@ mod tests {
                 "set country DE",
                 "set channel 36",
                 "set width 40",
-                "set passphrase 12345678"
+                "set passphrase lmx4-di3j-rdv4-8cqi"
             ]
         );
     }

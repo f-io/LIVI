@@ -89,7 +89,7 @@ fn cp_config() -> CpConfig {
         ap_on_air: None,
         wifi_iface: "nonexistent0".into(),
         ssid: "LIVI".into(),
-        passphrase: "12345678".into(),
+        passphrase: "lmx4-di3j-rdv4-8cqi".into(),
         channel: livi_wifi::Channel::of_number(36),
         airplay_port: 7000,
         source_version: "950.7.1".into(),

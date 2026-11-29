@@ -544,7 +544,7 @@ pub fn defaults() -> Config {
         wireless_aa_enabled: false,
         wireless_cp_enabled: false,
         airplay_enabled: false,
-        wifi_password: "12345678".into(),
+        wifi_password: String::new(),
         bt_adapter: "hci0".into(),
         wifi_interface: "wlan0".into(),
         wifi_dedicated_interface: false,

@@ -5241,7 +5241,7 @@
     "clusterSafeAreaLeft": 300,
     "clusterSafeAreaRight": 300,
     "carName": "LIVI",
-    "wifiPassword": "12345678",
+    "wifiPassword": "lmx4-di3j-rdv4-8cqi",
     "wifiChannel": 36,
     "hand": 0,
     "carType": 1,
@@ -5302,7 +5302,7 @@
     "mainSafeAreaRight": 0,
     "driverPosition": 0,
     "wifiSsid": "LIVI",
-    "wifiPassword": "12345678",
+    "wifiPassword": "lmx4-di3j-rdv4-8cqi",
     "wifiChannel": 36,
     "fuelTypes": [
      1
@@ -6779,7 +6779,7 @@
     "mainSafeAreaRight": 0,
     "driverPosition": 1,
     "wifiSsid": "Golf",
-    "wifiPassword": "12345678",
+    "wifiPassword": "",
     "wifiChannel": 36,
     "fuelTypes": [
      1,
@@ -7102,7 +7102,7 @@
     "clusterSafeAreaLeft": 300,
     "clusterSafeAreaRight": 300,
     "carName": "  ",
-    "wifiPassword": "12345678",
+    "wifiPassword": "lmx4-di3j-rdv4-8cqi",
     "wifiChannel": 36,
     "hand": 0,
     "carType": 102,
@@ -7164,7 +7164,7 @@
     "mainSafeAreaRight": 0,
     "driverPosition": 0,
     "wifiSsid": "LIVI",
-    "wifiPassword": "12345678",
+    "wifiPassword": "lmx4-di3j-rdv4-8cqi",
     "wifiChannel": 36,
     "fuelTypes": [
      4,
