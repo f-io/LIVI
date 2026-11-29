@@ -13,6 +13,8 @@ pub const VENDOR_AP_HOSTS: [&str; 2] = ["192.168.50.2", "192.168.43.1"];
 pub const TELNET_PORT: u16 = 2323;
 pub const LIVI_TELNET_PORT: u16 = 23;
 pub const PUSH_PORT: u16 = 5610;
+const LIVI_CONTROL_PORT: u16 = 5001;
+const LIVI_SHELL_WAIT: Duration = Duration::from_secs(10);
 
 const BEGIN: &str = "__LIVI_B__";
 const END: &str = "__LIVI_E__";
@@ -117,6 +119,42 @@ impl Shell {
 
     pub fn reachable(&self) -> bool {
         self.port_open(TELNET_PORT) || self.port_open(LIVI_TELNET_PORT)
+    }
+
+    pub fn livi_shell_on(&self) -> Result<(), String> {
+        if self.reachable() {
+            return Ok(());
+        }
+        let host = self.host();
+        let mut s =
+            TcpStream::connect_timeout(&self.socket_addr(LIVI_CONTROL_PORT)?, CONNECT_TIMEOUT)
+                .map_err(|e| format!("connect {host}:{LIVI_CONTROL_PORT}: {e}"))?;
+        s.set_read_timeout(Some(CONNECT_TIMEOUT))
+            .map_err(|e| e.to_string())?;
+        s.write_all(b"set shell on\n")
+            .map_err(|e| format!("{host}:{LIVI_CONTROL_PORT}: {e}"))?;
+        let mut reply = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(&s), &mut reply)
+            .map_err(|e| format!("{host}:{LIVI_CONTROL_PORT}: {e}"))?;
+        match reply.trim() {
+            "ok" => {}
+            "" => {
+                return Err(format!(
+                    "{host} turned the shell request away, the dongle takes it over USB only"
+                ));
+            }
+            other => return Err(format!("{host} refused the shell: {other}")),
+        }
+        let start = Instant::now();
+        while start.elapsed() < LIVI_SHELL_WAIT {
+            if self.port_open(LIVI_TELNET_PORT) {
+                return Ok(());
+            }
+            sleep(Duration::from_millis(300));
+        }
+        Err(format!(
+            "{host} switched the shell on, but :{LIVI_TELNET_PORT} stays closed"
+        ))
     }
 
     fn shell_port(&self) -> u16 {

@@ -63,6 +63,7 @@ fn settings_for(cfg: &Config) -> Vec<String> {
         format!("set channel {}", or(cfg.wifi_channel, 36)),
         format!("set width {}", or(cfg.wifi_channel_width, 40)),
         format!("set passphrase {}", cfg.wifi_password),
+        format!("set shell {}", if cfg.bind_shell { "on" } else { "off" }),
         "apply".into(),
         "save".into(),
     ]
@@ -320,6 +321,7 @@ fn link_settings(cfg: &Config) -> impl PartialEq + use<> {
         cfg.wifi_channel,
         cfg.wifi_channel_width,
         cfg.wifi_password.clone(),
+        cfg.bind_shell,
         cfg.wifi_interface.clone(),
         cfg.bt_adapter.clone(),
         cfg.wireless_cp_enabled,
@@ -432,10 +434,17 @@ mod tests {
                     }
                 ),
                 &format!("set passphrase {}", cfg.wifi_password),
+                "set shell off",
                 "apply",
                 "save",
             ]
         );
+        let shell = Config {
+            bind_shell: true,
+            ..cfg.clone()
+        };
+        assert!(commands_for(&shell, &Status::new()).contains(&"set shell on".to_string()));
+        assert!(link_settings(&cfg) != link_settings(&shell));
         assert!(commands_for(&cfg, &status(&[("wifi-enabled", "off")])).is_empty());
         assert!(commands_for(&defaults(), &Status::new()).is_empty());
 

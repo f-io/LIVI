@@ -554,6 +554,10 @@ fn rescue_reflash(family: Family) -> Result<(), String> {
 
 fn imx6ul_back_to_stock(dir: Option<&Path>) -> Result<(), String> {
     let sh = Shell::new(&pick_host());
+    if !sh.reachable() && link::status(&sh.host()).is_some() {
+        println!("== switching the LIVI Link shell on for the restore");
+        sh.livi_shell_on()?;
+    }
     let stock = imx6ul::restore::find(&sh, &backup_dir(), dir, &report)?;
     println!(
         "== the backup of this dongle: {}",
