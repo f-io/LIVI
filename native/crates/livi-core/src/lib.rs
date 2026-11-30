@@ -62,6 +62,8 @@ pub use system::host::set_screen;
 pub use system::hwaddr::set_bt_mac;
 pub use system::power;
 pub use update::{Install, Installer};
+#[cfg(in_process)]
+pub use vehicle::telemetry::telemetry_from_host;
 pub use vehicle::telemetry_cli;
 
 pub enum Exit {
@@ -166,6 +168,8 @@ pub async fn run(
     let (inside, inside_rx) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(vehicle::telemetry::run(core.clone(), inside_rx, saved));
     tokio::spawn(gnss::run(core.clone(), inside.clone()));
+    #[cfg(in_process)]
+    tokio::spawn(vehicle::telemetry::forward_host(inside.clone()));
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     tokio::spawn(vehicle::car_bridge::run(core.clone(), inside.clone()));
     #[cfg(any(

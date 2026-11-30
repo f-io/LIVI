@@ -11,9 +11,9 @@ import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.Configuration;
 import android.content.IntentFilter;
 import android.content.pm.PackageInstaller;
+import android.content.res.Configuration;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.media.AudioManager;
@@ -72,6 +72,8 @@ public class LiviActivity extends NativeActivity {
     private static native void key(int keycode, int scancode, int typed, boolean down, boolean repeat);
 
     static native void media(int control);
+
+    static native void telemetry(String json);
 
     private static native void surface(int plane, Surface surface);
 

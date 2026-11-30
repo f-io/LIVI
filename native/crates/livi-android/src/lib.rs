@@ -260,6 +260,18 @@ extern "system" fn Java_dev_fio_livi_LiviActivity_bluetoothAddress<'caller>(
 }
 
 #[unsafe(no_mangle)]
+extern "system" fn Java_dev_fio_livi_LiviActivity_telemetry<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    json: JString<'caller>,
+) {
+    let json = env
+        .with_env(|env| json.try_to_string(env))
+        .resolve::<LogErrorAndDefault>();
+    livi_core::telemetry_from_host(&json);
+}
+
+#[unsafe(no_mangle)]
 extern "system" fn Java_dev_fio_livi_LiviActivity_picked<'caller>(
     mut env: EnvUnowned<'caller>,
     _class: JClass<'caller>,

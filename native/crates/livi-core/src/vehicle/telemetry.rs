@@ -438,6 +438,41 @@ async fn listen() -> Option<TcpListener> {
     None
 }
 
+#[cfg(in_process)]
+type HostPatches = (
+    mpsc::UnboundedSender<Value>,
+    std::sync::Mutex<Option<mpsc::UnboundedReceiver<Value>>>,
+);
+
+#[cfg(in_process)]
+static HOST: std::sync::LazyLock<HostPatches> = std::sync::LazyLock::new(|| {
+    let (tx, rx) = mpsc::unbounded_channel();
+    (tx, std::sync::Mutex::new(Some(rx)))
+});
+
+#[cfg(in_process)]
+pub fn telemetry_from_host(json: &str) {
+    match serde_json::from_str::<Value>(json) {
+        Ok(patch @ Value::Object(_)) => {
+            let _ = HOST.0.send(patch);
+        }
+        _ => eprintln!("[telemetry] host sent no object: {json}"),
+    }
+}
+
+#[cfg(in_process)]
+pub async fn forward_host(inside: mpsc::UnboundedSender<Value>) {
+    let taken = HOST.1.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let Some(mut patches) = taken else {
+        return;
+    };
+    while let Some(patch) = patches.recv().await {
+        if inside.send(patch).is_err() {
+            return;
+        }
+    }
+}
+
 pub async fn run(core: Arc<Core>, mut inside: mpsc::UnboundedReceiver<Value>, saved: Saved) {
     let (app, io, mut pushed) = socket(core.hub.watch());
     tokio::spawn(async move {
