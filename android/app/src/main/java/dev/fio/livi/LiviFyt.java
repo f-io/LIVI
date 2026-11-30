@@ -8,9 +8,14 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.util.Log;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Android Auto over the external Bluetooth module of FYT head units.
@@ -35,6 +40,8 @@ final class LiviFyt {
     private static final String TAG = "livi";
     private static final String STOCK = "com.syu.carlink";
     private static final String NO_PEER = "00:00:00:00:00:00";
+    // blink publishes the module's own address, the one phones pair with.
+    private static final String MODULE_ADDRESS = "persist.blinkbt.addr";
     private static final int BYTES_PER_LINE = 50;
     private static final int HEADER = 4;
     private static final int START_REQUEST = 1;
@@ -63,6 +70,63 @@ final class LiviFyt {
     /** Whether this unit relays its Bluetooth module to {@link #PORT}. */
     static boolean present() {
         return new File(PORT).exists();
+    }
+
+    interface Address {
+        void found(String mac);
+    }
+
+    /** Whether phones pair with an FYT module rather than with Android's adapter. */
+    static boolean module() {
+        return present() || LiviFytCarPlay.present();
+    }
+
+    /**
+     * Finds the module's Bluetooth address off the caller's thread and hands it to [found]. Phones
+     * are paired with the module, so this is the car's address they must be told. Apps may not
+     * read the vendor property on every unit, so root reads it when the app cannot. Waits up to
+     * [waitMs] so the first projection config already carries it; a later answer still lands.
+     */
+    static void resolveAddress(Address found, long waitMs) {
+        CountDownLatch resolved = new CountDownLatch(1);
+        Thread resolving = new Thread(() -> {
+            String mac = read("getprop", MODULE_ADDRESS);
+            if (mac == null) {
+                mac = read("su", "-c", "getprop " + MODULE_ADDRESS);
+            }
+            if (mac == null) {
+                Log.w(TAG, "[fyt] the module's address is unknown, phones may look for another device");
+            } else {
+                Log.i(TAG, "[fyt] phones pair with the module " + mac);
+                found.found(mac);
+            }
+            resolved.countDown();
+        }, "fyt-address");
+        resolving.setDaemon(true);
+        resolving.start();
+        try {
+            if (!resolved.await(waitMs, TimeUnit.MILLISECONDS)) {
+                Log.i(TAG, "[fyt] still asking for the module's address, going on");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static String read(String... command) {
+        try {
+            Process process = new ProcessBuilder(command).start();
+            try (BufferedReader out = new BufferedReader(
+                    new InputStreamReader(process.getInputStream(), StandardCharsets.US_ASCII))) {
+                String line = out.readLine();
+                return line == null ? null : LiviFytPort.address(line.trim());
+            } finally {
+                process.destroy();
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "[fyt] " + command[0] + ": " + e);
+            return null;
+        }
     }
 
     /**

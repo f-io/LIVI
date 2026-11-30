@@ -53,6 +53,7 @@ import org.freedesktop.gstreamer.GStreamer;
 
 public class LiviActivity extends NativeActivity {
     private static final float MM_PER_INCH = 25.4f;
+    private static final long ADDRESS_WAIT_MS = 3_000;
     private static final int PERMISSIONS_REQUEST = 2;
     private static final int PICK_REQUEST = 3;
     private static final String INSTALLED = "dev.fio.livi.INSTALLED";
@@ -95,7 +96,11 @@ public class LiviActivity extends NativeActivity {
         int width = mode.getPhysicalWidth();
         int height = mode.getPhysicalHeight();
         screen(width, height, width / metrics.xdpi * MM_PER_INCH, height / metrics.ydpi * MM_PER_INCH);
-        bluetoothAddress(LiviBluetooth.address(this));
+        if (LiviFyt.module()) {
+            LiviFyt.resolveAddress(LiviActivity::bluetoothAddress, ADDRESS_WAIT_MS);
+        } else {
+            bluetoothAddress(LiviBluetooth.address(this));
+        }
         super.onCreate(state);
         getWindow().setFormat(PixelFormat.TRANSLUCENT);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
