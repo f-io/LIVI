@@ -74,20 +74,26 @@ final class LiviBluetooth {
         if (listening) {
             return true;
         }
+        // On FYT units phones pair with the external module, so Android Auto and calls stay there.
+        boolean module = androidAuto && LiviFyt.listen(activity, (fd, peer) -> phone(fd, peer, AA_LINK));
+        if (module && !carplay) {
+            listening = true;
+            return true;
+        }
         try {
             if (!LiviVpn.awaited(() -> permitted(activity))) {
                 Log.w(TAG, "[bt] no Bluetooth permission");
-                return false;
+                return module;
             }
             BluetoothManager manager = activity.getSystemService(BluetoothManager.class);
             BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
             if (adapter == null) {
                 Log.w(TAG, "[bt] no Bluetooth adapter");
-                return false;
+                return module;
             }
             if (!enabled(activity, adapter)) {
                 Log.w(TAG, "[bt] Bluetooth stayed off");
-                return false;
+                return module;
             }
             if (!name.equals(adapter.getName()) && !adapter.setName(name)) {
                 Log.w(TAG, "[bt] Android kept the name " + adapter.getName());
@@ -98,12 +104,12 @@ final class LiviBluetooth {
                 serve(adapter.listenUsingRfcommWithServiceRecord(NAME, CARPLAY), CLOSED);
             }
             handsFree = offersHandsFree(adapter);
-            if (androidAuto && handsFree) {
+            if (androidAuto && !module && handsFree) {
                 Log.i(TAG, "[bt] Android's own Hands-Free takes the calls");
-            } else if (androidAuto) {
+            } else if (androidAuto && !module) {
                 serve(adapter.listenUsingRfcommWithServiceRecord("Hands-Free Unit", HANDS_FREE), HFP_LINK);
             }
-            if (androidAuto) {
+            if (androidAuto && !module) {
                 serve(adapter.listenUsingRfcommWithServiceRecord("AndroidAuto", ANDROID_AUTO), AA_LINK);
             }
             if (adapter.getScanMode() != BluetoothAdapter.SCAN_MODE_CONNECTABLE_DISCOVERABLE) {
@@ -115,13 +121,13 @@ final class LiviBluetooth {
             return true;
         } catch (Exception e) {
             Log.w(TAG, "[bt] " + e);
-            return false;
+            return module;
         }
     }
 
     static boolean drop(String peer) {
         String prefix = peer.toUpperCase(Locale.ROOT) + "/";
-        boolean dropped = false;
+        boolean dropped = LiviFyt.drop(peer);
         for (String link : LINKS.keySet()) {
             if (link.startsWith(prefix)) {
                 BluetoothSocket socket = LINKS.remove(link);
@@ -135,6 +141,9 @@ final class LiviBluetooth {
     }
 
     static String page(String peer, String uuid) {
+        if (LiviFyt.serving() && AUDIO_GATEWAY.toString().equalsIgnoreCase(uuid)) {
+            return "the FYT module connects this phone";
+        }
         BluetoothAdapter bt = adapter;
         if (bt == null) {
             return "Bluetooth is not listening";

@@ -22,6 +22,10 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <queries>
+        <package android:name="com.syu.carlink" />
+    </queries>
+
     <application
         android:icon="@mipmap/ic_launcher"
         android:label="LIVI"
