@@ -41,6 +41,7 @@ final class LiviBluetooth {
     private static final String NAME = "LIVI";
     private static final UUID IAP = UUID.fromString("00000000-deca-fade-deca-deafdecacaff");
     private static final UUID CARPLAY = UUID.fromString("ec884348-cd41-40a2-9727-575d50bf1fd3");
+    private static final UUID IAP_PHONE = UUID.fromString("00000000-deca-fade-deca-deafdecacafe");
     private static final UUID HANDS_FREE = UUID.fromString("0000111e-0000-1000-8000-00805f9b34fb");
     private static final UUID AUDIO_GATEWAY = UUID.fromString("0000111f-0000-1000-8000-00805f9b34fb");
     private static final String UNKNOWN_ADDRESS = "02:00:00:00:00:00";
@@ -74,32 +75,34 @@ final class LiviBluetooth {
         if (listening) {
             return true;
         }
-        // On FYT units phones pair with the external module, so Android Auto and calls stay there.
+        // On FYT units phones pair with the external module, so projection and calls stay there.
         boolean module = androidAuto && LiviFyt.listen(activity, (fd, peer) -> phone(fd, peer, AA_LINK));
-        if (module && !carplay) {
+        boolean moduleCarPlay = carplay && LiviFytCarPlay.listen((fd, peer) -> phone(fd, peer, IAP_LINK));
+        boolean onModule = module || moduleCarPlay;
+        if (onModule && (module || !androidAuto) && (moduleCarPlay || !carplay)) {
             listening = true;
             return true;
         }
         try {
             if (!LiviVpn.awaited(() -> permitted(activity))) {
                 Log.w(TAG, "[bt] no Bluetooth permission");
-                return module;
+                return onModule;
             }
             BluetoothManager manager = activity.getSystemService(BluetoothManager.class);
             BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
             if (adapter == null) {
                 Log.w(TAG, "[bt] no Bluetooth adapter");
-                return module;
+                return onModule;
             }
             if (!enabled(activity, adapter)) {
                 Log.w(TAG, "[bt] Bluetooth stayed off");
-                return module;
+                return onModule;
             }
             if (!name.equals(adapter.getName()) && !adapter.setName(name)) {
                 Log.w(TAG, "[bt] Android kept the name " + adapter.getName());
             }
             LiviBluetooth.adapter = adapter;
-            if (carplay) {
+            if (carplay && !moduleCarPlay) {
                 serve(adapter.listenUsingRfcommWithServiceRecord(NAME, IAP), IAP_LINK);
                 serve(adapter.listenUsingRfcommWithServiceRecord(NAME, CARPLAY), CLOSED);
             }
@@ -121,13 +124,13 @@ final class LiviBluetooth {
             return true;
         } catch (Exception e) {
             Log.w(TAG, "[bt] " + e);
-            return module;
+            return onModule;
         }
     }
 
     static boolean drop(String peer) {
         String prefix = peer.toUpperCase(Locale.ROOT) + "/";
-        boolean dropped = LiviFyt.drop(peer);
+        boolean dropped = LiviFyt.drop(peer) | LiviFytCarPlay.drop(peer);
         for (String link : LINKS.keySet()) {
             if (link.startsWith(prefix)) {
                 BluetoothSocket socket = LINKS.remove(link);
@@ -143,6 +146,9 @@ final class LiviBluetooth {
     static String page(String peer, String uuid) {
         if (LiviFyt.serving() && AUDIO_GATEWAY.toString().equalsIgnoreCase(uuid)) {
             return "the FYT module connects this phone";
+        }
+        if (LiviFytCarPlay.serving() && IAP_PHONE.toString().equalsIgnoreCase(uuid)) {
+            return LiviFytCarPlay.page(peer);
         }
         BluetoothAdapter bt = adapter;
         if (bt == null) {
