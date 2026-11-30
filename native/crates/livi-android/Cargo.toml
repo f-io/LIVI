@@ -16,7 +16,7 @@ livi-aaudio.workspace = true
 livi-core.workspace = true
 livi-core-client.workspace = true
 livi-output.workspace = true
-livi-helper.workspace = true
+livi-helper = { workspace = true, features = ["blink"] }
 livi-helper-stack.workspace = true
 livi-output-proto.workspace = true
 livi-ui.workspace = true

@@ -28,10 +28,14 @@ use jni::sys::{jboolean, jfloat, jint};
 use jni::{EnvUnowned, JValue, jni_sig, jni_str};
 use livi_core::{Exit, Helper, Installer, Instance, OutputBackend, Paths, Resources};
 use livi_helper::in_process::{Host, InProcessHelper};
+use livi_helper::uart_module::blink;
+use livi_helper::wireless::{Page, Phones};
+use livi_helper_stack::livi_sock::DropLink;
 use slint::android::AndroidApp;
 use slint::android::android_activity::WindowManagerFlags;
 
 const CORE_START: Duration = Duration::from_secs(15);
+const MODULE_ADDRESS_WAIT: Duration = Duration::from_secs(3);
 
 static CORE: OnceLock<Result<PathBuf, String>> = OnceLock::new();
 static CORE_EXIT: OnceLock<bool> = OnceLock::new();
@@ -92,15 +96,28 @@ fn core(app: &AndroidApp) -> Result<PathBuf, String> {
     livi_video_view::set_window(livi_output_proto::SCREENS[0], planes::STAGE);
     livi_video_view::serve(&paths.runtime.join("compositor.ctrl"))
         .map_err(|e| format!("no video control: {e}"))?;
+    let (phones, drop_phone, page_phone): (Phones, DropLink, Page) = if blink::present() {
+        (
+            Arc::new(blink::phones),
+            Arc::new(|mac: String| livi_helper::uart_module::disconnect(&mac).map_err(Into::into)),
+            Arc::new(blink::page),
+        )
+    } else {
+        (
+            Arc::new(bluetooth::phones),
+            Arc::new(|mac| bluetooth::drop(mac).map_err(Into::into)),
+            Arc::new(bluetooth::page),
+        )
+    };
     let host = Host {
         sockets: paths.helper.clone(),
         mfi: files.join("mfi"),
         lockdown: files.join("lockdown"),
         tunnel: iap2_usbmux::Tunnel::new(Arc::new(tun)),
-        phones: Arc::new(bluetooth::phones),
+        phones,
         hotspot: Arc::new(hotspot::open),
-        drop_phone: Arc::new(|mac| bluetooth::drop(mac).map_err(Into::into)),
-        page_phone: Arc::new(bluetooth::page),
+        drop_phone,
+        page_phone,
         bt_keys: files.join("bluetooth-keys"),
     };
     let res = Resources {
@@ -256,6 +273,11 @@ extern "system" fn Java_dev_fio_livi_LiviActivity_bluetoothAddress<'caller>(
     let address = env
         .with_env(|env| address.try_to_string(env))
         .resolve::<LogErrorAndDefault>();
+    let address = if blink::present() {
+        module_address().unwrap_or(address)
+    } else {
+        address
+    };
     livi_core::set_bt_mac(&address);
 }
 
@@ -327,4 +349,21 @@ extern "system" fn Java_dev_fio_livi_LiviActivity_media<'caller>(
     control: jint,
 ) {
     let _ = slint::invoke_from_event_loop(move || livi_ui::media(control));
+}
+
+fn module_address() -> Option<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        if let Some(address) = blink::address()
+            && let Err(late) = tx.send(address)
+        {
+            livi_core::set_bt_mac(&late.0);
+        }
+    });
+    let address = rx.recv_timeout(MODULE_ADDRESS_WAIT).ok();
+    match &address {
+        Some(address) => println!("[blink] phones pair with the module {address}"),
+        None => eprintln!("[blink] the module's address is not known yet"),
+    }
+    address
 }
