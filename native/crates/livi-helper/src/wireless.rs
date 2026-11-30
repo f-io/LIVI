@@ -59,6 +59,8 @@ const IAP_PHONE_UUID: &str = "00000000-deca-fade-deca-deafdecacafe";
 const HFP_AG_UUID: &str = "0000111f-0000-1000-8000-00805f9b34fb";
 const AP_RETRY_FIRST: Duration = Duration::from_secs(5);
 const AP_RETRY_LONGEST: Duration = Duration::from_secs(80);
+const LINK_LOCAL_POLL: Duration = Duration::from_millis(500);
+const LINK_LOCAL_WAIT: Duration = Duration::from_secs(15);
 
 pub struct Wireless {
     pub auth: SharedCoprocessor,
@@ -327,11 +329,26 @@ async fn on_air_with(
     if !carplay && airplay.mirror.is_none() {
         return Vec::new();
     }
-    let Some(address) =
-        livi_helper_stack::net::wlan_link_local(&iface).and_then(|a| a.parse().ok())
-    else {
+    // A freshly started group or hotspot gets its IPv6 link-local address a little later.
+    let mut waited = Duration::ZERO;
+    let address = loop {
+        if let Some(address) =
+            livi_helper_stack::net::wlan_link_local(&iface).and_then(|a| a.parse().ok())
+        {
+            break Some(address);
+        }
+        if waited >= LINK_LOCAL_WAIT {
+            break None;
+        }
+        tokio::time::sleep(LINK_LOCAL_POLL).await;
+        waited += LINK_LOCAL_POLL;
+    };
+    let Some(address) = address else {
         eprintln!("[wireless] {iface} has no link-local address, AirPlay is not announced");
         return Vec::new();
     };
+    if !waited.is_zero() {
+        println!("[wireless] {iface} got its link-local address after {waited:?}");
+    }
     crate::wired::announce(&iface, address, &session_cp(base), airplay, carplay)
 }
