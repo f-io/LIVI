@@ -113,6 +113,8 @@ pub enum Fault {
     Missing,
     #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
     Other(String),
+    #[cfg_attr(not(feature = "uart-module"), allow(dead_code))]
+    Unset,
 }
 
 impl std::fmt::Display for Fault {
@@ -120,6 +122,7 @@ impl std::fmt::Display for Fault {
         match self {
             Fault::Missing => f.write_str("not there"),
             Fault::Other(e) => f.write_str(e),
+            Fault::Unset => f.write_str("no level set yet"),
         }
     }
 }
@@ -149,18 +152,18 @@ impl Mixer {
         }
     }
 
-    async fn get(&mut self, device: Option<&str>) -> Option<f64> {
+    async fn get(&mut self, device: Option<&str>) -> Result<f64, Fault> {
         let device = configured(device);
         match output::get(device).await {
             Ok(level) => {
                 self.missing = None;
-                Some(level)
+                Ok(level)
             }
             Err(Fault::Missing) if !device.is_empty() => {
                 self.fall_back(device);
-                output::get("").await.ok()
+                output::get("").await
             }
-            Err(_) => None,
+            Err(e) => Err(e),
         }
     }
 
@@ -236,15 +239,25 @@ pub async fn follow(core: Arc<Core>) {
                 watcher = Some(output::watch(tx.clone()));
                 println!("[volume] watching the output for changes made outside LIVI");
             }
-            if let Some(level) = mixer.get(device.as_deref()).await {
-                take_system_level(&core, level, "starts from the system").await;
-                following = Some(device);
-                applied = Some(level);
-                last = Some(level);
-                unreadable = false;
-            } else if !unreadable {
-                unreadable = true;
-                eprintln!("[volume] the system volume cannot be read, LIVI leaves it as it is");
+            match mixer.get(device.as_deref()).await {
+                Ok(level) => {
+                    take_system_level(&core, level, "starts from the system").await;
+                    following = Some(device);
+                    applied = Some(level);
+                    last = Some(level);
+                    unreadable = false;
+                }
+                Err(Fault::Unset) => {
+                    mixer.set(target, device.as_deref()).await;
+                    following = Some(device);
+                    applied = Some(target);
+                    unreadable = false;
+                }
+                Err(_) if !unreadable => {
+                    unreadable = true;
+                    eprintln!("[volume] the system volume cannot be read, LIVI leaves it as it is");
+                }
+                Err(_) => {}
             }
         } else if applied.is_none_or(|a| (target - a).abs() >= SAME) {
             applied = Some(target);
@@ -283,7 +296,7 @@ pub async fn follow(core: Arc<Core>) {
                 if mixer.own_echo() || watcher.is_none() {
                     continue;
                 }
-                let Some(level) = mixer.get(following.as_ref().and_then(|d| d.as_deref())).await else {
+                let Ok(level) = mixer.get(following.as_ref().and_then(|d| d.as_deref())).await else {
                     continue;
                 };
                 if last.is_some_and(|l| (level - l).abs() < SAME) {

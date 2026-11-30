@@ -267,11 +267,7 @@ pub fn leave() {
 }
 
 pub async fn get(_device: &str) -> Result<f64, Fault> {
-    link()?
-        .level
-        .lock()
-        .unwrap()
-        .ok_or_else(|| Fault::Other("no level set yet".into()))
+    link()?.level.lock().unwrap().ok_or(Fault::Unset)
 }
 
 pub async fn set(_device: &str, level: f64) -> Result<(), Fault> {
