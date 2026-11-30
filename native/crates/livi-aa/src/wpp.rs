@@ -4,7 +4,8 @@
 
 use livi_aa_proto::{
     WifiAccessPointType, WifiConnectStatusNotification, WifiInfoResponse, WifiSecurityMode,
-    WifiStartRequest, WifiVersionRequest, WifiVersionResponse, WirelessSetupMessageId as Id,
+    WifiStartRequest, WifiStartResponse, WifiVersionRequest, WifiVersionResponse,
+    WirelessSetupMessageId as Id, WirelessSetupStatus,
 };
 use livi_wifi::{Channel, Security};
 use prost::Message;
@@ -66,6 +67,20 @@ pub fn wifi_info_response(ssid: &str, key: &str, bssid: &str, security: Security
 
 pub fn pong(body: &[u8]) -> Vec<u8> {
     frame(MSG_WIFI_PING_RESPONSE, body)
+}
+
+pub fn idle_reply(msg_id: u16, body: &[u8]) -> Option<Vec<u8>> {
+    match msg_id {
+        MSG_WIFI_PING_REQUEST => Some(pong(body)),
+        MSG_WIFI_START_REQUEST => {
+            let started = WifiStartResponse {
+                status: Some(WirelessSetupStatus::ProjectionAlreadyStarted as i32),
+                ..Default::default()
+            };
+            Some(frame(MSG_WIFI_START_RESPONSE, &started.encode_to_vec()))
+        }
+        _ => None,
+    }
 }
 
 pub fn connect_status(body: &[u8]) -> i32 {
@@ -176,6 +191,18 @@ mod tests {
         let id = parse_identity(&response.encode_to_vec());
         assert_eq!(id.serial, "SERIAL123");
         assert_eq!(id.instance_id, "instance-xyz");
+    }
+
+    #[test]
+    fn a_start_request_on_an_idle_channel_is_already_started() {
+        let mut want = vec![0, 11, 0, 7, 0x18];
+        want.extend([0xfc, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01]);
+        assert_eq!(idle_reply(MSG_WIFI_START_REQUEST, &[]), Some(want));
+        assert_eq!(
+            idle_reply(MSG_WIFI_PING_REQUEST, &[1]),
+            Some(vec![0, 1, 0, 9, 1])
+        );
+        assert_eq!(idle_reply(MSG_WIFI_INFO_REQUEST, &[]), None);
     }
 
     #[test]

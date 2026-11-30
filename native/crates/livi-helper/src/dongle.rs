@@ -214,7 +214,11 @@ pub fn start_bluetooth(
             radios.sockets.module,
             radios.name,
             radios.wifi.clone(),
-            profiles,
+            crate::uart_module::Profiles {
+                carplay: profiles.carplay,
+                android_auto: profiles.android_auto,
+                hfp: profiles.hfp,
+            },
         ));
         tokio::spawn(livi_helper_stack::reconnect::run(
             crate::uart_module::Pager::new(radios.wifi.clone()),

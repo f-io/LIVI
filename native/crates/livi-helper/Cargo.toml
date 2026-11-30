@@ -28,6 +28,7 @@ default = ["bluez"]
 bluez = ["livi-helper-stack/bluez"]
 uart-module = []
 ab5301 = ["uart-module"]
+blink = ["uart-module"]
 
 [build-dependencies]
 livi-cfg.workspace = true

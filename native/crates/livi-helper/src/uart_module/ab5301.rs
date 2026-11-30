@@ -31,8 +31,10 @@ use std::time::Duration;
 use livi_core_proto::module::{CHIP, HOST, frame, next_frame};
 use tokio::runtime::Handle;
 
-use super::{Session, debug};
-use crate::bt_dongle::Profiles;
+use livi_base::hex::mac;
+use livi_base::run::BT_MAC;
+
+use super::{Kind, Profiles, Session, debug};
 
 const LINE: u8 = 0xd4;
 const DATA: u8 = 0xd6;
@@ -66,7 +68,7 @@ impl Ab5301 {
 }
 
 impl super::Chip for Ab5301 {
-    fn send(&self, bytes: &[u8]) -> bool {
+    fn send(&self, _to: Kind, bytes: &[u8]) -> bool {
         if self.hex.load(Ordering::Relaxed) {
             bytes.chunks(HEX_CHUNK).all(|c| {
                 let line: String = c.iter().map(|b| format!("{b:02X}")).collect();
@@ -115,10 +117,13 @@ fn line(session: &mut Session, chip: &Ab5301, line: &str) {
             if let Some(mut addr) = address(rest) {
                 addr.reverse();
                 session.own(addr);
+                if let Err(e) = std::fs::write(BT_MAC, format!("{}\n", mac(&addr))) {
+                    eprintln!("[ab5301] {BT_MAC}: {e}");
+                }
             }
         }
-        "SV" => session.carplay(),
-        "SW" => session.android_auto(),
+        "SV" => session.open(Kind::Carplay),
+        "SW" => session.open(Kind::AndroidAuto),
         _ => {}
     }
 }
