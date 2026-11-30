@@ -105,8 +105,14 @@ public class LiviActivity extends NativeActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         List<String> wanted = new ArrayList<>(Arrays.asList(LiviBluetooth.PERMISSIONS));
         wanted.addAll(Arrays.asList(LiviHotspot.PERMISSIONS));
+        for (String permission : LiviLocation.PERMISSIONS) {
+            if (!wanted.contains(permission)) {
+                wanted.add(permission);
+            }
+        }
         wanted.add(Manifest.permission.RECORD_AUDIO);
         requestPermissions(wanted.toArray(new String[0]), PERMISSIONS_REQUEST);
+        LiviLocation.start(this);
         stage = new FrameLayout(this);
         stage.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             for (int i = 0; i < planes.size(); i++) {
@@ -120,6 +126,7 @@ public class LiviActivity extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        LiviLocation.stop();
         if (mediaSession != null) {
             mediaSession.release();
         }
@@ -424,6 +431,9 @@ public class LiviActivity extends NativeActivity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == PERMISSIONS_REQUEST) {
+            LiviLocation.start(this);
+        }
         if (request != PERMISSIONS_REQUEST || Settings.canDrawOverlays(this)) {
             return;
         }
