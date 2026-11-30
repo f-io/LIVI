@@ -17,6 +17,7 @@ livi-core.workspace = true
 livi-core-client.workspace = true
 livi-output.workspace = true
 livi-helper.workspace = true
+livi-helper-stack.workspace = true
 livi-output-proto.workspace = true
 livi-ui.workspace = true
 livi-ui-model.workspace = true

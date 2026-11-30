@@ -4208,6 +4208,7 @@ dependencies = [
  "livi-core",
  "livi-core-client",
  "livi-helper",
+ "livi-helper-stack",
  "livi-output",
  "livi-output-proto",
  "livi-ui",

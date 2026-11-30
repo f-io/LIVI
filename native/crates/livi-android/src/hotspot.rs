@@ -2,10 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+use std::time::{Duration, Instant};
+
 use jni::objects::{JClass, JObjectArray, JString};
 use jni::sys::jint;
 use jni::{EnvUnowned, JValue, jni_sig, jni_str};
 use livi_helper::wireless::{ApGranted, ApRequest};
+
+const LINK_LOCAL_POLL: Duration = Duration::from_millis(500);
+const LINK_LOCAL_WAIT: Duration = Duration::from_secs(15);
 
 pub fn open(request: &ApRequest) -> Result<ApGranted, String> {
     let granted = crate::activity::with(|env, activity| {
@@ -42,12 +47,29 @@ pub fn open(request: &ApRequest) -> Result<ApGranted, String> {
                 fields.len()
             )
         })?;
+    link_local(&iface);
     Ok(ApGranted {
         iface,
         ssid,
         passphrase,
         frequency: frequency.parse().unwrap_or_default(),
     })
+}
+
+fn link_local(iface: &str) {
+    let start = Instant::now();
+    while livi_helper_stack::net::wlan_link_local(iface).is_none() {
+        if start.elapsed() >= LINK_LOCAL_WAIT {
+            return;
+        }
+        std::thread::sleep(LINK_LOCAL_POLL);
+    }
+    if start.elapsed() >= LINK_LOCAL_POLL {
+        println!(
+            "[hotspot] {iface} got its link-local address after {:?}",
+            start.elapsed()
+        );
+    }
 }
 
 #[unsafe(no_mangle)]
