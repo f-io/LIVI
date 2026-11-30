@@ -21,40 +21,24 @@
 //! gets it as android auto.
 
 use std::io::{Read, Write};
-use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
-use livi_base::hex::mac;
-use livi_base::run::BT_MAC;
 use livi_core_proto::module::{CHIP, HOST, frame, next_frame};
-use livi_helper_stack::reconnect::{Link, Paging};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc::UnboundedSender;
 
-use crate::bt_dongle::{Arrival, Profiles};
+use super::{Session, debug};
+use crate::bt_dongle::Profiles;
 
 const LINE: u8 = 0xd4;
 const DATA: u8 = 0xd6;
-const CHUNK: usize = 240;
 const HEX_CHUNK: usize = 100;
 const IAP2: &str = "00000000DECAFADEDECADEAFDECACAFE";
-const RETRY: Duration = Duration::from_secs(5);
-/// An iPhone answers iAP2 within a second or two.
-const IAP2_ANSWER: Duration = Duration::from_secs(8);
 const TICK: Duration = Duration::from_secs(1);
-const PAGE_WAIT: Duration = Duration::from_secs(8);
-
-static PORT: Mutex<Option<Chip>> = Mutex::new(None);
-/// The bool: its iAP2 channel was asked for again since.
-static HELD: Mutex<Option<(String, bool)>> = Mutex::new(None);
-
-fn debug() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("DEBUG").is_ok_and(|v| v == "1"))
-}
 
 fn address(hex: &str) -> Option<[u8; 6]> {
     livi_base::hex::decode(hex.get(hex.len().checked_sub(12)?..)?)?
@@ -62,12 +46,14 @@ fn address(hex: &str) -> Option<[u8; 6]> {
         .ok()
 }
 
-#[derive(Clone)]
-struct Chip(Arc<Mutex<UnixStream>>);
+struct Ab5301 {
+    port: Mutex<UnixStream>,
+    hex: AtomicBool,
+}
 
-impl Chip {
-    fn send(&self, cmd: u8, data: &[u8]) -> bool {
-        self.0
+impl Ab5301 {
+    fn frame(&self, cmd: u8, data: &[u8]) -> bool {
+        self.port
             .lock()
             .unwrap()
             .write_all(&frame(HOST, cmd, data))
@@ -75,131 +61,65 @@ impl Chip {
     }
 
     fn at(&self, line: &str) -> bool {
-        self.send(LINE, format!("AT#{line}\r\n").as_bytes())
+        self.frame(LINE, format!("AT#{line}\r\n").as_bytes())
     }
 }
 
-struct Session {
-    chip: Chip,
-    rt: Handle,
-    profiles: Profiles,
-    peer: String,
-    local: [u8; 6],
-    channel: Option<UnixStream>,
-    hex: Arc<std::sync::atomic::AtomicBool>,
-    unanswered: Option<Instant>,
+impl super::Chip for Ab5301 {
+    fn send(&self, bytes: &[u8]) -> bool {
+        if self.hex.load(Ordering::Relaxed) {
+            bytes.chunks(HEX_CHUNK).all(|c| {
+                let line: String = c.iter().map(|b| format!("{b:02X}")).collect();
+                self.at(&format!("SG{line}"))
+            })
+        } else {
+            self.frame(DATA, bytes)
+        }
+    }
+
+    fn open_iap2(&self, peer: &str) -> bool {
+        self.at(&format!("SP{}{IAP2}", peer.replace(':', "")))
+    }
+
+    fn drop_phone(&self) -> bool {
+        self.at("CD")
+    }
+
+    fn page(&self) -> bool {
+        self.at("CC")
+    }
 }
 
-impl Session {
-    fn line(&mut self, line: &str) {
-        let (code, rest) = line.split_at(line.len().min(2));
-        if code != "SI" && debug() {
-            println!("[ab5301] {line}");
-        }
-        match code {
-            "AD" => {
-                if let Some(addr) = address(rest) {
-                    self.peer = mac(&addr);
-                    *HELD.lock().unwrap_or_else(|e| e.into_inner()) =
-                        Some((self.peer.clone(), false));
-                    self.profiles.hfp.chip_link(&self.peer, true);
-                    self.open(self.profiles.carplay.clone());
-                    self.unanswered = Some(Instant::now() + IAP2_ANSWER);
-                }
-            }
-            "IA" => {
-                self.unanswered = None;
-                if let Some((peer, _)) = HELD.lock().unwrap_or_else(|e| e.into_inner()).take() {
-                    self.profiles.hfp.chip_link(&peer, false);
-                }
-            }
-            "UU" if rest.eq_ignore_ascii_case(IAP2) && !self.peer.is_empty() => {
-                self.chip
-                    .at(&format!("SP{}{IAP2}", self.peer.replace(':', "")));
-            }
-            "SI" => {
-                self.hex.store(true, std::sync::atomic::Ordering::Relaxed);
-                if let Some(bytes) = unhex(rest) {
-                    self.data(&bytes);
-                }
-            }
-            // The chip writes its own address lowest byte first.
-            "MZ" => {
-                if let Some(mut addr) = address(rest) {
-                    addr.reverse();
-                    self.local = addr;
-                    if let Err(e) = std::fs::write(BT_MAC, format!("{}\n", mac(&addr))) {
-                        eprintln!("[ab5301] {BT_MAC}: {e}");
-                    }
-                }
-            }
-            "SV" => self.open(self.profiles.carplay.clone()),
-            "SW" => self.open(self.profiles.android_auto.clone()),
-            _ => {}
-        }
+fn line(session: &mut Session, chip: &Ab5301, line: &str) {
+    let (code, rest) = line.split_at(line.len().min(2));
+    if code != "SI" && debug() {
+        println!("[ab5301] {line}");
     }
-
-    fn tick(&mut self) {
-        if self.unanswered.is_some_and(|until| Instant::now() >= until) {
-            println!(
-                "[ab5301] {} left iAP2 unanswered, its channel goes to android auto",
-                self.peer
-            );
-            self.open(self.profiles.android_auto.clone());
-        }
-    }
-
-    fn open(&mut self, to: Option<UnboundedSender<Arrival>>) {
-        self.close();
-        self.unanswered = None;
-        let Some(to) = to else { return };
-        let Ok((ours, theirs)) = UnixStream::pair() else {
-            return;
-        };
-        let (Ok(reader), Ok(())) = (ours.try_clone(), theirs.set_nonblocking(true)) else {
-            return;
-        };
-        let stream = {
-            let _inside = self.rt.enter();
-            match tokio::net::UnixStream::from_std(theirs) {
-                Ok(s) => s,
-                Err(_) => return,
+    match code {
+        "AD" => {
+            if let Some(addr) = address(rest) {
+                session.phone(addr);
+                session.guess_carplay();
             }
-        };
-        let (chip, hex) = (self.chip.clone(), self.hex.clone());
-        std::thread::spawn(move || to_phone(reader, &chip, &hex));
-        self.channel = Some(ours);
-        println!(
-            "[ab5301] {} opened a channel to {}",
-            self.peer,
-            mac(&self.local)
-        );
-        let _ = to.send(Arrival {
-            peer: self.peer.clone(),
-            local: self.local,
-            stream,
-        });
-    }
-
-    fn close(&mut self) {
-        if let Some(channel) = self.channel.take() {
-            let _ = channel.shutdown(Shutdown::Both);
         }
-    }
-
-    /// Data without an announced channel are a phone starting iAP2.
-    fn data(&mut self, bytes: &[u8]) {
-        self.unanswered = None;
-        if self.channel.is_none() {
-            self.open(self.profiles.carplay.clone());
+        "IA" => session.gone(),
+        "UU" if rest.eq_ignore_ascii_case(IAP2) => session.offers_iap2(),
+        "SI" => {
+            chip.hex.store(true, Ordering::Relaxed);
+            if let Some(bytes) = unhex(rest) {
+                session.data(&bytes);
+            }
         }
-        if self
-            .channel
-            .as_mut()
-            .is_some_and(|c| c.write_all(bytes).is_err())
-        {
-            self.close();
+        // The chip writes its own address lowest byte first.
+        "MZ" => {
+            if let Some(mut addr) = address(rest) {
+                addr.reverse();
+                session.own(addr);
+            }
         }
+        "SV" => session.carplay(),
+        "SW" => session.android_auto(),
+        _ => {}
     }
 }
 
@@ -209,24 +129,7 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-fn to_phone(mut from: UnixStream, chip: &Chip, hex: &std::sync::atomic::AtomicBool) {
-    let mut buf = [0u8; CHUNK];
-    while let Ok(n @ 1..) = from.read(&mut buf) {
-        let sent = if hex.load(std::sync::atomic::Ordering::Relaxed) {
-            buf[..n].chunks(HEX_CHUNK).all(|c| {
-                let line: String = c.iter().map(|b| format!("{b:02X}")).collect();
-                chip.at(&format!("SG{line}"))
-            })
-        } else {
-            chip.send(DATA, &buf[..n])
-        };
-        if !sent {
-            return;
-        }
-    }
-}
-
-fn serve(
+pub(super) fn serve(
     socket: &PathBuf,
     name: &str,
     wifi: &str,
@@ -237,8 +140,11 @@ fn serve(
     let mut from = port.try_clone().map_err(|e| e.to_string())?;
     from.set_read_timeout(Some(TICK))
         .map_err(|e| e.to_string())?;
-    let chip = Chip(Arc::new(Mutex::new(port)));
-    *PORT.lock().unwrap_or_else(|e| e.into_inner()) = Some(chip.clone());
+    let chip = Arc::new(Ab5301 {
+        port: Mutex::new(port),
+        hex: AtomicBool::new(false),
+    });
+    let mut session = Session::new(chip.clone(), rt, profiles);
     if !crate::dongle::ap_on(wifi) {
         println!("[ab5301] access point not up, the chip's own reconnect stops");
         chip.at("CD");
@@ -247,16 +153,6 @@ fn serve(
     for line in ["MY", "MZ", "CY"] {
         chip.at(line);
     }
-    let mut session = Session {
-        chip,
-        rt: rt.clone(),
-        profiles,
-        peer: String::new(),
-        local: [0; 6],
-        channel: None,
-        hex: Arc::default(),
-        unanswered: None,
-    };
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
     loop {
@@ -276,124 +172,14 @@ fn serve(
                 (CHIP, LINE) => String::from_utf8_lossy(data)
                     .split(['\r', '\n'])
                     .filter(|l| !l.is_empty())
-                    .for_each(|l| session.line(l)),
+                    .for_each(|l| line(&mut session, &chip, l)),
                 (CHIP, DATA) => session.data(data),
                 _ => {}
             }
         }
         session.tick();
     }
-    session.close();
-    *PORT.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    if let Some((peer, _)) = HELD.lock().unwrap_or_else(|e| e.into_inner()).take() {
-        session.profiles.hfp.chip_link(&peer, false);
-    }
     Err("livi-core closed the chip's bluetooth".into())
-}
-
-pub fn up() -> bool {
-    PORT.lock().unwrap_or_else(|e| e.into_inner()).is_some()
-}
-
-/// The chip holds one phone, so whichever it is goes.
-pub fn disconnect(mac: &str) -> Result<(), String> {
-    let chip = PORT.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    match chip {
-        Some(chip) if chip.at("CD") => {
-            println!("[ab5301] dropping {mac}");
-            Ok(())
-        }
-        _ => Err("the chip's bluetooth is not up".into()),
-    }
-}
-
-pub async fn run(socket: PathBuf, name: String, wifi: String, profiles: Profiles) {
-    let rt = Handle::current();
-    loop {
-        let (socket, name, wifi, rt, profiles) = (
-            socket.clone(),
-            name.clone(),
-            wifi.clone(),
-            rt.clone(),
-            profiles.clone(),
-        );
-        match tokio::task::spawn_blocking(move || serve(&socket, &name, &wifi, &rt, profiles)).await
-        {
-            Ok(Err(e)) => eprintln!("[ab5301] {e}"),
-            Ok(Ok(())) => {}
-            Err(_) => return,
-        }
-        tokio::time::sleep(RETRY).await;
-    }
-}
-
-fn held(mac: &str) -> Option<bool> {
-    HELD.lock()
-        .unwrap()
-        .as_ref()
-        .map(|(peer, _)| peer.eq_ignore_ascii_case(mac))
-}
-
-pub struct Pager {
-    wifi: String,
-}
-
-impl Pager {
-    pub fn new(wifi: String) -> Self {
-        Self { wifi }
-    }
-}
-
-impl Paging for Pager {
-    /// Not while a flash holds the host: core has stopped the chip from paging until the reboot.
-    fn ready(&self) -> bool {
-        PORT.lock().unwrap_or_else(|e| e.into_inner()).is_some()
-            && crate::dongle::ap_on(&self.wifi)
-            && !std::path::Path::new(livi_base::lfwb::HOLD).exists()
-    }
-
-    async fn link(&self, mac: &str) -> Link {
-        match held(mac) {
-            Some(true) => Link::Up,
-            Some(false) => Link::Unknown,
-            None => Link::Down,
-        }
-    }
-
-    async fn poke(&self, mac: &str, _wake: Option<&str>) {
-        let chip = PORT.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
-        if let (Some(chip), Some((peer, asked @ false))) = (chip, held.as_mut())
-            && peer.eq_ignore_ascii_case(mac)
-        {
-            *asked = true;
-            chip.at(&format!("SP{}{IAP2}", peer.replace(':', "")));
-        }
-    }
-
-    async fn page(&self, mac: &str, _wake: Option<&str>) -> Option<bool> {
-        let chip = PORT.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
-        if !chip.at("CC") {
-            return None;
-        }
-        if debug() {
-            println!("[ab5301] paging {mac}");
-        }
-        let until = tokio::time::Instant::now() + PAGE_WAIT;
-        while tokio::time::Instant::now() < until {
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            if held(mac).is_some() {
-                break;
-            }
-        }
-        Some(held(mac) == Some(true))
-    }
-
-    async fn disconnect(&self, mac: &str) {
-        if let Err(e) = disconnect(mac) {
-            eprintln!("[ab5301] {e}");
-        }
-    }
 }
 
 #[cfg(test)]
