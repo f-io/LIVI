@@ -184,7 +184,16 @@ final class LiviFytPort {
         if (hex.length() != 12 || hex(hex) == null) {
             return null;
         }
-        return String.join(":", hex.toUpperCase(Locale.ROOT).split("(?<=\\G..)"));
+        // Built by hand: Android's regex engine splits "(?<=\\G..)" only once.
+        String upper = hex.toUpperCase(Locale.ROOT);
+        StringBuilder mac = new StringBuilder(17);
+        for (int i = 0; i < 12; i += 2) {
+            if (i > 0) {
+                mac.append(':');
+            }
+            mac.append(upper, i, i + 2);
+        }
+        return mac.toString();
     }
 
     static byte[] hex(String text) {
