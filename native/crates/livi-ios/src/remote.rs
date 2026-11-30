@@ -14,7 +14,7 @@ use objc2_media_player::{
 pub fn start() {
     activate();
     commands();
-    livi_ui::set_media_sink(state);
+    livi_ui::set_media_sink(|playing, _| state(playing));
     state(false);
 }
 

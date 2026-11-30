@@ -238,10 +238,10 @@ public class LiviActivity extends NativeActivity {
         runOnUiThread(this::applyKiosk);
     }
 
-    private void mediaState(boolean playing) {
+    private void mediaState(boolean playing, boolean audible) {
         runOnUiThread(() -> {
             if (mediaSession != null) {
-                mediaSession.setPlaying(playing);
+                mediaSession.setPlaying(playing, audible);
             }
         });
     }

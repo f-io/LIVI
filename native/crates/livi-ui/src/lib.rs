@@ -60,7 +60,7 @@ slint::include_modules!();
 
 type Kiosk = Box<dyn Fn(bool)>;
 type Pick = Box<dyn Fn()>;
-type MediaSink = Box<dyn Fn(bool)>;
+type MediaSink = Box<dyn Fn(bool, bool)>;
 type NowSink = Box<dyn Fn(&NowPlaying)>;
 
 thread_local! {
@@ -247,6 +247,7 @@ fn apply(ui: &AppWindow, update: Update) {
         }
         #[cfg(target_os = "macos")]
         Update::Shape(w, h) => shape_ui::follow(ui, w, h),
+        Update::Silent(on) => media_ui::silent(ui, on),
         Update::Kiosk(on) => {
             fullscreen::follow_main(ui.window(), on);
             KIOSK.with_borrow(|k| {
@@ -525,14 +526,14 @@ pub fn key(code: &str, printed: Option<&str>, down: bool, repeat: bool) {
     });
 }
 
-pub fn set_media_sink(sink: impl Fn(bool) + 'static) {
+pub fn set_media_sink(sink: impl Fn(bool, bool) + 'static) {
     MEDIA_SINK.with_borrow_mut(|s| *s = Some(Box::new(sink)));
 }
 
-pub(crate) fn media_state(playing: bool) {
+pub(crate) fn media_state(playing: bool, audible: bool) {
     MEDIA_SINK.with_borrow(|s| {
         if let Some(s) = s {
-            s(playing);
+            s(playing, audible);
         }
     });
 }

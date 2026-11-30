@@ -24,6 +24,7 @@ pub enum Update {
     Phone(PhoneState),
     Look(Look),
     Kiosk(bool),
+    Silent(bool),
     #[cfg(target_os = "macos")]
     Shape(u32, u32),
     Settings,
@@ -53,6 +54,7 @@ pub struct Follow {
     phone: Option<PhoneState>,
     look: Option<Look>,
     kiosk: Option<bool>,
+    silent: Option<bool>,
     #[cfg(target_os = "macos")]
     shape: Option<(u32, u32)>,
     dash: DashReader,
@@ -150,6 +152,11 @@ impl Follow {
             if self.kiosk != Some(kiosk) {
                 self.kiosk = Some(kiosk);
                 out.push(Update::Kiosk(kiosk));
+            }
+            let silent = state.config.disable_audio_output;
+            if self.silent != Some(silent) {
+                self.silent = Some(silent);
+                out.push(Update::Silent(silent));
             }
             #[cfg(target_os = "macos")]
             {

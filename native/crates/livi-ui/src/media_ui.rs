@@ -25,7 +25,8 @@ struct Live {
     duration_ms: f64,
     radios: Option<Radios>,
     on_air: Option<MediaSource>,
-    media_playing: Option<bool>,
+    media_playing: Option<(bool, bool)>,
+    silent: bool,
     radio_playing: bool,
     radio_guess: Guess,
     tuned: Option<(u32, bool)>,
@@ -64,9 +65,10 @@ fn tick(ui: &AppWindow) {
             ui.global::<DabState>().set_picked(-1);
         }
         let playing = shown.playing || radio_playing;
-        let emit = (l.media_playing != Some(playing)).then(|| {
-            l.media_playing = Some(playing);
-            playing
+        let media = (playing, playing && !l.silent);
+        let emit = (l.media_playing != Some(media)).then(|| {
+            l.media_playing = Some(media);
+            media
         });
         let keep = l.playback.running()
             || l.playback.guessing(now)
@@ -74,8 +76,8 @@ fn tick(ui: &AppWindow) {
             || l.picked.is_some();
         (keep, emit)
     });
-    if let Some(playing) = emit {
-        crate::media_state(playing);
+    if let Some((playing, audible)) = emit {
+        crate::media_state(playing, audible);
     }
     let wanted =
         keep && (ui.get_page() == Page::Media || ui.get_video_shown() || ui.get_mirrored());
@@ -94,6 +96,11 @@ fn tick(ui: &AppWindow) {
 }
 
 pub fn follow(ui: &AppWindow) {
+    tick(ui);
+}
+
+pub fn silent(ui: &AppWindow, on: bool) {
+    LIVE.with_borrow_mut(|l| l.silent = on);
     tick(ui);
 }
 

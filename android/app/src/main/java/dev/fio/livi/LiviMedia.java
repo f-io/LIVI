@@ -28,6 +28,8 @@ final class LiviMedia {
     private final AudioManager audio;
     private final AudioFocusRequest focus;
     private boolean held;
+    private boolean playing;
+    private boolean resume;
 
     LiviMedia(Context context) {
         audio = context.getSystemService(AudioManager.class);
@@ -36,7 +38,7 @@ final class LiviMedia {
                         .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build())
-                .setOnAudioFocusChangeListener(change -> held = change == AudioManager.AUDIOFOCUS_GAIN)
+                .setOnAudioFocusChangeListener(this::focusChanged)
                 .build();
         session = new MediaSession(context, "LIVI");
         session.setCallback(new MediaSession.Callback() {
@@ -80,11 +82,42 @@ final class LiviMedia {
         session.setActive(true);
     }
 
-    void setPlaying(boolean playing) {
-        if (playing && !held && audio != null) {
-            held = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    void setPlaying(boolean playing, boolean audible) {
+        this.playing = playing;
+        if (audio != null) {
+            if (playing && audible) {
+                resume = false;
+                if (!held) {
+                    held = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+                }
+            } else if (held && !resume) {
+                audio.abandonAudioFocusRequest(focus);
+                held = false;
+            }
         }
         session.setPlaybackState(state(playing));
+    }
+
+    private void focusChanged(int change) {
+        if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            held = true;
+            if (resume) {
+                resume = false;
+                LiviActivity.media(PLAY);
+            }
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            if (playing) {
+                resume = true;
+                LiviActivity.media(PAUSE);
+            }
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS) {
+            audio.abandonAudioFocusRequest(focus);
+            held = false;
+            resume = false;
+            if (playing) {
+                LiviActivity.media(PAUSE);
+            }
+        }
     }
 
     void setMetadata(String title, String artist, String album, long durationMs, byte[] art, int width, int height) {

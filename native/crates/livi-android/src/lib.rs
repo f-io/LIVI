@@ -51,8 +51,8 @@ fn start(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     );
     let socket = CORE.get_or_init(|| core(&app)).clone()?;
     slint::android::init(app.clone())?;
-    livi_ui::set_media_sink(|playing| {
-        if let Err(e) = call(jni_str!("mediaState"), playing) {
+    livi_ui::set_media_sink(|playing, audible| {
+        if let Err(e) = media_state(playing, audible) {
             eprintln!("[android] media state: {e}");
         }
     });
@@ -145,6 +145,18 @@ fn call(method: &jni::strings::JNIStr, flag: bool) -> jni::errors::Result<()> {
     activity::with(|env, activity| {
         env.call_method(activity, method, jni_sig!("(Z)V"), &[JValue::Bool(flag)])
             .map(drop)
+    })
+}
+
+fn media_state(playing: bool, audible: bool) -> jni::errors::Result<()> {
+    activity::with(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("mediaState"),
+            jni_sig!("(ZZ)V"),
+            &[JValue::Bool(playing), JValue::Bool(audible)],
+        )
+        .map(drop)
     })
 }
 
