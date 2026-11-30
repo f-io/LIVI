@@ -149,7 +149,11 @@ mod tests {
 
     #[test]
     fn the_rates_the_settings_offer_are_known() {
-        for rate in [4800, 9600, 19200, 38400, 57600, 115200] {
+        for rate in [4800, 9600, 19200, 38400, 57600, 115200, 230400] {
+            assert!(speed(rate).is_some(), "{rate}");
+        }
+        #[cfg(target_os = "linux")]
+        for rate in [460800, 921600] {
             assert!(speed(rate).is_some(), "{rate}");
         }
         assert_eq!(speed(12345), None);

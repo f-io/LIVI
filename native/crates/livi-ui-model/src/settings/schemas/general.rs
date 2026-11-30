@@ -655,6 +655,9 @@ fn gps() -> Node {
                     number_choice("38400", 38400.0),
                     number_choice("57600", 57600.0),
                     number_choice("115200", 115200.0),
+                    number_choice("230400", 230400.0),
+                    number_choice("460800", 460800.0),
+                    number_choice("921600", 921600.0),
                 ],
             )
             .icon("gpsBaudRate")
