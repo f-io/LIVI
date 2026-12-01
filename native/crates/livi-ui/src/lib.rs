@@ -48,6 +48,7 @@ use std::time::Duration;
 
 use livi_core_client::{Client, Event, Mirror};
 use livi_core_proto::input::{Input, Phase, Point};
+pub use livi_core_proto::state::Protocol;
 use livi_core_proto::state::{Front, Screen, State};
 use serde_json::Value;
 use slint::platform::WindowEvent;
@@ -62,6 +63,7 @@ type Kiosk = Box<dyn Fn(bool)>;
 type Pick = Box<dyn Fn()>;
 type MediaSink = Box<dyn Fn(bool, bool)>;
 type NowSink = Box<dyn Fn(&NowPlaying)>;
+type ProjectionSink = Box<dyn Fn(Option<Protocol>)>;
 
 thread_local! {
     static CLIENT: RefCell<Option<Client>> = const { RefCell::new(None) };
@@ -69,6 +71,7 @@ thread_local! {
     static KIOSK: RefCell<Option<Kiosk>> = const { RefCell::new(None) };
     static MEDIA_SINK: RefCell<Option<MediaSink>> = const { RefCell::new(None) };
     static NOW_SINK: RefCell<Option<NowSink>> = const { RefCell::new(None) };
+    static PROJECTION_SINK: RefCell<Option<ProjectionSink>> = const { RefCell::new(None) };
     static PICK: RefCell<Option<Pick>> = const { RefCell::new(None) };
     static BASE_SCALE: Cell<Option<f32>> = const { Cell::new(None) };
     static ZOOM: Cell<f32> = const { Cell::new(1.0) };
@@ -282,6 +285,11 @@ fn apply(ui: &AppWindow, update: Update) {
         Update::ViewArea(area) => ui.set_view_area(view_area(area)),
         Update::Video(video) => video_ui::show(ui, video),
         Update::Mirrored(mirrored) => video_ui::mirrored(ui, mirrored),
+        Update::Projection(projection) => PROJECTION_SINK.with_borrow(|s| {
+            if let Some(s) = s {
+                s(projection);
+            }
+        }),
         Update::Held(held) => ui.set_held(held),
         Update::Fonts(paths) => {
             if fonts::register(&paths) {
@@ -536,6 +544,10 @@ pub(crate) fn media_state(playing: bool, audible: bool) {
             s(playing, audible);
         }
     });
+}
+
+pub fn set_projection_sink(sink: impl Fn(Option<Protocol>) + 'static) {
+    PROJECTION_SINK.with_borrow_mut(|s| *s = Some(Box::new(sink)));
 }
 
 pub struct NowPlaying<'a> {

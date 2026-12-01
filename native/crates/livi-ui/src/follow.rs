@@ -39,6 +39,7 @@ pub enum Update {
     Fonts(Vec<String>),
     Video(Option<VideoPlayback>),
     Mirrored(bool),
+    Projection(Option<Protocol>),
     Held(bool),
     ScreenMm(Option<(u32, u32)>),
     Ask(
@@ -68,6 +69,7 @@ pub struct Follow {
     fonts: Option<Vec<String>>,
     video: Option<Option<VideoPlayback>>,
     mirrored: Option<bool>,
+    projection: Option<Option<Protocol>>,
     held: Option<bool>,
     screen_mm: Option<Option<(u32, u32)>>,
     ask: Option<(
@@ -116,6 +118,11 @@ impl Follow {
             if self.mirrored != Some(mirrored) {
                 self.mirrored = Some(mirrored);
                 out.push(Update::Mirrored(mirrored));
+            }
+            let projection = state.sessions.active;
+            if self.projection != Some(projection) {
+                self.projection = Some(projection);
+                out.push(Update::Projection(projection));
             }
             let held = state.sessions.held;
             if self.held != Some(held) {

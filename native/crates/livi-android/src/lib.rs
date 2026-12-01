@@ -65,6 +65,19 @@ fn start(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("[android] now playing: {e}");
         }
     });
+    livi_ui::set_projection_sink(|projection| {
+        let kind = match projection {
+            Some(livi_ui::Protocol::Carplay) => 1,
+            Some(livi_ui::Protocol::Androidauto) => 2,
+            _ => 0,
+        };
+        if blink::present() {
+            blink::projection(kind);
+        }
+        if let Err(e) = projection_state(kind) {
+            eprintln!("[android] projection: {e}");
+        }
+    });
     livi_ui::run(
         || livi_core_client::wait_for_socket(&socket, CORE_START),
         None,
@@ -162,6 +175,18 @@ fn call(method: &jni::strings::JNIStr, flag: bool) -> jni::errors::Result<()> {
     activity::with(|env, activity| {
         env.call_method(activity, method, jni_sig!("(Z)V"), &[JValue::Bool(flag)])
             .map(drop)
+    })
+}
+
+fn projection_state(kind: u8) -> jni::errors::Result<()> {
+    activity::with(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("projection"),
+            jni_sig!("(I)V"),
+            &[JValue::Int(jint::from(kind))],
+        )
+        .map(drop)
     })
 }
 
