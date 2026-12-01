@@ -6,6 +6,7 @@
 pub mod audio_devices;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 pub mod device_volume;
+pub mod eq;
 pub mod heard;
 pub mod host_output;
 pub mod spectrum;

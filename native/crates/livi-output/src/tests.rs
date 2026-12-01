@@ -102,6 +102,7 @@ struct SpeakerLog {
     visualizer: Vec<u8>,
     output_delay_ms: Option<u32>,
     ahead_ms: Option<u32>,
+    eq: Option<Option<livi_output_proto::eq::Profile>>,
 }
 
 #[derive(Default, Clone)]
@@ -118,6 +119,10 @@ impl FakeSpeaker {
 
     fn ramp_ms(&self) -> Option<u64> {
         self.0.lock().unwrap().ramp_ms
+    }
+
+    fn eq(&self) -> Option<Option<livi_output_proto::eq::Profile>> {
+        self.0.lock().unwrap().eq.clone()
     }
 
     fn set_output_delay(&self, ms: u32) {
@@ -154,6 +159,10 @@ impl Drop for FakeTap {
 }
 
 impl Speaker for FakeSpeaker {
+    fn set_eq(&self, profile: Option<&livi_output_proto::eq::Profile>) {
+        self.0.lock().unwrap().eq = Some(profile.cloned());
+    }
+
     fn push_rtp(&self, rtp: &[u8]) {
         self.0.lock().unwrap().pushed.push(rtp.to_vec());
     }
@@ -1720,6 +1729,40 @@ fn the_volume_reaches_the_pipeline() {
     f.send(OP_AUDIO_VOLUME, MUSIC, &0.25f64.to_le_bytes());
 
     assert_eq!(f.speaker(0).volume(), Some(0.25));
+}
+
+#[test]
+fn the_eq_reaches_open_and_later_streams() {
+    use livi_output_proto::eq::{Pass, Profile, Shape};
+    let pass = Pass {
+        on: true,
+        freq: 40.0,
+        shape: Shape::Butterworth,
+        slope_db: 24,
+    };
+    let profile = Profile {
+        gain_db: 0.0,
+        bands: Vec::new(),
+        high_pass: pass,
+        low_pass: Pass { on: false, ..pass },
+        delay_ms: [0.0, 0.0],
+    };
+    let mut f = Fixture::new();
+    f.send(OP_AUDIO_OPEN, MUSIC, &audio_body(0, false, ""));
+    assert_eq!(f.speaker(0).eq(), None);
+
+    f.send(
+        OP_AUDIO_EQ,
+        0,
+        &livi_output_proto::eq::encode(Some(&profile)),
+    );
+    assert_eq!(f.speaker(0).eq(), Some(Some(profile.clone())));
+
+    f.send(OP_AUDIO_OPEN, MUSIC + 1, &audio_body(0, false, ""));
+    assert_eq!(f.speaker(1).eq(), Some(Some(profile)));
+
+    f.send(OP_AUDIO_EQ, 0, &[]);
+    assert_eq!(f.speaker(0).eq(), Some(None));
 }
 
 #[test]

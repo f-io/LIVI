@@ -70,6 +70,7 @@ Which receiver takes which field is listed in [telemetry.rs](native/crates/livi-
 | `path`                         | string           |          | e.g. `/media`, `/settings/devices`, `/projection/maps`                                                                                           |
 | `key`                          | string           |          | e.g. `down`, all names under Keys                                                                                                                |
 | `volume`                       | number           |          | 0 to 1                                                                                                                                           |
+| `eqProfile`                    | string           |          |                                                                                                                                                  |
 | `gps.lat`                      | number           | °        | -90 to 90                                                                                                                                        |
 | `gps.lng`                      | number           | °        | -180 to 180                                                                                                                                      |
 | `gps.alt`                      | number           | m        | e.g. 34                                                                                                                                          |

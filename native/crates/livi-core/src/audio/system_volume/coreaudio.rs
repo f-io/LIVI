@@ -73,6 +73,8 @@ unsafe extern "C" {
         encoding: u32,
         external: u8,
     ) -> *const c_void;
+    fn CFStringGetCString(string: *const c_void, buffer: *mut u8, size: isize, encoding: u32)
+    -> u8;
     fn CFRelease(cf: *const c_void);
 }
 
@@ -99,6 +101,11 @@ const DEVICES: Address = Address {
 };
 const UID_TO_DEVICE: Address = Address {
     selector: fourcc(b"uidd"),
+    scope: GLOBAL,
+    element: MAIN,
+};
+const DEVICE_UID: Address = Address {
+    selector: fourcc(b"uid "),
     scope: GLOBAL,
     element: MAIN,
 };
@@ -356,6 +363,79 @@ pub fn watch(tx: mpsc::UnboundedSender<OutputEvent>) -> Watch {
     }
     watcher.listen_to_outputs();
     Watch(watcher)
+}
+
+pub fn default_output_uid() -> Option<String> {
+    let id = device_id("").ok()?;
+    let mut uid: *const c_void = core::ptr::null();
+    let mut size = size_of::<*const c_void>() as u32;
+    // SAFETY: the out buffer holds the CFStringRef the property is.
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            id,
+            &DEVICE_UID,
+            0,
+            core::ptr::null(),
+            &mut size,
+            (&raw mut uid).cast(),
+        )
+    };
+    if status != 0 || uid.is_null() {
+        return None;
+    }
+    let mut buffer = [0u8; 256];
+    // SAFETY: the buffer is as large as passed, the string is released once.
+    let copied = unsafe {
+        let copied = CFStringGetCString(uid, buffer.as_mut_ptr(), buffer.len() as isize, UTF8);
+        CFRelease(uid);
+        copied
+    };
+    if copied == 0 {
+        return None;
+    }
+    let end = buffer.iter().position(|&b| b == 0)?;
+    String::from_utf8(buffer[..end].to_vec()).ok()
+}
+
+struct DefaultWatcher {
+    tx: mpsc::UnboundedSender<()>,
+    stopped: AtomicBool,
+}
+
+extern "C" fn on_default(
+    _id: AudioObjectId,
+    _count: u32,
+    _addresses: *const Address,
+    client: *mut c_void,
+) -> OsStatus {
+    // SAFETY: the client is the leaked DefaultWatcher the listener was added with.
+    let watcher: &'static DefaultWatcher = unsafe { &*client.cast::<DefaultWatcher>() };
+    if !watcher.stopped.load(Ordering::Relaxed) {
+        let _ = watcher.tx.send(());
+    }
+    0
+}
+
+pub struct DefaultWatch(&'static DefaultWatcher);
+
+impl Drop for DefaultWatch {
+    fn drop(&mut self) {
+        self.0.stopped.store(true, Ordering::Relaxed);
+        let client = (self.0 as *const DefaultWatcher).cast_mut().cast();
+        // SAFETY: removes exactly what `watch_default` added.
+        unsafe { AudioObjectRemovePropertyListener(SYSTEM, &DEFAULT_OUTPUT, on_default, client) };
+    }
+}
+
+pub fn watch_default(tx: mpsc::UnboundedSender<()>) -> DefaultWatch {
+    let watcher: &'static DefaultWatcher = Box::leak(Box::new(DefaultWatcher {
+        tx,
+        stopped: AtomicBool::new(false),
+    }));
+    let client = (watcher as *const DefaultWatcher).cast_mut().cast();
+    // SAFETY: the client is 'static, the callback reads it as a DefaultWatcher.
+    unsafe { AudioObjectAddPropertyListener(SYSTEM, &DEFAULT_OUTPUT, on_default, client) };
+    DefaultWatch(watcher)
 }
 
 #[cfg(test)]

@@ -18,6 +18,21 @@ mod pactl;
 
 #[cfg(target_os = "macos")]
 use coreaudio as output;
+#[cfg(target_os = "macos")]
+pub use coreaudio::{default_output_uid, watch_default};
+
+#[cfg(not(target_os = "macos"))]
+pub struct DefaultWatch;
+
+#[cfg(not(target_os = "macos"))]
+pub fn watch_default(_tx: mpsc::UnboundedSender<()>) -> DefaultWatch {
+    DefaultWatch
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn default_output_uid() -> Option<String> {
+    None
+}
 
 #[cfg(target_os = "linux")]
 mod output {

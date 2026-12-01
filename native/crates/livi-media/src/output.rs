@@ -98,6 +98,7 @@ struct State {
     tap: bool,
     cameras: bool,
     muted: bool,
+    eq: Vec<u8>,
 }
 
 struct Inner {
@@ -298,6 +299,9 @@ impl Output {
                 }
                 if st.muted {
                     let _ = tx.send(frame(OP_AUDIO_MUTE, 0, &[1]));
+                }
+                if !st.eq.is_empty() {
+                    let _ = tx.send(frame(OP_AUDIO_EQ, 0, &st.eq));
                 }
                 for queued in st.queue.drain(..) {
                     let _ = tx.send(queued);
@@ -579,6 +583,18 @@ impl Output {
         };
         if connected {
             self.send(frame(OP_AUDIO_MUTE, 0, &[u8::from(muted)]));
+        }
+    }
+
+    pub fn set_audio_eq(&self, profile: Option<&livi_output_proto::eq::Profile>) {
+        let body = livi_output_proto::eq::encode(profile);
+        let connected = {
+            let mut st = self.state();
+            st.eq = body.clone();
+            st.out.is_some()
+        };
+        if connected {
+            self.send(frame(OP_AUDIO_EQ, 0, &body));
         }
     }
 

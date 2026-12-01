@@ -3,6 +3,7 @@
 // Additional terms: see NOTICE
 
 pub mod checksum;
+pub mod eq;
 pub mod frame;
 pub mod fs;
 pub mod hex;

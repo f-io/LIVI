@@ -219,6 +219,9 @@ impl Telemetry {
         if let Some(level) = changed.get("volume").and_then(Value::as_f64) {
             self.volume_from(level).await;
         }
+        if let Some(name) = changed.get("eqProfile").and_then(Value::as_str) {
+            self.eq_profile_from(name).await;
+        }
         if let Some(dark) = changed.get("darkMode").and_then(Value::as_bool) {
             self.dark_from(dark).await;
         }
@@ -331,6 +334,15 @@ impl Telemetry {
             (level * 100.0).round()
         );
         self.save(json!({ "huVolume": level })).await;
+    }
+
+    async fn eq_profile_from(&self, name: &str) {
+        let cfg = self.core.hub.config();
+        if cfg.eq_profile == name || !(name.is_empty() || cfg.eq_profiles.contains_key(name)) {
+            return;
+        }
+        println!("[telemetry] eq profile {name:?} from the car");
+        self.save(json!({ "eqProfile": name })).await;
     }
 
     async fn car_type_from(&self, name: &str) {
@@ -861,6 +873,24 @@ mod tests {
         );
         t.push(&json!({ "evMaxDcPowerKw": 150.5 })).await;
         assert_eq!(core.hub.config().ev_max_dc_power_kw, Some(150.5));
+    }
+
+    #[tokio::test]
+    async fn the_car_picks_an_eq_profile_by_name() {
+        let dir = TempDir::new();
+        let mut cfg = defaults();
+        cfg.eq_profiles
+            .insert("Bass".into(), livi_core_proto::config::EqProfile::default());
+        let core = core(&dir, cfg);
+        let (_, io, _) = socket(core.hub.watch());
+        let mut t = Telemetry::new(core.clone(), io, &Saved::default());
+
+        t.push(&json!({ "eqProfile": "Nope" })).await;
+        assert_eq!(core.hub.config().eq_profile, "");
+        t.push(&json!({ "eqProfile": "Bass" })).await;
+        assert_eq!(core.hub.config().eq_profile, "Bass");
+        t.push(&json!({ "eqProfile": "" })).await;
+        assert_eq!(core.hub.config().eq_profile, "");
     }
 
     #[tokio::test]

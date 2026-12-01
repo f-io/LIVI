@@ -5,6 +5,7 @@
 pub mod audio;
 pub mod ctrl;
 pub mod display;
+pub mod eq;
 pub mod feed;
 pub mod ops;
 pub mod ui_planes;

@@ -225,6 +225,7 @@ pub struct Player {
     newest: Arc<AtomicU64>,
     played: Arc<AtomicU64>,
     target_ms: Option<u32>,
+    eq: Arc<Mutex<Option<livi_base::eq::Filter>>>,
 }
 
 const UNSET: u64 = u64::MAX;
@@ -381,6 +382,23 @@ impl Player {
             });
         }
 
+        let eq: Arc<Mutex<Option<livi_base::eq::Filter>>> = Default::default();
+        if let Some(pad) = pipeline.by_name("out").and_then(|q| q.static_pad("sink")) {
+            let eq = eq.clone();
+            pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                let Ok(mut filter) = eq.lock() else {
+                    return gst::PadProbeReturn::Ok;
+                };
+                if let Some(filter) = filter.as_mut()
+                    && let Some(gst::PadProbeData::Buffer(buffer)) = info.data.as_mut()
+                    && let Ok(mut map) = buffer.make_mut().map_writable()
+                {
+                    filter.process_s16le(map.as_mut_slice());
+                }
+                gst::PadProbeReturn::Ok
+            });
+        }
+
         if let Some(bus) = pipeline.bus() {
             let label = cfg.label.clone();
             bus.set_sync_handler(move |_, msg| {
@@ -421,6 +439,7 @@ impl Player {
             newest,
             played,
             target_ms: target_ms(cfg),
+            eq,
         })
     }
 
@@ -512,6 +531,13 @@ impl Player {
         self.level
             .set(now + gst::ClockTime::from_mseconds(ms), target);
         self.volume.set_control_binding_disabled("volume", false);
+    }
+
+    pub fn set_eq(&self, profile: Option<&livi_base::eq::Profile>) {
+        let filter = profile.map(|p| livi_base::eq::Filter::new(p, OUT_RATE as f64));
+        if let Ok(mut eq) = self.eq.lock() {
+            *eq = filter;
+        }
     }
 
     pub fn target_ms(&self) -> Option<u32> {

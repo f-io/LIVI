@@ -37,6 +37,7 @@
 //! | path                                | ✓    | ·            | ·               | ·             |
 //! | key                                 | ✓    | ✓            | ✓               | ✓             |
 //! | volume                              | ✓    | ·            | ·               | ✓             |
+//! | eqProfile                           | ✓    | ·            | ·               | ·             |
 //! | fuelPct                             | ✓    | ✓            | ✓ (warning, %)  | ✓             |
 //! | rangeKm                             | ✓    | ✓            | ✓               | ✓             |
 //! | rangeFuelKm, rangeElectricKm        | ✓    | ·            | ✓ (hybrid)      | ✓ (hybrid)    |
@@ -247,6 +248,9 @@ pub struct TelemetrySnapshot {
     /// linked, the system mixer.
     /// Values: 0 to 1
     pub volume: Option<f64>,
+    /// The EQ profile to use, by its name in the EQ settings. An empty name turns the EQ off, a
+    /// name no profile has is ignored. It sets `eqProfile`.
+    pub eq_profile: Option<String>,
     /// Send the whole fix every time or only what the sensor delivers.
     pub gps: Option<GpsFix>,
     /// Only LIVI's own receiver sends it, a push replaces it whole.

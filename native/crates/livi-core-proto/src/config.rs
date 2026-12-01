@@ -105,6 +105,10 @@ pub struct Config {
     pub disable_audio_output: bool,
     pub hu_volume: f64,
     pub hu_volume_link_system: bool,
+    pub eq_profile: String,
+    pub eq_profiles: std::collections::BTreeMap<String, EqProfile>,
+    pub eq_edit: String,
+    pub eq_filter: String,
     pub audio_volume: f64,
     pub nav_volume: f64,
     pub voice_assistant_volume: f64,
@@ -382,6 +386,144 @@ pub struct WindowBounds {
     pub height: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EqKind {
+    #[default]
+    Bell,
+    LowShelf,
+    HighShelf,
+    Notch,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EqFilter {
+    pub on: bool,
+    pub kind: EqKind,
+    pub freq: f64,
+    pub q: f64,
+    pub gain_db: f64,
+    pub slope_db: u32,
+}
+
+impl Default for EqFilter {
+    fn default() -> Self {
+        Self {
+            on: true,
+            kind: EqKind::Bell,
+            freq: 1000.0,
+            q: 1.0,
+            gain_db: 0.0,
+            slope_db: 12,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EqShape {
+    #[default]
+    Butterworth,
+    LinkwitzRiley,
+    Bessel,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EqPass {
+    pub on: bool,
+    pub freq: f64,
+    pub shape: EqShape,
+    pub slope_db: u32,
+}
+
+impl EqPass {
+    fn at(freq: f64) -> Self {
+        Self {
+            on: false,
+            freq,
+            shape: EqShape::Butterworth,
+            slope_db: 24,
+        }
+    }
+}
+
+impl Default for EqPass {
+    fn default() -> Self {
+        Self::at(1000.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EqProfile {
+    pub gain_db: f64,
+    pub filters: std::collections::BTreeMap<String, EqFilter>,
+    pub high_pass: EqPass,
+    pub low_pass: EqPass,
+    pub delay_left_ms: f64,
+    pub delay_right_ms: f64,
+}
+
+impl EqPass {
+    fn dsp(&self) -> livi_base::eq::Pass {
+        livi_base::eq::Pass {
+            on: self.on,
+            freq: self.freq,
+            shape: match self.shape {
+                EqShape::Butterworth => livi_base::eq::Shape::Butterworth,
+                EqShape::LinkwitzRiley => livi_base::eq::Shape::LinkwitzRiley,
+                EqShape::Bessel => livi_base::eq::Shape::Bessel,
+            },
+            slope_db: self.slope_db,
+        }
+    }
+}
+
+impl EqProfile {
+    pub fn dsp(&self) -> livi_base::eq::Profile {
+        use livi_base::eq::{Band, BandKind};
+        livi_base::eq::Profile {
+            gain_db: self.gain_db,
+            bands: self
+                .filters
+                .values()
+                .map(|f| Band {
+                    on: f.on,
+                    kind: match (f.kind, f.slope_db <= 6) {
+                        (EqKind::Bell, _) => BandKind::Bell,
+                        (EqKind::LowShelf, false) => BandKind::LowShelf,
+                        (EqKind::LowShelf, true) => BandKind::FirstOrderLowShelf,
+                        (EqKind::HighShelf, false) => BandKind::HighShelf,
+                        (EqKind::HighShelf, true) => BandKind::FirstOrderHighShelf,
+                        (EqKind::Notch, _) => BandKind::Notch,
+                    },
+                    freq: f.freq,
+                    q: f.q,
+                    gain_db: f.gain_db,
+                })
+                .collect(),
+            high_pass: self.high_pass.dsp(),
+            low_pass: self.low_pass.dsp(),
+            delay_ms: [self.delay_left_ms, self.delay_right_ms],
+        }
+    }
+}
+
+impl Default for EqProfile {
+    fn default() -> Self {
+        Self {
+            gain_db: 0.0,
+            filters: Default::default(),
+            high_pass: EqPass::at(40.0),
+            low_pass: EqPass::at(20_000.0),
+            delay_left_ms: 0.0,
+            delay_right_ms: 0.0,
+        }
+    }
+}
+
 pub const TOUCH_IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -620,6 +762,10 @@ pub fn defaults() -> Config {
         disable_audio_output: false,
         hu_volume: 0.95,
         hu_volume_link_system: true,
+        eq_profile: String::new(),
+        eq_profiles: Default::default(),
+        eq_edit: String::new(),
+        eq_filter: String::new(),
         audio_volume: 0.95,
         nav_volume: 0.95,
         voice_assistant_volume: 0.95,

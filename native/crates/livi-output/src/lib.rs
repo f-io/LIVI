@@ -44,6 +44,7 @@ pub trait Speaker: Send + Sync + 'static {
     fn push_rtp(&self, rtp: &[u8]);
     fn push_samples(&self, samples: &[u8]);
     fn set_volume(&self, level: f64, ms: u64);
+    fn set_eq(&self, profile: Option<&livi_output_proto::eq::Profile>);
     fn set_visualizer_enabled(&self, on: bool);
     fn take_visualizer(&self) -> Option<(Vec<u8>, u32)>;
     fn output_delay_ms(&self) -> Option<u32>;
@@ -377,6 +378,7 @@ pub struct Host<O: Outside> {
     /// Players core muted itself, they stay muted when the master mute lifts.
     url_muted: HashSet<u32>,
     muted: bool,
+    eq: Option<livi_output_proto::eq::Profile>,
     cameras: HashMap<u32, O::Camera>,
     cameras_watched: bool,
     feed_fans: FeedFans,
@@ -403,6 +405,7 @@ impl<O: Outside> Host<O> {
             url_players: HashMap::new(),
             url_muted: HashSet::new(),
             muted: false,
+            eq: None,
             cameras: HashMap::new(),
             cameras_watched: false,
             feed_fans: Rc::new(RefCell::new(HashMap::new())),
@@ -499,6 +502,7 @@ impl<O: Outside> Host<O> {
             }
             OP_AUDIO_OUTPUT => self.set_audio_output(rest),
             OP_AUDIO_MUTE => self.set_muted(rest.first().is_some_and(|b| b & 1 != 0)),
+            OP_AUDIO_EQ => self.set_eq(rest),
             OP_AUDIO_STOP => {
                 self.audio.borrow_mut().remove(&id);
             }

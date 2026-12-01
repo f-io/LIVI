@@ -29,13 +29,10 @@ impl<O: Outside> Host<O> {
             },
         };
 
-        let Some(speaker) = self.outside.create_speaker(&cfg) else {
+        let Some(speaker) = self.fresh_speaker(&cfg, None) else {
             eprintln!("livi: create audio 0x{id:x} FAILED");
             return;
         };
-        if self.visualizer_enabled {
-            speaker.set_visualizer_enabled(true);
-        }
         if self.muted {
             speaker.set_volume(0.0, 0);
         }
@@ -103,6 +100,9 @@ impl<O: Outside> Host<O> {
         let speaker = self.outside.create_speaker(cfg)?;
         if let Some(level) = level {
             speaker.set_volume(if self.muted { 0.0 } else { level }, 0);
+        }
+        if self.eq.is_some() {
+            speaker.set_eq(self.eq.as_ref());
         }
         if self.visualizer_enabled {
             speaker.set_visualizer_enabled(true);
@@ -177,6 +177,17 @@ impl<O: Outside> Host<O> {
         }
         for (id, p) in &self.url_players {
             p.set_muted(muted || self.url_muted.contains(id));
+        }
+    }
+
+    pub(super) fn set_eq(&mut self, rest: &[u8]) {
+        let Some(profile) = livi_output_proto::eq::parse(rest) else {
+            eprintln!("livi: eq is malformed");
+            return;
+        };
+        self.eq = profile;
+        for a in self.audio.borrow().values() {
+            a.speaker.get().set_eq(self.eq.as_ref());
         }
     }
 

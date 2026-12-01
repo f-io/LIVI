@@ -38,6 +38,10 @@ impl Speaker for AudioPipelinePlayer {
         AudioPipelinePlayer::set_volume(self, level, ms)
     }
 
+    fn set_eq(&self, profile: Option<&livi_output_proto::eq::Profile>) {
+        AudioPipelinePlayer::set_eq(self, profile)
+    }
+
     fn set_visualizer_enabled(&self, on: bool) {
         AudioPipelinePlayer::set_visualizer_enabled(self, on)
     }

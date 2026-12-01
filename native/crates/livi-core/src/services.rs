@@ -335,6 +335,7 @@ impl Services {
         ));
         tokio::spawn(follow_audio_output(state.clone(), gst.clone()));
         tokio::spawn(follow_muted(state.clone(), gst.clone()));
+        tokio::spawn(crate::audio::eq::follow(state.clone(), gst.clone()));
         tokio::spawn(follow_host(gst, plane, airplay_plane, clusters, state));
 
         Self {
@@ -770,12 +771,30 @@ async fn follow_display_mode(mut applied: watch::Receiver<Config>, ctrl: Composi
 }
 
 async fn follow_audio_output(mut state: watch::Receiver<State>, gst: Output) {
+    use crate::audio::system_volume::{default_output_uid, watch_default};
+
     let mut device = state.borrow_and_update().config.audio_output_device.clone();
-    while state.changed().await.is_ok() {
-        let now = state.borrow_and_update().config.audio_output_device.clone();
-        if now != device {
-            gst.set_audio_output(now.as_deref().unwrap_or(""));
-            device = now;
+    let (tx, mut moved) = tokio::sync::mpsc::unbounded_channel();
+    let _watch = watch_default(tx);
+    loop {
+        tokio::select! {
+            changed = state.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                let now = state.borrow_and_update().config.audio_output_device.clone();
+                if now != device {
+                    gst.set_audio_output(now.as_deref().unwrap_or(""));
+                    device = now;
+                }
+            }
+            Some(()) = moved.recv() => {
+                if device.as_deref().is_none_or(|d| d.trim().is_empty())
+                    && let Ok(Some(uid)) = tokio::task::spawn_blocking(default_output_uid).await
+                {
+                    gst.set_audio_output(&uid);
+                }
+            }
         }
     }
 }
