@@ -13,7 +13,7 @@ livi-output-proto.workspace = true
 livi-video-player.workspace = true
 
 [build-dependencies]
-cc = "1.11"
+cc = "1.12"
 pkg-config = "0.3"
 livi-cfg.workspace = true
 
