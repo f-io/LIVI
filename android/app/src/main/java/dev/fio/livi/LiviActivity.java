@@ -265,6 +265,17 @@ public class LiviActivity extends NativeActivity {
         });
     }
 
+    private void projection(int kind) {
+        runOnUiThread(() -> LiviFytKeys.follow(this, kind));
+    }
+
+    void wheel(int keyCode) {
+        runOnUiThread(() -> {
+            key(keyCode, 0, 0, true, false);
+            key(keyCode, 0, 0, false, false);
+        });
+    }
+
     private float volume() {
         AudioManager audio = getSystemService(AudioManager.class);
         int max = audio == null ? 0 : audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
