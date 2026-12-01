@@ -126,6 +126,24 @@ Configure under Settings → Appearance → Contrast / Gamma and Settings → Ap
   <img src="docs/media/color.png" alt="Colour channel calibration" width="42%" align="top" />
 </p>
 
+## Digital Signal Processing
+
+LIVI has a parametric EQ to tune the sound to the car.
+
+Add as many filters as needed: bell, low shelf and high shelf with 6 or 12 dB/oct, and notch, each with its own frequency, gain and Q. A high pass and a low pass come on top, as Butterworth, Linkwitz-Riley or Bessel with 6 to 48 dB/oct. An overall gain and a separate delay for the left and right channel complete the set, so the stereo image can be centred on the driver.
+
+The resulting curve is drawn live while editing, with every filter marked by its number at its frequency.
+
+EQs are saved as named sets. The active one applies to every audio stream LIVI plays, and can be switched from the settings or through the telemetry API with `eqProfile`. Without an active EQ the stage is skipped.
+
+Configure under Settings → Audio → EQ.
+
+<p align="center">
+  <img src="docs/media/eq.png" alt="EQ settings" width="42%" align="top" />
+  &emsp;
+  <img src="docs/media/eq_filters.png" alt="EQ filters" width="42%" align="top" />
+</p>
+
 ## Dashboard
 
 The Dashboard is the car's instrument cluster. It comes in layouts, built the way a car maker's CarPlay theme is: each layout decides where the gauges, the speed and the warning lights sit and whether the phone's cluster stream runs behind them. With a car maker's theme on the phone, the palette picked there colours the gauges. Step through the layouts with the page dots, a swipe or the Cluster Layout key (default T). LIVI comes back with the layout and the palette picked last.
