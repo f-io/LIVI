@@ -100,7 +100,7 @@ public class LiviActivity extends NativeActivity {
         screen(width, height, width / metrics.xdpi * MM_PER_INCH, height / metrics.ydpi * MM_PER_INCH);
         bluetoothAddress(LiviBluetooth.address(this));
         super.onCreate(state);
-        LiviNight.follow(getResources().getConfiguration());
+        LiviNight.start(this);
         getWindow().setFormat(PixelFormat.TRANSLUCENT);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         List<String> wanted = new ArrayList<>(Arrays.asList(LiviBluetooth.PERMISSIONS));
@@ -127,6 +127,7 @@ public class LiviActivity extends NativeActivity {
     @Override
     protected void onDestroy() {
         LiviLocation.stop();
+        LiviNight.stop();
         if (mediaSession != null) {
             mediaSession.release();
         }
