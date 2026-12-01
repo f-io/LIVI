@@ -155,7 +155,60 @@ export component SettingsView inherits Rectangle {
                         for r[i] in SettingsState.rows: Rectangle {
                             property <int> rel: root.focus-index - SettingsState.focus-base - r.focus-at;
                             property <length> side: clamp(Ui.height * 0.28, 140px, 220px);
-                            height: r.kind == RowKind.progress ? 4px : r.kind == RowKind.picture ? self.side + 2 * Metrics.row-pad : Metrics.row-h;
+                            height: r.kind == RowKind.progress ? 4px : r.kind == RowKind.picture ? self.side + 2 * Metrics.row-pad : r.kind == RowKind.curve ? self.side : Metrics.row-h;
+                            if r.kind == RowKind.curve: Rectangle {
+                                x: Metrics.row-pad;
+                                y: Metrics.row-pad;
+                                width: parent.width - 2 * Metrics.row-pad;
+                                height: parent.height - 2 * Metrics.row-pad;
+                                Path {
+                                    width: 100%;
+                                    height: 100%;
+                                    viewbox-width: 1000;
+                                    viewbox-height: 360;
+                                    fit: fill;
+                                    stroke: Theme.divider;
+                                    stroke-width: 1px;
+                                    commands: "M 0 0 L 1000 0 M 0 60 L 1000 60 M 0 180 L 1000 180 M 0 240 L 1000 240 M 0 300 L 1000 300 M 0 360 L 1000 360 M 233 0 L 233 360 M 566.3 0 L 566.3 360 M 899.7 0 L 899.7 360";
+                                }
+                                Path {
+                                    width: 100%;
+                                    height: 100%;
+                                    viewbox-width: 1000;
+                                    viewbox-height: 360;
+                                    fit: fill;
+                                    stroke: Theme.text-disabled;
+                                    stroke-width: 1px;
+                                    commands: "M 0 120 L 1000 120";
+                                }
+                                Path {
+                                    width: 100%;
+                                    height: 100%;
+                                    viewbox-width: 1000;
+                                    viewbox-height: 360;
+                                    fit: fill;
+                                    stroke: Theme.primary;
+                                    stroke-width: 2px;
+                                    commands: r.value;
+                                }
+                                for p in r.points: Rectangle {
+                                    property <length> d: p.picked ? 24px : 20px;
+                                    x: p.x * parent.width - self.d / 2;
+                                    y: p.y * parent.height - self.d / 2;
+                                    width: self.d;
+                                    height: self.d;
+                                    border-radius: self.d / 2;
+                                    background: !p.on ? Theme.paper : p.picked ? Theme.primary : Theme.primary.with-alpha(0.75);
+                                    border-width: p.picked ? 2px : 1px;
+                                    border-color: p.on ? (p.picked ? Theme.text : Theme.primary) : Theme.text-disabled;
+                                    Text {
+                                        text: p.label;
+                                        color: p.on ? #ffffff : Theme.text-disabled;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                    }
+                                }
+                            }
                             if r.kind == RowKind.picture: Rectangle {
                                 width: parent.side;
                                 height: parent.side;
@@ -181,7 +234,7 @@ export component SettingsView inherits Rectangle {
                                     background: Theme.primary;
                                 }
                             }
-                            if r.kind != RowKind.progress && r.kind != RowKind.picture: SettingsRow {
+                            if r.kind != RowKind.progress && r.kind != RowKind.picture && r.kind != RowKind.curve: SettingsRow {
                                 width: parent.width;
                                 height: parent.height;
                                 data: r;

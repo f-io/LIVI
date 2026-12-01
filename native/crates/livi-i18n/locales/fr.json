@@ -335,7 +335,38 @@
     "fmDeemphasis": "Désaccentuation",
     "fmDeemphasis50": "50 µs (Europe)",
     "fmDeemphasis75": "75 µs (Amériques, Corée)",
-    "pairingEnabled": "Autoriser l'association"
+    "pairingEnabled": "Autoriser l'association",
+    "add": "Ajouter",
+    "eq": "EQ",
+    "eqActive": "Actif",
+    "eqActiveProfile": "EQ actif",
+    "eqBell": "Cloche",
+    "eqBessel": "Bessel",
+    "eqButterworth": "Butterworth",
+    "eqCurve": "Courbe",
+    "eqDelayLeft": "Retard gauche",
+    "eqDelayRight": "Retard droit",
+    "eqDelete": "Supprimer l’EQ",
+    "eqDeleteFilter": "Supprimer le filtre",
+    "eqFilter": "Filtre",
+    "eqFilters": "Filtres",
+    "eqFreq": "Fréquence",
+    "eqGain": "Gain",
+    "eqHighPass": "Passe-haut",
+    "eqHighShelf": "Plateau aigu",
+    "eqLinkwitzRiley": "Linkwitz-Riley",
+    "eqLowPass": "Passe-bas",
+    "eqLowShelf": "Plateau grave",
+    "eqNew": "Nouvel EQ",
+    "eqNewFilter": "Nouveau filtre",
+    "eqNotch": "Coupe-bande",
+    "eqOff": "Désactivé",
+    "eqOn": "Activé",
+    "eqProfiles": "Profils",
+    "eqShape": "Caractéristique",
+    "eqSlope": "Pente",
+    "eqType": "Type",
+    "eqDeleteConfirm": "Voulez-vous vraiment supprimer « {{name}} » ?"
   },
   "softwareUpdate": {
     "channelNightly": "Nightly",
@@ -430,6 +461,7 @@
     "pairingMessage": "{{name}} souhaite s'associer",
     "pairingHint": "Associez uniquement si le téléphone affiche le même code",
     "pair": "Associer",
-    "decline": "Refuser"
+    "decline": "Refuser",
+    "no": "Non"
   }
 }

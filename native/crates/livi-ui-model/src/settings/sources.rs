@@ -5,6 +5,7 @@
 use serde_json::Value;
 
 use crate::settings::node::{Condition, OptionSource, Radio, Screen, UnitSource};
+use crate::settings::value::{at, get};
 
 pub const KM_PER_MILE: f64 = 1.609344;
 const SPEED_MAX_SECTIONS: f64 = 15.0;
@@ -26,9 +27,22 @@ pub struct Unit {
     pub max: Option<f64>,
 }
 
-pub fn holds(when: Condition, system: &Value) -> bool {
+pub fn holds(when: Condition, state: &Value) -> bool {
+    let system = &state["system"];
     match when {
+        Condition::Matches(all) => {
+            let config = &state["config"];
+            all.iter().all(|(path, any)| {
+                let now = match get(config, &at(path, config)) {
+                    Value::String(s) => s.clone(),
+                    Value::Number(n) => n.to_string(),
+                    _ => return false,
+                };
+                any.contains(&now.as_str())
+            })
+        }
         Condition::NotLinux => cfg!(not(target_os = "linux")),
+        Condition::Never => true,
         Condition::DisplaysSettable => system["displaysSettable"].as_bool() == Some(true),
         Condition::DisplaysNotSettable => system["displaysSettable"].as_bool() != Some(true),
         Condition::MfiOnBoard => system["mfiOnBoard"].as_bool() == Some(true),
@@ -108,6 +122,31 @@ fn strings(v: &Value) -> Vec<String> {
 pub fn offers(source: OptionSource, state: &Value) -> Vec<Offer> {
     let system = &state["system"];
     match source {
+        OptionSource::EqProfiles => state["config"]["eqProfiles"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(name, _)| Offer {
+                label: name.clone(),
+                value: Value::from(name.as_str()),
+                offline: false,
+            })
+            .collect(),
+        OptionSource::EqSlopes(shape) => {
+            let config = &state["config"];
+            let step = match get(config, &at(shape, config)).as_str() {
+                Some("linkwitzRiley") => 12,
+                _ => 6,
+            };
+            (step..=48)
+                .step_by(step)
+                .map(|db| Offer {
+                    label: format!("{db} dB/oct"),
+                    value: Value::from(db),
+                    offline: false,
+                })
+                .collect()
+        }
         OptionSource::AudioSinks | OptionSource::AudioSources => {
             let key = if source == OptionSource::AudioSinks {
                 "audioSinks"

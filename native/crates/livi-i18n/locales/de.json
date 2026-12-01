@@ -335,7 +335,38 @@
     "fmDeemphasis": "Deemphasis",
     "fmDeemphasis50": "50 µs (Europa)",
     "fmDeemphasis75": "75 µs (Amerika, Korea)",
-    "pairingEnabled": "Kopplung erlauben"
+    "pairingEnabled": "Kopplung erlauben",
+    "add": "Hinzufügen",
+    "eq": "EQ",
+    "eqActive": "Aktiv",
+    "eqActiveProfile": "Aktiver EQ",
+    "eqBell": "Glocke",
+    "eqBessel": "Bessel",
+    "eqButterworth": "Butterworth",
+    "eqCurve": "Kurve",
+    "eqDelayLeft": "Verzögerung links",
+    "eqDelayRight": "Verzögerung rechts",
+    "eqDelete": "EQ löschen",
+    "eqDeleteFilter": "Filter löschen",
+    "eqFilter": "Filter",
+    "eqFilters": "Filter",
+    "eqFreq": "Frequenz",
+    "eqGain": "Verstärkung",
+    "eqHighPass": "Hochpass",
+    "eqHighShelf": "High Shelf",
+    "eqLinkwitzRiley": "Linkwitz-Riley",
+    "eqLowPass": "Tiefpass",
+    "eqLowShelf": "Low Shelf",
+    "eqNew": "Neuer EQ",
+    "eqNewFilter": "Neuer Filter",
+    "eqNotch": "Kerbfilter",
+    "eqOff": "Aus",
+    "eqOn": "An",
+    "eqProfiles": "Profile",
+    "eqShape": "Charakteristik",
+    "eqSlope": "Flankensteilheit",
+    "eqType": "Typ",
+    "eqDeleteConfirm": "Möchtest du „{{name}}“ wirklich löschen?"
   },
   "softwareUpdate": {
     "channelNightly": "Nightly",
@@ -430,6 +461,7 @@
     "pairingMessage": "{{name}} möchte sich koppeln",
     "pairingHint": "Nur koppeln, wenn das Telefon denselben Code zeigt",
     "pair": "Koppeln",
-    "decline": "Ablehnen"
+    "decline": "Ablehnen",
+    "no": "Nein"
   }
 }

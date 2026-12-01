@@ -15,7 +15,7 @@ use crate::settings::node::{
     Screen as Display, Shown,
 };
 use crate::settings::sources::{Offer, display_for, is_dongle, offers, unit};
-use crate::settings::value::{as_f64, get, patch, same};
+use crate::settings::value::{as_f64, at, get, patch, same};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RowKind {
@@ -34,6 +34,7 @@ pub enum RowKind {
     Device,
     Picture,
     Pick,
+    Curve,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -78,6 +79,16 @@ pub struct Row {
     pub alert: bool,
     pub device: Option<Device>,
     pub binding: Option<&'static str>,
+    pub points: Vec<Point>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Point {
+    pub x: f32,
+    pub y: f32,
+    pub label: String,
+    pub on: bool,
+    pub picked: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,9 +107,12 @@ pub struct Device {
     pub presence: Presence,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Local {
     ToProjection,
+    Back,
+    Confirm(crate::interaction::Confirm),
+    Open(&'static [&'static str]),
     Browse(crate::settings::custom::files::Wanted),
     PickEntry(usize),
     CalibrateTouch(usize),
@@ -118,7 +132,10 @@ pub struct Facts {
 
 impl Row {
     pub fn focusable(&self) -> bool {
-        !matches!(self.kind, RowKind::Info | RowKind::Progress)
+        !matches!(
+            self.kind,
+            RowKind::Info | RowKind::Progress | RowKind::Curve
+        )
     }
 }
 
@@ -315,11 +332,16 @@ pub fn typed_number(text: &str) -> Option<f64> {
         .filter(|v| v.is_finite())
 }
 
+pub fn unsigned_zero(v: f64) -> f64 {
+    if v.abs() < 0.005 { 0.0 } else { v }
+}
+
 fn shown_text(shown: Shown, v: f64) -> String {
     match shown {
         Shown::Plain => number_text(v),
         Shown::Percent => format!("{} %", (v * 100.0).round() as i64),
         Shown::Suffix(s) => format!("{}{s}", number_text(v)),
+        Shown::Fixed(s) => format!("{:.2}{s}", unsigned_zero(v)),
         Shown::DashIfNegative => {
             if v < 0.0 {
                 "-".into()
@@ -332,7 +354,7 @@ fn shown_text(shown: Shown, v: f64) -> String {
 
 fn display(node: &Node, state: &Value, t: &Strings) -> String {
     let config = &state["config"];
-    let raw = get(config, node.path);
+    let raw = get(config, &at(node.path, config));
     match &node.kind {
         Kind::Select { label_path, .. } => choices(node, state, t)
             .into_iter()
@@ -353,6 +375,11 @@ fn display(node: &Node, state: &Value, t: &Strings) -> String {
             .or(*default)
             .map_or_else(String::new, |v| shown_text(node.shown, v)),
         Kind::Slider => as_f64(raw).map_or_else(String::new, |v| shown_text(node.shown, v)),
+        Kind::Route { .. } => match raw.as_bool() {
+            Some(true) => t.t("settings.eqOn", "On"),
+            Some(false) => t.t("settings.eqOff", "Off"),
+            None => String::new(),
+        },
         Kind::Text { .. } | Kind::Color | Kind::KeyBinding { .. } => {
             raw.as_str().unwrap_or("").to_string()
         }
@@ -370,7 +397,7 @@ fn row(node: &Node, state: &Value, t: &Strings) -> Row {
             config,
         );
     }
-    let raw = get(config, node.path);
+    let raw = get(config, &at(node.path, config));
     let enabled = !matches!(
         node.kind,
         Kind::Select {
@@ -468,7 +495,7 @@ impl Settings {
         let node = self.node(stack)?;
         let title = label(t, node.page_title.as_ref().unwrap_or(&node.label));
         let config = &state["config"];
-        let raw = get(config, node.path);
+        let raw = get(config, &at(node.path, config));
         if let Some((pattern, knobs)) =
             calibration_page(node).and_then(|p| calibration::page(p, state))
         {
@@ -595,8 +622,9 @@ impl Settings {
     pub fn toggle(&self, stack: &[usize], index: usize, state: &Value) -> Option<Change> {
         let node = self.node(stack)?.children().get(index)?;
         matches!(node.kind, Kind::Checkbox | Kind::Toggle).then(|| {
-            let now = get(&state["config"], node.path).as_bool().unwrap_or(false);
-            Change::Config(patch(node.path, Value::from(!now)))
+            let path = at(node.path, &state["config"]);
+            let now = get(&state["config"], &path).as_bool().unwrap_or(false);
+            Change::Config(patch(&path, Value::from(!now)))
         })
     }
 
@@ -626,9 +654,24 @@ impl Settings {
         let Some(o) = choices(node, state, t).into_iter().nth(option) else {
             return Vec::new();
         };
-        let mut out = vec![Change::Config(patch(node.path, o.value.clone()))];
+        let mut out = vec![Change::Config(patch(
+            &at(node.path, &state["config"]),
+            o.value.clone(),
+        ))];
         if let Some(p) = label_path {
             out.push(Change::Config(patch(p, Value::from(o.label))));
+        }
+        if let Some(OnPick::EvenSlope(slope)) = on_pick
+            && o.value == "linkwitzRiley"
+        {
+            let slope = at(slope, &state["config"]);
+            let now = as_f64(get(&state["config"], &slope)).unwrap_or(24.0);
+            if (now / 6.0).round() as i64 % 2 == 1 {
+                out.push(Change::Config(patch(
+                    &slope,
+                    number_value((now + 6.0).min(48.0)),
+                )));
+            }
         }
         if let Some(OnPick::SwitchDongleOn(radio)) = on_pick
             && is_dongle(&o.value)
@@ -657,7 +700,11 @@ impl Settings {
         if let Some(m) = max {
             stored = stored.min(*m);
         }
-        Some(Change::Config(patch(node.path, number_value(stored))))
+        stored = (stored * 1e6).round() / 1e6 + 0.0;
+        Some(Change::Config(patch(
+            &at(node.path, &state["config"]),
+            number_value(stored),
+        )))
     }
 
     pub fn color_reset(&self, stack: &[usize]) -> Option<Change> {
@@ -665,8 +712,11 @@ impl Settings {
         matches!(node.kind, Kind::Color).then(|| Change::Config(patch(node.path, Value::Null)))
     }
 
-    pub fn text(&self, stack: &[usize], text: &str) -> Option<Change> {
+    pub fn text(&self, stack: &[usize], text: &str, state: &Value) -> Option<Change> {
         let node = self.node(stack)?;
+        if node.path == custom::eq::NAME {
+            return custom::eq::rename(state, text);
+        }
         match &node.kind {
             Kind::Text {
                 min_len,
@@ -678,7 +728,7 @@ impl Settings {
                 let ok = min_len.is_none_or(|m| n >= m)
                     && max_len.is_none_or(|m| n <= m)
                     && (!*url || v.starts_with("http://") || v.starts_with("https://"));
-                ok.then(|| Change::Config(patch(node.path, Value::from(v))))
+                ok.then(|| Change::Config(patch(&at(node.path, &state["config"]), Value::from(v))))
             }
             Kind::Color => {
                 let hex = text.trim();
@@ -710,6 +760,168 @@ mod tests {
             panic!("{keys:?} is a list");
         };
         rows
+    }
+
+    #[test]
+    fn the_eq_editor_reads_and_writes_the_picked_filter() {
+        let state = json!({ "config": {
+            "eqEdit": "Car",
+            "eqFilter": "2",
+            "eqProfiles": { "Car": { "filters": { "2": { "freq": 51, "gainDb": -8 } } } },
+        } });
+        let rows = list(&["audio", "eq", "edit", "filters", "filter"], &state);
+        assert_eq!(rows[0].kind, RowKind::Curve);
+        assert!(rows.iter().any(|r| r.value == "-8.00 dB"));
+        let s = Settings::new(schema());
+        let stack = s
+            .find(&[
+                "audio",
+                "eq",
+                "edit",
+                "filters",
+                "filter",
+                "eqProfiles.{eq}.filters.{filter}.gainDb",
+            ])
+            .unwrap();
+        let Some(Change::Config(patch)) = s.number(&stack, -3.5, &state) else {
+            panic!("gain is a number");
+        };
+        assert_eq!(patch["eqProfiles"]["Car"]["filters"]["2"]["gainDb"], -3.5);
+    }
+
+    #[test]
+    fn stepping_back_to_zero_shows_no_sign() {
+        let state = json!({ "config": {
+            "eqEdit": "Car",
+            "eqFilter": "1",
+            "eqProfiles": { "Car": { "filters": { "1": { "gainDb": -1.0e-17 } } } },
+        } });
+        let rows = list(&["audio", "eq", "edit", "filters", "filter"], &state);
+        assert!(
+            rows.iter()
+                .any(|r| r.label == "Gain" && r.value == "0.00 dB")
+        );
+        let s = Settings::new(schema());
+        let stack = s
+            .find(&[
+                "audio",
+                "eq",
+                "edit",
+                "filters",
+                "filter",
+                "eqProfiles.{eq}.filters.{filter}.gainDb",
+            ])
+            .unwrap();
+        let Some(Change::Config(patch)) = s.number(&stack, -0.1 + 0.1 - 1.0e-17, &state) else {
+            panic!("gain is a number");
+        };
+        assert_eq!(
+            patch["eqProfiles"]["Car"]["filters"]["1"]["gainDb"],
+            json!(0)
+        );
+    }
+
+    #[test]
+    fn shelves_offer_a_slope_and_lose_q_at_first_order() {
+        let shown = |filter: Value| {
+            let state = json!({ "config": {
+                "eqEdit": "Car",
+                "eqFilter": "1",
+                "eqProfiles": { "Car": { "filters": { "1": filter } } },
+            } });
+            list(&["audio", "eq", "edit", "filters", "filter"], &state)
+                .into_iter()
+                .filter(|r| r.label == "Slope" || r.label == "Q")
+                .map(|r| (r.label, r.value))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            shown(json!({ "kind": "bell", "q": 1, "slopeDb": 12 })),
+            [("Q".into(), "1.00".into())]
+        );
+        assert_eq!(
+            shown(json!({ "kind": "lowShelf", "q": 1, "slopeDb": 12 })),
+            [
+                ("Slope".to_string(), "12 dB/oct".to_string()),
+                ("Q".into(), "1.00".into())
+            ]
+        );
+        assert_eq!(
+            shown(json!({ "kind": "highShelf", "q": 1, "slopeDb": 6 })),
+            [("Slope".to_string(), "6 dB/oct".to_string())]
+        );
+    }
+
+    #[test]
+    fn a_notch_has_no_gain() {
+        let state = |kind: &str| {
+            json!({ "config": {
+                "eqEdit": "Car",
+                "eqFilter": "1",
+                "eqProfiles": { "Car": { "filters": { "1": { "kind": kind } } } },
+            } })
+        };
+        let gain = |kind: &str| {
+            list(&["audio", "eq", "edit", "filters", "filter"], &state(kind))
+                .iter()
+                .any(|r| r.label == "Gain")
+        };
+        assert!(gain("bell"));
+        assert!(!gain("notch"));
+    }
+
+    #[test]
+    fn the_passes_show_whether_they_are_on() {
+        let state = json!({ "config": {
+            "eqEdit": "Car",
+            "eqProfiles": { "Car": { "highPass": { "on": true }, "lowPass": { "on": false } } },
+        } });
+        let rows = list(&["audio", "eq", "edit"], &state);
+        let value = |name: &str| rows.iter().find(|r| r.label == name).unwrap().value.clone();
+        assert_eq!(value("High Pass"), "On");
+        assert_eq!(value("Low Pass"), "Off");
+    }
+
+    #[test]
+    fn linkwitz_riley_offers_only_even_orders() {
+        let state = json!({ "config": {
+            "eqEdit": "Car",
+            "eqProfiles": { "Car": { "highPass": { "shape": "butterworth", "slopeDb": 18 } } },
+        } });
+        let s = Settings::new(schema());
+        let pass = s.find(&["audio", "eq", "edit", "highPass"]).unwrap();
+        let at = |key: &str| {
+            let mut stack = pass.clone();
+            stack.extend(
+                s.find(&["audio", "eq", "edit", "highPass", key])
+                    .unwrap()
+                    .last(),
+            );
+            stack
+        };
+        let slope = at("eqProfiles.{eq}.highPass.slopeDb");
+        let shape = at("eqProfiles.{eq}.highPass.shape");
+        let Some(Screen::Select { options, .. }) = s.screen(&slope, &state, &Strings::default())
+        else {
+            panic!("slope is a select");
+        };
+        assert_eq!(options.len(), 8);
+        let changes = s.pick(&shape, 1, &state, &Strings::default());
+        assert_eq!(
+            changes[1],
+            Change::Config(json!({ "eqProfiles": { "Car": { "highPass": { "slopeDb": 24 } } } }))
+        );
+        let lr = json!({ "config": {
+            "eqEdit": "Car",
+            "eqProfiles": { "Car": { "highPass": { "shape": "linkwitzRiley", "slopeDb": 24 } } },
+        } });
+        let Some(Screen::Select { options, .. }) = s.screen(&slope, &lr, &Strings::default())
+        else {
+            panic!("slope is a select");
+        };
+        let labels: Vec<_> = options.iter().map(|o| o.label.as_str()).collect();
+        assert_eq!(labels, ["12 dB/oct", "24 dB/oct", "36 dB/oct", "48 dB/oct"]);
+        assert!(options[1].selected);
     }
 
     #[test]
@@ -785,7 +997,7 @@ mod tests {
         let Some(stack) = s.find(&["appearance", "ui-colors", "highlightColorLight"]) else {
             panic!("highlight colour is in appearance");
         };
-        let saved = |text: &str| match s.text(&stack, text) {
+        let saved = |text: &str| match s.text(&stack, text, &Value::Null) {
             Some(Change::Config(patch)) => {
                 patch["highlightColorLight"].as_str().map(str::to_string)
             }

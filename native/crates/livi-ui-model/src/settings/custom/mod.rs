@@ -5,6 +5,7 @@
 mod bindings;
 mod car;
 mod devices;
+pub mod eq;
 pub mod files;
 mod gps;
 pub mod icon;
@@ -51,6 +52,13 @@ pub fn rows(page: CustomPage, state: &Value, t: &Strings, facts: &Facts) -> Opti
         CustomPage::IconUploader => icon::rows(state, t),
         CustomPage::MfiCertificate => mfi::rows(state, t),
         CustomPage::Touch(screen) => touch::rows(screen, state, t),
+        CustomPage::EqCurve => eq::curve(state, eq::Dots::Off),
+        CustomPage::EqFilterCurve => eq::curve(state, eq::Dots::Picked),
+        CustomPage::EqFiltersCurve => eq::curve(state, eq::Dots::All),
+        CustomPage::EqFilter => eq::filter(state, t),
+        CustomPage::EqFilters => eq::filters(state, t),
+        CustomPage::EqProfile => eq::profile(state, t),
+        CustomPage::EqProfiles => eq::profiles(state, t),
         _ => return None,
     })
 }

@@ -20,6 +20,14 @@ pub fn patch(path: &str, value: Value) -> Value {
         })
 }
 
+pub fn at(path: &str, config: &Value) -> String {
+    if !path.contains('{') {
+        return path.to_string();
+    }
+    path.replace("{eq}", config["eqEdit"].as_str().unwrap_or(""))
+        .replace("{filter}", config["eqFilter"].as_str().unwrap_or(""))
+}
+
 pub fn as_f64(v: &Value) -> Option<f64> {
     v.as_f64()
         .or_else(|| v.as_str().and_then(|s| s.parse().ok()))

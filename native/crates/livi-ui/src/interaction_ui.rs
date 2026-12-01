@@ -44,8 +44,21 @@ pub fn wire(ui: &AppWindow, client: &Client) {
                     refresh(&ui);
                 }
             }
+            Act::Do(action, then_open) => {
+                c.act(action);
+                ASKS.with_borrow_mut(Asks::dismiss);
+                if let Some(ui) = weak.upgrade() {
+                    refresh(&ui);
+                    crate::settings_ui::open_path(&ui, &c, then_open);
+                }
+            }
         }
     });
+}
+
+pub fn confirm(ui: &AppWindow, ask: livi_ui_model::interaction::Confirm) {
+    ASKS.with_borrow_mut(|a| a.confirm(ask));
+    refresh(ui);
 }
 
 pub fn follow(ui: &AppWindow, interaction: Option<Interaction>, update: Update) {

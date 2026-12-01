@@ -24,6 +24,7 @@ pub(super) fn row_kind(k: ModelRowKind) -> RowKind {
         ModelRowKind::Device => RowKind::Device,
         ModelRowKind::Picture => RowKind::Picture,
         ModelRowKind::Pick => RowKind::Pick,
+        ModelRowKind::Curve => RowKind::Curve,
     }
 }
 
@@ -123,6 +124,18 @@ pub(super) fn row_data(r: &Row, focus_at: i32) -> RowData {
         enabled: r.enabled,
         has_swatch: swatch.is_some(),
         swatch: swatch.map(color).unwrap_or_default(),
+        points: ModelRc::from(Rc::new(VecModel::from(
+            r.points
+                .iter()
+                .map(|p| CurvePoint {
+                    x: p.x,
+                    y: p.y,
+                    label: p.label.clone().into(),
+                    on: p.on,
+                    picked: p.picked,
+                })
+                .collect::<Vec<_>>(),
+        ))),
     }
 }
 
@@ -136,6 +149,13 @@ pub(super) fn custom_name(page: CustomPage) -> &'static str {
         CustomPage::DabReceiver => "DAB receiver",
         CustomPage::DabStations => "DAB stations",
         CustomPage::DashboardLayouts => "Dashboard layouts",
+        CustomPage::EqCurve => "EQ curve",
+        CustomPage::EqFilter => "EQ filter",
+        CustomPage::EqFilterCurve => "EQ filter curve",
+        CustomPage::EqFiltersCurve => "EQ filters curve",
+        CustomPage::EqFilters => "EQ filters",
+        CustomPage::EqProfile => "EQ profile",
+        CustomPage::EqProfiles => "EQ profiles",
         CustomPage::FmReceiver => "FM receiver",
         CustomPage::FmStations => "FM stations",
         CustomPage::GpsHwInfo => "GPS hardware",

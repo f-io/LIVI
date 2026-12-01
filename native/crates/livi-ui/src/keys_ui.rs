@@ -72,7 +72,7 @@ fn settings_targets(s: &SettingsState) -> Vec<Target> {
             let rows = s.get_rows();
             for (i, r) in rows.iter().enumerate() {
                 match r.kind {
-                    RowKind::Info | RowKind::Progress => {}
+                    RowKind::Info | RowKind::Progress | RowKind::Curve => {}
                     RowKind::Item => {
                         out.extend((0..r.tools.row_count()).map(|j| Target::Tool(i, j)))
                     }

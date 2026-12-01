@@ -335,7 +335,38 @@
     "fmDeemphasis": "De-emphasis",
     "fmDeemphasis50": "50 µs (Europe)",
     "fmDeemphasis75": "75 µs (Americas, Korea)",
-    "pairingEnabled": "Allow Pairing"
+    "pairingEnabled": "Allow Pairing",
+    "add": "Add",
+    "eq": "EQ",
+    "eqActive": "Active",
+    "eqActiveProfile": "Active EQ",
+    "eqBell": "Bell",
+    "eqBessel": "Bessel",
+    "eqButterworth": "Butterworth",
+    "eqCurve": "Curve",
+    "eqDelayLeft": "Delay Left",
+    "eqDelayRight": "Delay Right",
+    "eqDelete": "Delete EQ",
+    "eqDeleteFilter": "Delete Filter",
+    "eqFilter": "Filter",
+    "eqFilters": "Filters",
+    "eqFreq": "Frequency",
+    "eqGain": "Gain",
+    "eqHighPass": "High Pass",
+    "eqHighShelf": "High Shelf",
+    "eqLinkwitzRiley": "Linkwitz-Riley",
+    "eqLowPass": "Low Pass",
+    "eqLowShelf": "Low Shelf",
+    "eqNew": "New EQ",
+    "eqNewFilter": "New Filter",
+    "eqNotch": "Notch",
+    "eqOff": "Off",
+    "eqOn": "On",
+    "eqProfiles": "Profiles",
+    "eqShape": "Characteristic",
+    "eqSlope": "Slope",
+    "eqType": "Type",
+    "eqDeleteConfirm": "Do you really want to delete “{{name}}”?"
   },
   "softwareUpdate": {
     "channelNightly": "Nightly",
@@ -430,6 +461,7 @@
     "pairingMessage": "{{name}} wants to pair",
     "pairingHint": "Pair only if the phone shows the same code",
     "pair": "Pair",
-    "decline": "Decline"
+    "decline": "Decline",
+    "no": "No"
   }
 }

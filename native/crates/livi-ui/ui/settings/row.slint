@@ -9,7 +9,7 @@ import { RowButton, ToolButton } from "actions.slint";
 import { StationBadge } from "../dab.slint";
 import { Battery, SignalBars, StatusDot } from "device.slint";
 
-export enum RowKind { route, value, toggle, slider, key-binding, custom, devices, info, button, progress, item, device, picture, pick }
+export enum RowKind { route, value, toggle, slider, key-binding, custom, devices, info, button, progress, item, device, picture, pick, curve }
 
 export struct ToolData {
     icon: image,
@@ -18,6 +18,14 @@ export struct ToolData {
     has-tint: bool,
     enabled: bool,
     switch: bool,
+}
+
+export struct CurvePoint {
+    x: float,
+    y: float,
+    label: string,
+    on: bool,
+    picked: bool,
 }
 
 export struct RowData {
@@ -31,6 +39,7 @@ export struct RowData {
     enabled: bool,
     swatch: color,
     has-swatch: bool,
+    points: [CurvePoint],
     node: int,
     focus-at: int,
     button: string,

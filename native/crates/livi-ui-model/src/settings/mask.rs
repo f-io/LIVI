@@ -35,7 +35,7 @@ fn names_key(node: &Node, entry: &str) -> bool {
 }
 
 pub fn shows(node: &Node, chain: &[&'static str], state: &Value) -> bool {
-    if node.hidden.is_some_and(|c| holds(c, &state["system"])) {
+    if node.hidden.is_some_and(|c| holds(c, state)) {
         return false;
     }
     let mut own = chain.to_vec();

@@ -335,7 +335,38 @@
     "fmDeemphasis": "Деемфазис",
     "fmDeemphasis50": "50 мкс (Європа)",
     "fmDeemphasis75": "75 мкс (Америка, Корея)",
-    "pairingEnabled": "Дозволити підключення"
+    "pairingEnabled": "Дозволити підключення",
+    "add": "Додати",
+    "eq": "EQ",
+    "eqActive": "Активний",
+    "eqActiveProfile": "Активний EQ",
+    "eqBell": "Дзвін",
+    "eqBessel": "Бессель",
+    "eqButterworth": "Баттерворт",
+    "eqCurve": "Крива",
+    "eqDelayLeft": "Затримка ліворуч",
+    "eqDelayRight": "Затримка праворуч",
+    "eqDelete": "Видалити EQ",
+    "eqDeleteFilter": "Видалити фільтр",
+    "eqFilter": "Фільтр",
+    "eqFilters": "Фільтри",
+    "eqFreq": "Частота",
+    "eqGain": "Підсилення",
+    "eqHighPass": "ФВЧ",
+    "eqHighShelf": "Полиця ВЧ",
+    "eqLinkwitzRiley": "Лінквіц-Райлі",
+    "eqLowPass": "ФНЧ",
+    "eqLowShelf": "Полиця НЧ",
+    "eqNew": "Новий EQ",
+    "eqNewFilter": "Новий фільтр",
+    "eqNotch": "Режекторний",
+    "eqOff": "Вимк.",
+    "eqOn": "Увімк.",
+    "eqProfiles": "Профілі",
+    "eqShape": "Характеристика",
+    "eqSlope": "Крутизна",
+    "eqType": "Тип",
+    "eqDeleteConfirm": "Справді видалити «{{name}}»?"
   },
   "softwareUpdate": {
     "channelNightly": "Nightly",
@@ -430,6 +461,7 @@
     "pairingMessage": "{{name}} хоче підключитися",
     "pairingHint": "Підключайте, лише якщо телефон показує той самий код",
     "pair": "Підключити",
-    "decline": "Відхилити"
+    "decline": "Відхилити",
+    "no": "Ні"
   }
 }

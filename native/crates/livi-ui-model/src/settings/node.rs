@@ -40,12 +40,15 @@ pub enum Shown {
     Plain,
     Percent,
     Suffix(&'static str),
+    Fixed(&'static str),
     DashIfNegative,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Condition {
     NotLinux,
+    Never,
+    Matches(&'static [(&'static str, &'static [&'static str])]),
     DisplaysSettable,
     DisplaysNotSettable,
     MfiOnBoard,
@@ -67,6 +70,8 @@ pub enum Radio {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OptionSource {
     AudioSinks,
+    EqProfiles,
+    EqSlopes(&'static str),
     AudioSources,
     Connectors,
     DisplayModes(Screen),
@@ -82,6 +87,7 @@ pub enum OptionSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OnPick {
     SwitchDongleOn(Radio),
+    EvenSlope(&'static str),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +117,13 @@ pub enum CustomPage {
     DabReceiver,
     DabStations,
     DashboardLayouts,
+    EqCurve,
+    EqFilter,
+    EqFilterCurve,
+    EqFilters,
+    EqFiltersCurve,
+    EqProfile,
+    EqProfiles,
     FmReceiver,
     FmStations,
     GpsHwInfo,
@@ -263,6 +276,11 @@ impl Node {
 
     pub fn page(mut self, title: Label) -> Self {
         self.page_title = Some(title);
+        self
+    }
+
+    pub fn at_path(mut self, path: &'static str) -> Self {
+        self.path = path;
         self
     }
 

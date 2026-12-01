@@ -29,7 +29,8 @@ use crate::files_ui::{Browser, Picked};
 use crate::icon_ui::import;
 use crate::icons::icon;
 use crate::{
-    AppWindow, KnobData, Page, PickData, RowData, RowKind, ScreenKind, SettingsState, ToolData,
+    AppWindow, CurvePoint, KnobData, Page, PickData, RowData, RowKind, ScreenKind, SettingsState,
+    ToolData,
 };
 
 mod calibrate_touch;
@@ -241,7 +242,7 @@ pub fn wire(ui: &AppWindow, client: &Client, lang: &str) {
             if let Some(change) = row.change {
                 act(&weak, &client, |_, _| (vec![change], false));
             }
-            match row.local {
+            match row.local.clone() {
                 Some(Local::Browse(wanted)) => {
                     if crate::system_pick() {
                         with(|c| c.picking = Some(wanted));
@@ -250,6 +251,20 @@ pub fn wire(ui: &AppWindow, client: &Client, lang: &str) {
                             c.browser = Some(Browser::open(wanted));
                             (Vec::new(), false)
                         });
+                    }
+                }
+                Some(Local::Open(keys)) => {
+                    act(&weak, &client, |c, _| {
+                        if let Some(stack) = c.model.find(keys) {
+                            c.stack = stack;
+                        }
+                        (Vec::new(), false)
+                    });
+                }
+                Some(Local::Back) => act(&weak, &client, |_, _| (Vec::new(), true)),
+                Some(Local::Confirm(ask)) => {
+                    if let Some(ui) = weak.upgrade() {
+                        crate::interaction_ui::confirm(&ui, ask);
                     }
                 }
                 Some(Local::CalibrateTouch(n)) => {
@@ -507,8 +522,8 @@ pub fn wire(ui: &AppWindow, client: &Client, lang: &str) {
     s.on_text_commit({
         let (weak, client) = (weak.clone(), client.clone());
         move |text: SharedString| {
-            act(&weak, &client, |c, _| {
-                let change = c.model.text(&c.stack, &text);
+            act(&weak, &client, |c, state| {
+                let change = c.model.text(&c.stack, &text, state);
                 let done = change.is_some();
                 (change.into_iter().collect(), done)
             });
@@ -521,7 +536,8 @@ pub fn wire(ui: &AppWindow, client: &Client, lang: &str) {
         let (weak, client) = (weak.clone(), client.clone());
         move |text: SharedString| {
             let Some(ui) = weak.upgrade() else { return };
-            let Some(change) = with(|c| c.model.text(&c.stack, &text)).flatten() else {
+            let state = client.mirror().json.clone();
+            let Some(change) = with(|c| c.model.text(&c.stack, &text, &state)).flatten() else {
                 ui.global::<SettingsState>().set_color_hex_invalid(true);
                 return;
             };
@@ -558,7 +574,7 @@ pub fn wire(ui: &AppWindow, client: &Client, lang: &str) {
     s.on_color_slide_done({
         let (weak, client) = (weak.clone(), client.clone());
         move |which, v| {
-            act(&weak, &client, |c, _| {
+            act(&weak, &client, |c, state| {
                 let mut hsl = c.hsl.unwrap_or(Hsl {
                     h: 0.0,
                     s: 0.0,
@@ -572,7 +588,7 @@ pub fn wire(ui: &AppWindow, client: &Client, lang: &str) {
                 c.hsl = Some(hsl);
                 (
                     c.model
-                        .text(&c.stack, &hex(from_hsl(hsl)))
+                        .text(&c.stack, &hex(from_hsl(hsl)), state)
                         .into_iter()
                         .collect(),
                     false,

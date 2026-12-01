@@ -10,6 +10,16 @@ use livi_i18n::Strings;
 pub enum Ask {
     Pairing(Interaction),
     Update(Update),
+    Confirm(Confirm),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Confirm {
+    pub title: String,
+    pub message: String,
+    pub yes: String,
+    pub action: Action,
+    pub then_open: &'static str,
 }
 
 impl Ask {
@@ -17,6 +27,7 @@ impl Ask {
         match self {
             Ask::Pairing(Interaction::Pairing { id, .. }) => format!("pairing:{id}"),
             Ask::Update(u) => format!("update:{:?}", u.phase),
+            Ask::Confirm(c) => format!("confirm:{}:{}", c.title, c.message),
         }
     }
 }
@@ -24,6 +35,7 @@ impl Ask {
 #[derive(Debug, Default)]
 pub struct Asks {
     flying: bool,
+    confirm: Option<Confirm>,
 }
 
 impl Asks {
@@ -39,11 +51,20 @@ impl Asks {
                 Some(Ask::Update(update.clone()))
             }
         };
-        interaction.cloned().map(Ask::Pairing).or(update)
+        interaction
+            .cloned()
+            .map(Ask::Pairing)
+            .or_else(|| self.confirm.clone().map(Ask::Confirm))
+            .or(update)
     }
 
     pub fn dismiss(&mut self) {
         self.flying = false;
+        self.confirm = None;
+    }
+
+    pub fn confirm(&mut self, confirm: Confirm) {
+        self.confirm = Some(confirm);
     }
 }
 
@@ -51,6 +72,7 @@ impl Asks {
 pub enum Act {
     Send(Action),
     Dismiss,
+    Do(Action, &'static str),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,6 +139,20 @@ pub fn view(ask: &Ask, t: &Strings) -> InteractionView {
             ..InteractionView::default()
         },
         Ask::Update(u) => update(u, t),
+        Ask::Confirm(c) => InteractionView {
+            title: c.title.clone(),
+            message: c.message.clone(),
+            choices: vec![
+                choice(t.t("interaction.no", "No"), true, true, Act::Dismiss),
+                choice(
+                    c.yes.clone(),
+                    false,
+                    true,
+                    Act::Do(c.action.clone(), c.then_open),
+                ),
+            ],
+            ..InteractionView::default()
+        },
     }
 }
 
@@ -315,6 +351,31 @@ mod tests {
         assert_eq!(v.message, "Aborted by user");
         assert!(!v.alert && v.choices.is_empty() && v.progress.is_none());
         assert_eq!(v.close_in, Some(3));
+    }
+
+    #[test]
+    fn a_confirmation_offers_no_first_and_closes_on_yes() {
+        let mut asks = Asks::default();
+        let action = Action::SetConfig {
+            patch: serde_json::json!({ "eqEdit": "" }),
+        };
+        asks.confirm(Confirm {
+            title: "Delete EQ".into(),
+            message: "Really?".into(),
+            yes: "Remove".into(),
+            action: action.clone(),
+            then_open: "audio/eq",
+        });
+        let idle = Update::default();
+        let Some(ask) = asks.next(None, &idle) else {
+            panic!("the confirmation shows");
+        };
+        let v = view(&ask, &Strings::new("en"));
+        assert_eq!(v.choices[0].label, "No");
+        assert_eq!(v.choices[0].act, Act::Dismiss);
+        assert_eq!(v.choices[1].act, Act::Do(action, "audio/eq"));
+        asks.dismiss();
+        assert_eq!(asks.next(None, &idle), None);
     }
 
     #[test]

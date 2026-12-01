@@ -335,7 +335,38 @@
     "fmDeemphasis": "去加重",
     "fmDeemphasis50": "50 µs（欧洲）",
     "fmDeemphasis75": "75 µs（美洲、韩国）",
-    "pairingEnabled": "允许配对"
+    "pairingEnabled": "允许配对",
+    "add": "添加",
+    "eq": "均衡器",
+    "eqActive": "使用中",
+    "eqActiveProfile": "当前均衡器",
+    "eqBell": "峰值",
+    "eqBessel": "贝塞尔",
+    "eqButterworth": "巴特沃斯",
+    "eqCurve": "曲线",
+    "eqDelayLeft": "左声道延迟",
+    "eqDelayRight": "右声道延迟",
+    "eqDelete": "删除均衡器",
+    "eqDeleteFilter": "删除滤波器",
+    "eqFilter": "滤波器",
+    "eqFilters": "滤波器",
+    "eqFreq": "频率",
+    "eqGain": "增益",
+    "eqHighPass": "高通",
+    "eqHighShelf": "高架",
+    "eqLinkwitzRiley": "林克维茨-瑞利",
+    "eqLowPass": "低通",
+    "eqLowShelf": "低架",
+    "eqNew": "新建均衡器",
+    "eqNewFilter": "新建滤波器",
+    "eqNotch": "陷波",
+    "eqOff": "关闭",
+    "eqOn": "开启",
+    "eqProfiles": "配置",
+    "eqShape": "特性",
+    "eqSlope": "斜率",
+    "eqType": "类型",
+    "eqDeleteConfirm": "确定要删除“{{name}}”吗？"
   },
   "softwareUpdate": {
     "channelNightly": "每日构建",
@@ -430,6 +461,7 @@
     "pairingMessage": "{{name}} 请求配对",
     "pairingHint": "仅当手机显示相同代码时才配对",
     "pair": "配对",
-    "decline": "拒绝"
+    "decline": "拒绝",
+    "no": "否"
   }
 }
