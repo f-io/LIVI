@@ -626,6 +626,8 @@ pub fn run(
     let ui = AppWindow::new()?;
     #[cfg(kms)]
     fonts::stand_in_generics();
+    #[cfg(target_os = "android")]
+    fonts::system_fallbacks();
     slint::set_xdg_app_id(
         std::env::var("LIVI_OUTPUT_APP_ID").unwrap_or_else(|_| "dev.f-io.livi".into()),
     )?;

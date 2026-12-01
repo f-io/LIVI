@@ -144,6 +144,70 @@ pub fn register(paths: &[String]) -> bool {
     added
 }
 
+#[cfg(target_os = "android")]
+const SYSTEM_LANGS: [([u8; 4], &str); 8] = [
+    (*b"Hani", "zh-Hans"),
+    (*b"Hira", "ja"),
+    (*b"Kana", "ja"),
+    (*b"Hang", "ko"),
+    (*b"Arab", "und-Arab"),
+    (*b"Hebr", "und-Hebr"),
+    (*b"Thai", "und-Thai"),
+    (*b"Deva", "und-Deva"),
+];
+
+#[cfg(target_os = "android")]
+pub fn system_fallbacks() {
+    let shown = shown();
+    let missing: Vec<&str> = SYSTEM_LANGS
+        .iter()
+        .filter(|(script, _)| !shown.contains(script))
+        .map(|(_, lang)| *lang)
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+    let Ok(xml) = std::fs::read_to_string("/system/etc/fonts.xml") else {
+        return;
+    };
+    let paths: Vec<String> = system_files(&xml, &missing)
+        .into_iter()
+        .map(|file| format!("/system/fonts/{file}"))
+        .collect();
+    register(&paths);
+}
+
+#[cfg(any(target_os = "android", test))]
+fn system_files<'a>(xml: &'a str, langs: &[&str]) -> Vec<&'a str> {
+    let mut files = Vec::new();
+    for family in xml.split("<family").skip(1) {
+        let head = family.split('>').next().unwrap_or_default();
+        let Some(lang) = attr(head, "lang") else {
+            continue;
+        };
+        if !lang.split_whitespace().any(|l| langs.contains(&l)) {
+            continue;
+        }
+        let file = family
+            .split("<font")
+            .nth(1)
+            .and_then(|font| font.split_once('>'))
+            .and_then(|(_, rest)| rest.split_once("</font>"))
+            .map(|(name, _)| name.trim());
+        if let Some(file) = file.filter(|f| !f.is_empty() && !files.contains(f)) {
+            files.push(file);
+        }
+    }
+    files
+}
+
+#[cfg(any(target_os = "android", test))]
+fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let key = format!(" {name}=\"");
+    let start = tag.find(&key)? + key.len();
+    tag[start..].split('"').next()
+}
+
 pub fn relayout(window: &slint::Window) {
     let scale = window.scale_factor();
     window.dispatch_event(WindowEvent::ScaleFactorChanged {
@@ -152,4 +216,37 @@ pub fn relayout(window: &slint::Window) {
     window.dispatch_event(WindowEvent::ScaleFactorChanged {
         scale_factor: scale,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ANDROID_10: &str = r#"<familyset version="23">
+    <family name="sans-serif">
+        <font weight="400" style="normal">Roboto-Regular.ttf</font>
+    </family>
+    <family lang="und-Arab" variant="elegant">
+        <font weight="400" style="normal">NotoNaskhArabic-Regular.ttf</font>
+        <font weight="700" style="normal">NotoNaskhArabic-Bold.ttf</font>
+    </family>
+    <family lang="zh-Hans">
+        <font weight="400" style="normal" index="2">NotoSansCJK-Regular.ttc</font>
+    </family>
+    <family lang="ja">
+        <font weight="400" style="normal" index="0">NotoSansCJK-Regular.ttc</font>
+    </family>
+    <family lang="ko">
+        <font weight="400" style="normal" index="1">NotoSansCJK-Regular.ttc</font>
+    </family>
+</familyset>"#;
+
+    #[test]
+    fn a_missing_script_finds_its_system_file_once() {
+        assert_eq!(
+            system_files(ANDROID_10, &["ko", "ja", "und-Arab"]),
+            ["NotoNaskhArabic-Regular.ttf", "NotoSansCJK-Regular.ttc"]
+        );
+        assert!(system_files(ANDROID_10, &["und-Thai"]).is_empty());
+    }
 }
