@@ -31,9 +31,9 @@ pub const LOCALES: [(&str, Option<[u8; 4]>, &str); 32] = [
     ("sl", None, include_str!("../locales/sl.json")),
     ("fi", None, include_str!("../locales/fi.json")),
     ("sv", None, include_str!("../locales/sv.json")),
-    ("el", None, include_str!("../locales/el.json")),
-    ("bg", None, include_str!("../locales/bg.json")),
-    ("uk", None, include_str!("../locales/uk.json")),
+    ("el", Some(*b"Grek"), include_str!("../locales/el.json")),
+    ("bg", Some(*b"Cyrl"), include_str!("../locales/bg.json")),
+    ("uk", Some(*b"Cyrl"), include_str!("../locales/uk.json")),
     ("he", Some(*b"Hebr"), include_str!("../locales/he.json")),
     ("ar", Some(*b"Arab"), include_str!("../locales/ar.json")),
     ("hi", Some(*b"Deva"), include_str!("../locales/hi.json")),
@@ -48,6 +48,7 @@ pub struct Strings {
     words: HashMap<String, String>,
     fallback: HashMap<String, String>,
     scripts: Option<Vec<[u8; 4]>>,
+    fetches: bool,
 }
 
 fn flatten(prefix: &str, value: &Value, out: &mut HashMap<String, String>) {
@@ -100,6 +101,7 @@ impl Strings {
             words: table(source(lang)),
             fallback: table(EN),
             scripts: None,
+            fetches: true,
         }
     }
 
@@ -110,7 +112,17 @@ impl Strings {
             words: table(if shown { source(lang) } else { EN }),
             fallback: table(EN),
             scripts: Some(scripts.to_vec()),
+            fetches: true,
         }
+    }
+
+    pub fn without_fetch(mut self) -> Self {
+        self.fetches = false;
+        self
+    }
+
+    pub fn offers(&self, script: [u8; 4]) -> bool {
+        self.fetches || self.shows(script)
     }
 
     pub fn lang(&self) -> &str {
@@ -183,6 +195,13 @@ mod tests {
             Strings::new("en").t("settings.audio", "x")
         );
         assert!(Strings::readable("ja", &[*b"Hira"]).shows(*b"Hira"));
+        assert!(no_font.offers(*b"Hira"));
+        assert!(
+            !Strings::readable("uk", &[])
+                .without_fetch()
+                .offers(*b"Cyrl")
+        );
+        assert_eq!(script("uk"), Some(*b"Cyrl"));
         assert!(Strings::new("de").shows(*b"Arab"));
         assert_eq!(script("de"), None);
         assert_eq!(script("he"), Some(*b"Hebr"));

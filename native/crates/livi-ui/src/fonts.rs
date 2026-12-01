@@ -6,10 +6,14 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use slint::fontique_012::fontique::{Blob, Collection, FallbackKey, FamilyId, FontInfo, Script};
+use slint::fontique_012::fontique::{
+    Blob, Collection, FallbackKey, FamilyId, FontInfo, GenericFamily, Script,
+};
 use slint::platform::WindowEvent;
 
-const SCRIPTS: [([u8; 4], char); 8] = [
+const SCRIPTS: [([u8; 4], char); 10] = [
+    (*b"Cyrl", 'Д'),
+    (*b"Grek", 'Ω'),
     (*b"Hani", '中'),
     (*b"Hira", 'あ'),
     (*b"Kana", 'ア'),
@@ -57,9 +61,10 @@ fn add(
 }
 
 fn readable(collection: &mut Collection, script: [u8; 4], probe: char) -> bool {
-    let families: Vec<FamilyId> = collection
+    let mut families: Vec<FamilyId> = collection
         .fallback_families(FallbackKey::new(Script::from_bytes(script), None))
         .collect();
+    families.extend(collection.generic_families(GenericFamily::SansSerif));
     families.into_iter().any(|id| {
         collection.family(id).is_some_and(|family| {
             family.fonts().iter().any(|info| {
@@ -87,7 +92,6 @@ pub fn shown() -> Vec<[u8; 4]> {
 /// Without system fonts the generic families (monospace...) find no font, Roboto stands in for them.
 #[cfg(kms)]
 pub fn stand_in_generics() {
-    use slint::fontique_012::fontique::GenericFamily;
     let mut collection = slint::fontique_012::shared_collection();
     let Some(roboto) = collection.family_id("Roboto") else {
         return;

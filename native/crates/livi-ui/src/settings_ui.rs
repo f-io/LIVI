@@ -105,9 +105,18 @@ pub fn set_language(lang: &str) {
     let shown = crate::fonts::shown();
     with(|c| {
         if c.strings.lang() != lang || c.strings.scripts() != Some(shown.as_slice()) {
-            c.strings = Strings::readable(lang, &shown);
+            c.strings = strings(lang, &shown);
         }
     });
+}
+
+fn strings(lang: &str, shown: &[[u8; 4]]) -> Strings {
+    let strings = Strings::readable(lang, shown);
+    if cfg!(kms) {
+        strings.without_fetch()
+    } else {
+        strings
+    }
 }
 
 pub fn open_path(ui: &AppWindow, client: &Client, path: &str) {
@@ -203,7 +212,7 @@ pub fn wire(ui: &AppWindow, client: &Client, lang: &str) {
         *c = Some(Controller {
             model: Settings::new(schema()).with_facts(facts()),
             stack: Vec::new(),
-            strings: Strings::readable(lang, &crate::fonts::shown()),
+            strings: strings(lang, &crate::fonts::shown()),
             hsl: None,
             last_slide: None,
             rows: Vec::new(),

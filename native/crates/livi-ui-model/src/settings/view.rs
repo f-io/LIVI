@@ -291,7 +291,10 @@ fn choices(node: &Node, state: &Value, t: &Strings) -> Vec<Offer> {
         return Vec::new();
     };
     let automatic = source.and_then(|src| resolved(node, src, state));
-    let fixed = options.iter().map(|c: &Choice| {
+    let offered = options
+        .iter()
+        .filter(|c| c.label.unreadable.is_none_or(|(s, _)| t.offers(s)));
+    let fixed = offered.map(|c: &Choice| {
         let name = label(t, &c.label);
         Offer {
             label: match (&c.value, &automatic) {

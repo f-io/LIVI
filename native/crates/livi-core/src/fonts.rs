@@ -26,7 +26,32 @@ struct Font {
     sources: [Source; 2],
 }
 
-const FONTS: [Font; 7] = [
+const NOTO_SANS: [Source; 2] = [
+    Source {
+        url: "https://raw.githubusercontent.com/google/fonts/9b59ea9f333c5b8a99fa44e2a698496d6cde5b8e/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf",
+        sha256: "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d",
+    },
+    Source {
+        url: "https://fonts.gstatic.com/s/notosans/v42/o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A99d.ttf",
+        sha256: "5be701a9511117e73603bdab95947feef4f18bd1851dbddc30659370b26c69f1",
+    },
+];
+
+const FONTS: [Font; 9] = [
+    Font {
+        script: *b"Cyrl",
+        fontconfig: "uk",
+        probe: 'Д',
+        file: "NotoSans.ttf",
+        sources: NOTO_SANS,
+    },
+    Font {
+        script: *b"Grek",
+        fontconfig: "el",
+        probe: 'Ω',
+        file: "NotoSans.ttf",
+        sources: NOTO_SANS,
+    },
     Font {
         script: *b"Hani",
         fontconfig: "zh-cn",
