@@ -126,6 +126,7 @@ export component NumberBody inherits VerticalLayout {
             input.text = root.raw;
             input.select-all();
             input.focus();
+            input.set-selection-offsets(2147483647, 2147483647);
         } else {
             input.clear-focus();
         }
@@ -219,6 +220,7 @@ export component TextBody inherits VerticalLayout {
     changed editing => {
         if (root.editing) {
             input.focus();
+            input.set-selection-offsets(2147483647, 2147483647);
         } else {
             input.clear-focus();
         }
@@ -332,6 +334,7 @@ export component ColorBody inherits VerticalLayout {
     changed hex-editing => {
         if (root.hex-editing) {
             hex-input.focus();
+            hex-input.set-selection-offsets(2147483647, 2147483647);
         } else {
             hex-input.clear-focus();
         }
