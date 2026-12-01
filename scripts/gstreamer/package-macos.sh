@@ -142,6 +142,9 @@ plugins=(
   libgstosxvideo.dylib
   libgstjpeg.dylib
   libgstvideofilter.dylib
+  libgstvideorate.dylib
+  libgstpng.dylib
+  libgstmultifile.dylib
   # video LIVI fetches from a URL: playbin3, hlsdemux2, souphttpsrc, qtdemux, tsdemux
   libgstplayback.dylib
   libgstadaptivedemux2.dylib
