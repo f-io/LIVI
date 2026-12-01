@@ -755,7 +755,7 @@ pub fn schema() -> Node {
             Node::number(Label::new("settings.uiZoom", "UI Zoom"), "uiZoomPercent")
                 .icon("uiZoom")
                 .display_value()
-                .range(Some(50.0), Some(200.0), Some(10.0))
+                .range(Some(50.0), Some(300.0), Some(10.0))
                 .shown(Shown::Suffix("%"))
                 .page(Label::new("settings.uiZoom", "UI Zoom")),
             Node::select(
