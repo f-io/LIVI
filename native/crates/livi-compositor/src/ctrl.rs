@@ -323,6 +323,14 @@ fn handle_line(state: &mut LiviState, line: &str) {
                 crate::host::damage_all(state);
             }
         }
+        Command::Blur { role, band } => {
+            if let Some(idx) = state.screen_idx_by_role(&role) {
+                state.screens[idx].blur = band;
+                crate::host::damage_all(state);
+            }
+            let line = format!("blurs {}\n", u8::from(state.blurs));
+            send(state, &line);
+        }
         Command::TouchCals(count) => crate::drm::touch_calibrations(state, count),
         Command::TouchCal { name, cal } => crate::drm::touch_calibration(state, name, cal),
         Command::Gamma(v) => {

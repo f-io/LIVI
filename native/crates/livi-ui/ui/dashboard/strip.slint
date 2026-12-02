@@ -3,8 +3,9 @@
 // Additional terms: see NOTICE
 
 import { Theme } from "../theme.slint";
-import { Blink, DashState, LampData, Signal } from "state.slint";
+import { Band, Blink, DashState, LampData, Signal } from "state.slint";
 import { Fact, Maneuver } from "nav.slint";
+import { Time } from "widgets.slint";
 
 component Plate inherits Rectangle {
     in property <length> u;
@@ -61,12 +62,13 @@ component Bar inherits Rectangle {
 component Arrow inherits Rectangle {
     in property <bool> on;
     in property <bool> left;
-    Image {
+    Path {
         width: parent.width;
         height: parent.height;
-        source: @image-url("../icons/PlayArrow.svg");
-        transform-rotation: root.left ? 180deg : 0deg;
-        colorize: root.on && Blink.on ? Signal.green : Theme.text.with-alpha(0.12);
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.left ? "M 17.5 5 L 17.5 19 L 6.5 12 Z" : "M 6.5 5 L 6.5 19 L 17.5 12 Z";
+        fill: root.on && Blink.on ? Signal.green : Theme.text.with-alpha(0.12);
     }
 }
 
@@ -106,22 +108,30 @@ export component Strip inherits Rectangle {
     property <length> u: min(root.height / 720, root.width / 1280);
     property <length> pad: 40 * u;
     property <length> line-h: 136 * u;
-    property <length> bar-h: root.line-h;
+    property <length> lamp-h: 58 * u;
+    property <length> bar-h: root.line-h + root.lamp-h;
     property <length> map-h: root.height - root.bar-h;
     property <length> bar-w: clamp(root.width / 2 - 300 * root.u - root.pad - 200 * root.u, 100 * root.u, 220 * root.u);
     property <length> card-y: 28 * u;
     property <length> card-h: 124 * u;
-    property <length> lamp-room: root.width - 2 * root.pad - 2 * 450 * root.u;
+    property <Band> band: {
+        x: self.absolute-position.x,
+        y: self.absolute-position.y + root.map-h,
+        w: root.width,
+        h: root.bar-h,
+    };
 
-    Rectangle {
-        y: root.map-h - 60 * root.u;
-        height: 60 * root.u;
-        background: @linear-gradient(180deg, transparent 0%, Theme.background 100%);
+    init => {
+        DashState.band(root.band);
     }
+    changed band => {
+        DashState.band(root.band);
+    }
+
     Rectangle {
         y: root.map-h;
         height: root.bar-h;
-        background: Theme.background;
+        background: Theme.background.with-alpha(DashState.blurs ? (Theme.dark ? 0.6 : 0.68) : (Theme.dark ? 0.85 : 0.88));
     }
 
     if DashState.nav-active: Plate {
@@ -229,33 +239,35 @@ export component Strip inherits Rectangle {
             color: corner.ink;
             vertical-alignment: center;
         }
-        Text {
-            text: DashState.clock;
-            font-size: 26 * root.u;
-            font-weight: 500;
-            color: corner.ink;
-            vertical-alignment: center;
+        Time {
+            size: 26 * root.u;
+            weight: 500;
+            ink: corner.ink;
         }
     }
 
-    lights := Lamps {
-        u: root.u;
-        room: root.lamp-room;
-        lamps: DashState.light-lamps;
+    lamps := HorizontalLayout {
         x: (root.width - self.width) / 2;
-        y: root.map-h - 34 * root.u - self.height / 2;
-    }
-    warn := Lamps {
-        u: root.u;
-        room: root.width - 2 * root.pad;
-        lamps: DashState.warn-lamps;
-        most: 30 * root.u;
-        x: (root.width - self.width) / 2;
-        y: root.map-h + 1 * root.u;
+        y: root.map-h + root.line-h + (root.lamp-h - self.height) / 2 - 16 * root.u;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        spacing: 24 * root.u;
+        Lamps {
+            u: root.u;
+            room: (root.width - 2 * root.pad - 24 * root.u) * DashState.warn-lamps.length / max(1, DashState.warn-lamps.length + DashState.light-lamps.length);
+            lamps: DashState.warn-lamps;
+            most: 42 * root.u;
+        }
+        Lamps {
+            u: root.u;
+            room: (root.width - 2 * root.pad - 24 * root.u) * DashState.light-lamps.length / max(1, DashState.warn-lamps.length + DashState.light-lamps.length);
+            lamps: DashState.light-lamps;
+            most: 42 * root.u;
+        }
     }
 
     Rectangle {
-        y: root.map-h + 4 * root.u;
+        y: root.map-h - 12 * root.u;
         height: root.line-h;
 
         HorizontalLayout {
@@ -297,7 +309,7 @@ export component Strip inherits Rectangle {
             y: (parent.height - self.height) / 2;
             text: DashState.speed-text;
             font-size: 92 * root.u;
-            font-weight: 500;
+            font-weight: 700;
             color: Theme.text;
         }
         Text {

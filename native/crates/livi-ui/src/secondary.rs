@@ -51,13 +51,22 @@ fn copy_theme(main: &AppWindow, w: &SecondaryWindow) {
 fn open(main: &AppWindow, client: &Client, spec: &Secondary) -> Option<SecondaryWindow> {
     let w = SecondaryWindow::new().ok()?;
     crate::dashboard_ui::wire(&w.global::<DashState>(), client);
+    w.global::<DashState>().on_band({
+        let weak = w.as_weak();
+        let c = client.clone();
+        let screen = spec.screen;
+        move |b| {
+            if let Some(w) = weak.upgrade() {
+                crate::dashboard_ui::band(&c, screen, w.window(), b);
+            }
+        }
+    });
     w.set_window_title(title(spec.screen).into());
     w.set_has_dashboard(spec.dashboard);
     w.set_view_area(crate::view_area(spec.view_area));
     copy_theme(main, &w);
     set_window_texts(&w);
-    w.global::<DashState>()
-        .set_clock(crate::clock::now_text().into());
+    crate::clock::show(&w.global::<DashState>());
     let window = w.window();
     match spec.bounds.as_ref().filter(|_| !in_compositor()) {
         Some(b) => {
@@ -193,10 +202,10 @@ pub fn relayout() {
     });
 }
 
-pub fn tick_clock(text: &str) {
+pub fn tick_clock() {
     OPEN.with_borrow(|open| {
         open.iter()
-            .for_each(|o| o.window.global::<DashState>().set_clock(text.into()))
+            .for_each(|o| crate::clock::show(&o.window.global::<DashState>()))
     });
 }
 

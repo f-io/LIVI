@@ -525,6 +525,15 @@ fn wire(ui: &AppWindow, client: &Client) {
         move |on| c.spectrum(on)
     });
     dashboard_ui::wire(&ui.global::<DashState>(), client);
+    ui.global::<DashState>().on_band({
+        let weak = ui.as_weak();
+        let c = client.clone();
+        move |b| {
+            if let Some(ui) = weak.upgrade() {
+                dashboard_ui::band(&c, Screen::Main, ui.window(), b);
+            }
+        }
+    });
     interaction_ui::wire(ui, client);
 }
 
@@ -638,7 +647,7 @@ pub fn run(
     )?;
     ui.set_bands(ModelRc::from(Rc::new(VecModel::from(vec![0.0f32; BANDS]))));
     ui.set_clock(clock::now_text().into());
-    ui.global::<DashState>().set_clock(clock::now_text().into());
+    clock::show(&ui.global::<DashState>());
 
     let mut _peer = None;
     let stream = if fixture.is_some() {
@@ -678,8 +687,8 @@ pub fn run(
         move || {
             if let Some(ui) = weak.upgrade() {
                 ui.set_clock(clock::now_text().into());
-                ui.global::<DashState>().set_clock(clock::now_text().into());
-                secondary::tick_clock(&clock::now_text());
+                clock::show(&ui.global::<DashState>());
+                secondary::tick_clock();
             }
         }
     });

@@ -12,14 +12,14 @@ import { Nav, Page, PhoneState, TabData } from "nav.slint";
 import { MediaPage, MediaSource, MediaText, Press, DabState, StationData } from "media.slint";
 import { ProjectionPage, TouchPhase } from "projection.slint";
 import { SettingsView, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData } from "settings/view.slint";
-import { Dashboard, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData } from "dashboard.slint";
+import { Band, Dashboard, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData } from "dashboard.slint";
 import { LevelOverlay, PhoneOverlay, OverlayState } from "overlays.slint";
 import { MaskData, ViewArea } from "mask.slint";
 import { TouchCalibration, TouchCalibrationState } from "touch_calibration.slint";
 import { Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow } from "keyboard.slint";
 import { InteractionPage, InteractionState, InteractionChoice } from "interaction.slint";
 
-export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, MediaSource, MediaText, Press, DabState, StationData, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice }
+export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, MediaSource, MediaText, Press, DabState, StationData, Band, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice }
 
 export component AppWindow inherits Window {
     in-out property <Page> page: Page.media;
@@ -124,6 +124,13 @@ export component AppWindow inherits Window {
         Ui.height = self.area-height;
         Ui.width = self.area-width;
         root.wake-nav();
+    }
+
+    property <bool> banded: root.page == Page.telemetry && DashState.enabled && DashState.strip;
+    changed banded => {
+        if !self.banded {
+            DashState.band({});
+        }
     }
 
     if root.page == Page.telemetry: Dashboard {
@@ -261,6 +268,13 @@ export component SecondaryWindow inherits Window {
     in property <string> empty-label: "No content on this screen";
     default-font-family: "Roboto";
     background: root.has-dashboard ? transparent : #000000;
+
+    property <bool> banded: root.has-dashboard && DashState.enabled && DashState.strip;
+    changed banded => {
+        if !self.banded {
+            DashState.band({});
+        }
+    }
 
     if root.has-dashboard: Dashboard {
         width: root.width;

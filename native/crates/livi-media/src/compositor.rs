@@ -251,6 +251,7 @@ pub struct CompositorControl {
     panels: watch::Receiver<HashMap<String, Panel>>,
     ui: watch::Receiver<Option<Ui>>,
     displays: watch::Receiver<Option<Vec<Display>>>,
+    blurs: watch::Receiver<bool>,
     touches: broadcast::Sender<Input>,
     fullscreen: broadcast::Sender<(Screen, bool)>,
 }
@@ -261,6 +262,7 @@ impl CompositorControl {
         let (panels_tx, panels) = watch::channel(HashMap::new());
         let (ui_tx, ui) = watch::channel(None);
         let (displays_tx, displays) = watch::channel(None);
+        let (blurs_tx, blurs) = watch::channel(false);
         let (touches, _) = broadcast::channel(TOUCH_BACKLOG);
         let (fullscreen, _) = broadcast::channel(TOUCH_BACKLOG);
         tokio::spawn(
@@ -269,6 +271,7 @@ impl CompositorControl {
                 panels_tx,
                 ui_tx,
                 displays_tx,
+                blurs_tx,
                 touches.clone(),
                 fullscreen.clone(),
             )
@@ -279,6 +282,7 @@ impl CompositorControl {
             panels,
             ui,
             displays,
+            blurs,
             touches,
             fullscreen,
         }
@@ -286,6 +290,10 @@ impl CompositorControl {
 
     pub fn displays(&self) -> watch::Receiver<Option<Vec<Display>>> {
         self.displays.clone()
+    }
+
+    pub fn blurs(&self) -> watch::Receiver<bool> {
+        self.blurs.clone()
     }
 
     pub fn touches(&self) -> broadcast::Receiver<Input> {
@@ -395,6 +403,14 @@ impl CompositorControl {
         ));
     }
 
+    pub fn blur(&self, role: &str, band: Option<[f64; 4]>) {
+        let line = ctrl_line(Command::Blur {
+            role: role.to_string(),
+            band,
+        });
+        let _ = self.tx.send(Cmd::State(format!("blur:{role}"), line));
+    }
+
     pub fn gamma(&self, gamma: f64, contrast: f64, r: f64, g: f64, b: f64) {
         let line = ctrl_line(Command::Gamma([gamma, contrast, r, g, b]));
         let _ = self.tx.send(Cmd::State("__gamma__".into(), line));
@@ -445,6 +461,7 @@ struct Actor {
     panels: watch::Sender<HashMap<String, Panel>>,
     ui: watch::Sender<Option<Ui>>,
     displays: watch::Sender<Option<Vec<Display>>>,
+    blurs: watch::Sender<bool>,
     incoming: Option<Incoming>,
     touches: broadcast::Sender<Input>,
     fullscreen: broadcast::Sender<(Screen, bool)>,
@@ -463,6 +480,7 @@ impl Actor {
         panels: watch::Sender<HashMap<String, Panel>>,
         ui: watch::Sender<Option<Ui>>,
         displays: watch::Sender<Option<Vec<Display>>>,
+        blurs: watch::Sender<bool>,
         touches: broadcast::Sender<Input>,
         fullscreen: broadcast::Sender<(Screen, bool)>,
     ) -> Self {
@@ -477,6 +495,7 @@ impl Actor {
             panels,
             ui,
             displays,
+            blurs,
             incoming: None,
             touches,
             fullscreen,
@@ -657,6 +676,9 @@ impl Actor {
                     incoming.displays.push(display);
                 }
                 self.take_displays();
+            }
+            Some("blurs") => {
+                self.blurs.send_replace(words.next() == Some("1"));
             }
             Some("ui") => {
                 let (Some(display), node) = (words.next(), words.next()) else {

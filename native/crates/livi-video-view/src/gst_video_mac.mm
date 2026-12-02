@@ -229,3 +229,40 @@ extern "C" void livi_set_window_curves(guintptr ui, const float* rgb, int count)
   frame.layerUsesCoreImageFilters = YES;
   frame.layer.filters = @[ curves ];
 }
+
+@interface LIVIBlurView : NSView
+@end
+
+@implementation LIVIBlurView
+- (NSView*)hitTest:(NSPoint)point {
+  return nil;
+}
+@end
+
+extern "C" void livi_set_blur(guintptr ui, double x, double y, double w, double h) {
+  if (!ui) return;
+  NSView* host = video_host((NSView*)(void*)ui);
+  LIVIBlurView* blur = nil;
+  for (NSView* v in [host subviews]) {
+    if ([v isKindOfClass:[LIVIBlurView class]]) blur = (LIVIBlurView*)v;
+  }
+  if (w <= 0 || h <= 0) {
+    [blur removeFromSuperview];
+    return;
+  }
+  if (!blur) {
+    blur = [[LIVIBlurView alloc] initWithFrame:NSZeroRect];
+    [blur setWantsLayer:YES];
+    blur.layerUsesCoreImageFilters = YES;
+    blur.layer.masksToBounds = YES;
+    CIFilter* gauss = [CIFilter filterWithName:@"CIGaussianBlur"];
+    [gauss setValue:@24 forKey:kCIInputRadiusKey];
+    blur.layer.backgroundFilters = @[ gauss ];
+    blur.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable | NSViewMinXMargin |
+                            NSViewMaxXMargin | NSViewMinYMargin | NSViewMaxYMargin;
+    [host addSubview:blur positioned:NSWindowAbove relativeTo:nil];
+  }
+  const NSRect b = host.bounds;
+  [blur setFrame:NSMakeRect(x * b.size.width, (1.0 - y - h) * b.size.height, w * b.size.width,
+                            h * b.size.height)];
+}

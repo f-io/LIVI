@@ -88,6 +88,7 @@ pub struct Screen {
     pub backdrop_color: [f32; 4],
     pub has_backdrop_color: bool,
     pub aspect: Option<(i32, i32)>,
+    pub blur: Option<[f64; 4]>,
 }
 
 impl Screen {
@@ -133,6 +134,9 @@ pub struct LiviState {
     pub cal: CalState,
     pub renderer: Option<smithay::backend::renderer::gles::GlesRenderer>,
     pub cal_program: Option<smithay::backend::renderer::gles::GlesTexProgram>,
+    pub blurs: bool,
+    pub blur_program: Option<smithay::backend::renderer::gles::GlesTexProgram>,
+    pub blur_tex: std::collections::HashMap<usize, crate::render::BlurTex>,
     pub host: HostState,
     pub drm: Option<crate::drm::DrmState>,
     pub fingers: crate::projection::Fingers,
@@ -226,6 +230,7 @@ impl LiviState {
                 backdrop_color: [0.0, 0.0, 0.0, 1.0],
                 has_backdrop_color: false,
                 aspect: None,
+                blur: None,
             })
             .collect();
 
@@ -264,6 +269,9 @@ impl LiviState {
             },
             renderer: None,
             cal_program: None,
+            blurs: std::env::var("LIVI_BLUR").map_or(true, |v| v != "0"),
+            blur_program: None,
+            blur_tex: Default::default(),
             host: HostState::new(),
             drm: None,
             fingers: Default::default(),

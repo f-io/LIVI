@@ -499,6 +499,7 @@ pub struct UiAsks {
     pub commands_back: mpsc::UnboundedSender<UiCommand>,
     pub ap_ready: watch::Receiver<bool>,
     pub ui_keys: broadcast::Sender<String>,
+    pub blur: Option<mpsc::UnboundedReceiver<livi_core_proto::message::Blur>>,
 }
 
 pub struct UiSenders {
@@ -515,6 +516,7 @@ pub struct UiSenders {
     pub line: mpsc::UnboundedSender<crate::line::LineAsk>,
     pub ap_ready: watch::Sender<bool>,
     pub ui_keys: broadcast::Sender<String>,
+    pub blur: mpsc::UnboundedSender<livi_core_proto::message::Blur>,
 }
 
 pub struct DongleAsks {
@@ -537,6 +539,7 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
     let (line_tx, line_rx) = mpsc::unbounded_channel();
     let (ap_ready_tx, ap_ready_rx) = watch::channel(true);
     let ui_keys = broadcast::channel(8).0;
+    let (blur_tx, blur_rx) = mpsc::unbounded_channel();
     let feed = spectrum::Feed::new();
     (
         UiSenders {
@@ -553,6 +556,7 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
             line: line_tx.clone(),
             ap_ready: ap_ready_tx,
             ui_keys: ui_keys.clone(),
+            blur: blur_tx,
         },
         UiAsks {
             wants: wants_rx,
@@ -569,6 +573,7 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
             commands_back: commands_tx,
             ap_ready: ap_ready_rx,
             ui_keys,
+            blur: Some(blur_rx),
         },
         DongleAsks {
             radios: dongle_rx,

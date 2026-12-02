@@ -63,15 +63,46 @@ export component Level inherits Rectangle {
     }
 }
 
-export component Clock inherits Text {
+export component Time inherits Rectangle {
+    in property <length> size;
+    in property <int> weight: 400;
+    in property <length> gap;
+    in property <color> ink: Theme.text;
+    HorizontalLayout {
+        alignment: center;
+        spacing: root.gap;
+        Text {
+            text: DashState.clock-h;
+            font-size: root.size;
+            font-weight: root.weight;
+            color: root.ink;
+            letter-spacing: root.gap;
+            vertical-alignment: center;
+        }
+        Text {
+            text: ":";
+            font-size: root.size;
+            font-weight: root.weight;
+            color: root.ink;
+            opacity: DashState.colon ? 1 : 0;
+            vertical-alignment: center;
+        }
+        Text {
+            text: DashState.clock-m;
+            font-size: root.size;
+            font-weight: root.weight;
+            color: root.ink;
+            letter-spacing: root.gap;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Clock inherits Time {
     in property <length> u;
-    text: DashState.clock;
-    font-size: 44 * u;
-    color: Theme.text;
+    size: 44 * u;
+    gap: 1.9 * u;
     opacity: 0.55;
-    letter-spacing: 1.9 * u;
-    horizontal-alignment: center;
-    vertical-alignment: center;
 }
 
 export component Dots inherits Rectangle {

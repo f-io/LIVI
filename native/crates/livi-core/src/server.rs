@@ -524,6 +524,9 @@ async fn client(core: Arc<Core>, stream: UnixStream) -> io::Result<()> {
                             });
                         }
                         Ok(ToCore::LinkSpeed { on: false }) => link_speed_viewer = None,
+                        Ok(ToCore::Blur(blur)) => {
+                            let _ = core.asks.blur.send(blur);
+                        }
                         Ok(ToCore::Path { path }) => {
                             core.ui_path.send_replace(path);
                         }

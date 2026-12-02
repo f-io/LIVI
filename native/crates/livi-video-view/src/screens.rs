@@ -19,6 +19,13 @@ mod window {
         fn livi_set_backdrop(parent: usize, r: f64, g: f64, b: f64);
         fn livi_prepare_window(ui: usize);
         fn livi_set_window_curves(ui: usize, rgb: *const f32, count: i32);
+        fn livi_set_blur(ui: usize, x: f64, y: f64, w: f64, h: f64);
+    }
+
+    pub fn blur(window: usize, band: Option<[f64; 4]>) {
+        let [x, y, w, h] = band.unwrap_or_default();
+        // SAFETY: window is the UI window's NSView or 0, which is ignored.
+        unsafe { livi_set_blur(window, x, y, w, h) };
     }
 
     pub fn backdrop(window: usize, [r, g, b]: [f64; 3]) {
@@ -58,6 +65,8 @@ mod window {
     pub fn backdrop(_window: usize, _rgb: [f64; 3]) {}
 
     pub fn prepare(_window: usize) {}
+
+    pub fn blur(_window: usize, _band: Option<[f64; 4]>) {}
 
     pub fn correct(window: usize, correction: super::Correction) {
         livi_video_player::correct(window, correction);
@@ -157,6 +166,7 @@ struct Screens {
     drawn: HashMap<u32, Drawn>,
     gamma: Option<[f64; 5]>,
     backdrop: Option<[u8; 3]>,
+    blur: HashMap<String, [f64; 4]>,
 }
 
 static SCREENS: LazyLock<Mutex<Screens>> = LazyLock::new(Mutex::default);
@@ -194,6 +204,19 @@ pub fn apply(cmd: Command) -> Option<String> {
             s.backdrop = Some(rgb);
             s.windows.values().for_each(|&w| paint(w, rgb));
         }),
+        Command::Blur { role, band } => {
+            on_main(|| {
+                let mut s = screens();
+                match band {
+                    Some(b) => s.blur.insert(role.clone(), b),
+                    None => s.blur.remove(&role),
+                };
+                if let Some(&w) = s.windows.get(&role) {
+                    window::blur(w, band);
+                }
+            });
+            return Some(format!("blurs {}\n", u8::from(cfg!(target_os = "macos"))));
+        }
         Command::Gamma(v) => on_main(|| {
             let mut s = screens();
             // Every state change brings it again, the display only takes a new one.
@@ -298,7 +321,7 @@ pub fn set_window(screen: &str, window: usize) {
         } else {
             Vec::new()
         };
-        let (backdrop, gamma) = (s.backdrop, s.gamma);
+        let (backdrop, gamma, blur) = (s.backdrop, s.gamma, s.blur.get(screen).copied());
         drop(s);
         gone.iter().for_each(|v| v.stop());
         if window != 0 {
@@ -312,6 +335,9 @@ pub fn set_window(screen: &str, window: usize) {
         }
         if let (true, Some(v)) = (window != 0, gamma) {
             correct(window, v);
+        }
+        if window != 0 {
+            window::blur(window, blur);
         }
     });
 }

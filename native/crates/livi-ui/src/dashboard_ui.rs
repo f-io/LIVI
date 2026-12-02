@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use livi_core_client::Client;
 use livi_core_proto::config::ClusterContent;
-use livi_core_proto::message::Action;
+use livi_core_proto::message::{Action, Blur};
 use livi_core_proto::state::{Protocol, Screen, State};
 use livi_ui_model::dashboard::gauge::{self, Drawing, Scale, Spec, draw, groups, label_overflow};
 use livi_ui_model::dashboard::layout::{Center, pages, spec};
@@ -18,7 +18,7 @@ use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::media::{Pixels, decode};
 use crate::{
-    AppWindow, CapData, DashState, GaugeData, LabelData, LampData, LaneArrowData, LaneData,
+    AppWindow, Band, CapData, DashState, GaugeData, LabelData, LampData, LaneArrowData, LaneData,
     MaskData, TrailData,
 };
 
@@ -65,6 +65,7 @@ pub struct DashView {
     phone_eta: bool,
     center: Center,
     strip: bool,
+    blurs: bool,
     page_count: usize,
     page_index: Option<usize>,
     accent: Option<String>,
@@ -167,6 +168,7 @@ impl DashReader {
                 && state.config.car_play_cluster_content != ClusterContent::Maneuver,
             center: layout.center,
             strip: layout.strip,
+            blurs: state.system.blurs,
             page_count: p.count,
             page_index: p.index,
             accent: p.accent,
@@ -276,6 +278,7 @@ pub fn fill(d: &DashState<'_>, mut v: DashView) {
     d.set_map_dark(v.map_dark);
     d.set_phone_eta(v.phone_eta);
     d.set_strip(v.strip);
+    d.set_blurs(v.blurs);
     d.set_mask(mask_data(v.mask));
     d.set_center(match v.center {
         Center::None => 0,
@@ -370,6 +373,23 @@ pub fn fill(d: &DashState<'_>, mut v: DashView) {
                 .collect(),
         ));
     }
+}
+
+pub fn band(client: &Client, screen: Screen, window: &slint::Window, b: Band) {
+    let size = window.size().to_logical(window.scale_factor());
+    let fits = b.w > 0.0 && b.h > 0.0 && size.width > 0.0 && size.height > 0.0;
+    let at = |v: f32, of: f32| f64::from(v / of);
+    client.blur(Blur {
+        screen,
+        band: fits.then(|| {
+            [
+                at(b.x, size.width),
+                at(b.y, size.height),
+                at(b.w, size.width),
+                at(b.h, size.height),
+            ]
+        }),
+    });
 }
 
 pub fn wire(d: &DashState<'_>, client: &Client) {

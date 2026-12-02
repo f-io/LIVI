@@ -19,6 +19,13 @@ pub enum ToCore {
     Path { path: String },
     Spectrum { on: bool },
     LinkSpeed { on: bool },
+    Blur(Blur),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Blur {
+    pub screen: Screen,
+    pub band: Option<[f64; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -257,6 +264,17 @@ mod tests {
         let wire = json!({ "type": "spectrum", "bands": [0.5, 1.0] });
         assert_eq!(serde_json::to_value(&frame).unwrap(), wire);
         assert_eq!(serde_json::from_value::<FromCore>(wire).unwrap(), frame);
+    }
+
+    #[test]
+    fn a_blur_band_names_its_screen() {
+        let ask = ToCore::Blur(Blur {
+            screen: Screen::Cluster,
+            band: Some([0.0, 0.6, 1.0, 0.4]),
+        });
+        let wire = json!({ "type": "blur", "screen": "cluster", "band": [0.0, 0.6, 1.0, 0.4] });
+        assert_eq!(serde_json::to_value(&ask).unwrap(), wire);
+        assert_eq!(serde_json::from_value::<ToCore>(wire).unwrap(), ask);
     }
 
     #[test]

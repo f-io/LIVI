@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use livi_core_proto::PROTOCOL;
 use livi_core_proto::frame::{Decoder, FrameError, encode};
 use livi_core_proto::input::Input;
-use livi_core_proto::message::{Action, ToCore};
+use livi_core_proto::message::{Action, Blur, ToCore};
 use livi_core_proto::patch::{PatchOp, apply};
 use livi_core_proto::state::{Front, Screen, State};
 use serde_json::Value;
@@ -154,6 +154,10 @@ impl Client {
 
     pub fn spectrum(&self, on: bool) {
         self.send(&ToCore::Spectrum { on });
+    }
+
+    pub fn blur(&self, blur: Blur) {
+        self.send(&ToCore::Blur(blur));
     }
 }
 

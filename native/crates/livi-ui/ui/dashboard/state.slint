@@ -58,6 +58,13 @@ export struct LampData {
     blink: bool,
 }
 
+export struct Band {
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+}
+
 export struct LaneData {
     arrows: [LaneArrowData],
 }
@@ -69,6 +76,7 @@ export global DashState {
     in property <bool> map-dark: true;
     in property <bool> phone-eta;
     in property <bool> strip;
+    in property <bool> blurs;
     in property <MaskData> mask;
     in property <int> center;
     in property <GaugeData> speed-gauge;
@@ -103,7 +111,9 @@ export global DashState {
     in property <int> page-count;
     in property <int> page-index;
     in-out property <bool> dots-shown: true;
-    in property <string> clock;
+    in property <string> clock-h;
+    in property <string> clock-m;
+    in property <bool> colon;
     in property <bool> nav-active;
     in property <image> nav-icon;
     in property <bool> nav-has-image;
@@ -119,6 +129,7 @@ export global DashState {
     in property <[LaneData]> nav-lanes;
     in property <string> placeholder: "No dashboard on this screen";
     callback select-page(int);
+    callback band(Band);
     callback step(int);
 }
 

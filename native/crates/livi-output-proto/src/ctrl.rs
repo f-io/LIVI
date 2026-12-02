@@ -57,6 +57,10 @@ pub enum Command {
         role: String,
         degrees: u16,
     },
+    Blur {
+        role: String,
+        band: Option<[f64; 4]>,
+    },
     Backdrop([u8; 3]),
     Gamma([f64; 5]),
     TouchCals(usize),
@@ -112,6 +116,13 @@ impl fmt::Display for Command {
                 write!(f, "mode {role} {mode}")
             }
             Self::Rotation { role, degrees } => write!(f, "rotation {role} {degrees}"),
+            Self::Blur { role, band } => {
+                write!(f, "blur {role}")?;
+                match band {
+                    Some(band) => joined(f, band),
+                    None => f.write_str(" -"),
+                }
+            }
             Self::Backdrop(rgb) => {
                 f.write_str("backdrop")?;
                 joined(f, rgb)
@@ -217,6 +228,16 @@ impl Command {
                 role: word(&mut words)?,
                 degrees: words.next()?.parse().ok()?,
             },
+            "blur" => {
+                let role = word(&mut words)?;
+                let rest: Vec<&str> = words.by_ref().collect();
+                let band = if rest == ["-"] {
+                    None
+                } else {
+                    Some(numbers(rest.into_iter())?)
+                };
+                Self::Blur { role, band }
+            }
             "backdrop" => Self::Backdrop(numbers(words.by_ref())?),
             "gamma" => Self::Gamma(numbers(words.by_ref())?),
             "touchcals" => Self::TouchCals(words.next()?.parse().ok()?),
@@ -309,6 +330,14 @@ mod tests {
             role: "main".into(),
             degrees: 90,
         });
+        round_trip(Command::Blur {
+            role: "cluster".into(),
+            band: Some([0.0, 0.6, 1.0, 0.4]),
+        });
+        round_trip(Command::Blur {
+            role: "main".into(),
+            band: None,
+        });
         round_trip(Command::Backdrop([212, 212, 212]));
         round_trip(Command::Gamma([1.0, 1.2, 1.0, 0.9, 1.0]));
         round_trip(Command::TouchCals(2));
@@ -381,6 +410,8 @@ mod tests {
             "screen cluster 1 800",
             "videocfg main main 1 2 3",
             "videocfg main main 1 2 3 4 5 x",
+            "blur main",
+            "blur main 0 0.5 1",
             "backdrop 300 0 0",
             "backdrop 1 2 3 4",
             "videoshow main",

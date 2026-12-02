@@ -85,6 +85,13 @@ async fn follow_displays(
     }
 }
 
+async fn follow_blurs(mut blurs: tokio::sync::watch::Receiver<bool>, hub: Arc<Hub>) {
+    while blurs.changed().await.is_ok() {
+        let on = *blurs.borrow_and_update();
+        hub.update(|s| s.system.blurs = on);
+    }
+}
+
 fn crash_log() -> PathBuf {
     let dir = std::env::var_os("APPIMAGE")
         .and_then(|a| Path::new(&a).parent().map(Path::to_path_buf))
@@ -224,6 +231,10 @@ impl Services {
         };
         let ctrl = CompositorControl::connect(ctrl_path);
         tokio::spawn(follow_displays(ctrl.displays(), hub.clone()));
+        tokio::spawn(follow_blurs(ctrl.blurs(), hub.clone()));
+        if let Some(blur) = asks.blur.take() {
+            tokio::spawn(follow_blur(blur, ctrl.clone()));
+        }
         let gst = Output::new(paths.runtime.join("gst.sock"));
         if let Some(launch) = host_launch(&res, user_data, None) {
             if compositor.is_some() {
@@ -737,6 +748,15 @@ async fn follow_fullscreen(
             Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
             Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
         }
+    }
+}
+
+async fn follow_blur(
+    mut asks: mpsc::UnboundedReceiver<livi_core_proto::message::Blur>,
+    ctrl: CompositorControl,
+) {
+    while let Some(b) = asks.recv().await {
+        ctrl.blur(name_of(b.screen), b.band);
     }
 }
 

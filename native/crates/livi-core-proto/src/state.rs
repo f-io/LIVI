@@ -326,6 +326,8 @@ pub struct System {
     #[serde(default)]
     pub display_off: bool,
     #[serde(default)]
+    pub blurs: bool,
+    #[serde(default)]
     pub screen_mm: Option<(u32, u32)>,
     #[serde(default)]
     pub apply_pending: bool,
