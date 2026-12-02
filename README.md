@@ -146,7 +146,7 @@ Configure under Settings → Audio → EQ.
 
 ## Dashboard
 
-The Dashboard is the car's instrument cluster. It comes in layouts, built the way a car maker's CarPlay theme is: each layout decides where the gauges, the speed and the warning lights sit and whether the phone's cluster stream runs behind them. With a car maker's theme on the phone, the palette picked there colours the gauges. Step through the layouts with the page dots, a swipe or the Cluster Layout key (default T). LIVI comes back with the layout and the palette picked last.
+The Dashboard is LIVI's own instrument cluster: speed, rpm, gear, range, warning lights, turn-by-turn and ETA, over the navigation map or on its own. Switch layouts with a swipe, the page dots or the Cluster Layout key. The values come from the car through the [telemetry API](TELEMETRY.md).
 
 The dashboard is a WIP. While the IPC/socket telemetry payload already supports many signals, the UI exposes only a subset. Widgets and layouts will be extended over time.
 

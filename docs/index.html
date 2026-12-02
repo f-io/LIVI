@@ -206,12 +206,13 @@
         <li><strong>Video in the car</strong> (AirPlay video while parked, no FairPlay-protected content)</li>
         <li>Native, zero-copy video pipeline via GStreamer (hardware-accelerated decoding)</li>
         <li>Main and instrument cluster video</li>
+        <li>Instrument cluster</li>
         <li>Turn-by-turn navigation data</li>
         <li>Climate control in the CarPlay dock</li>
         <li>Radio, Climate and Car apps*</li>
         <li>Extended vehicle data*</li>
-        <li>Car maker themes*</li>
         <li>Now-playing metadata incl. album art</li>
+        <li>Advanced audio signal processing with custom EQ filters and channel delay</li>
         <li>DAB+ radio via USB RTL-SDR</li>
         <li>Unified low-latency audio backend via GStreamer</li>
         <li>Microphone input support for voice assistants and phone calls</li>
@@ -220,6 +221,7 @@
         <li>Full non-touch navigation via D-Pad and button controls</li>
         <li>UI optimized for low-resolution OEM in-car displays</li>
         <li>Hardware-accelerated H.264, H.265, VP9 and AV1</li>
+        <li>Car maker themes*</li>
       </ul>
       <p>* CarPlay Ultra only</p>
 
@@ -242,6 +244,22 @@
       <p style="text-align: center;">
         <img src="media/contrast_gamma.png" alt="Contrast and gamma calibration" width="42%" align="top" />
         <img src="media/color.png" alt="Colour channel calibration" width="42%" align="top" />
+      </p>
+
+      <h2>Digital Signal Processing</h2>
+      <p>LIVI has a parametric EQ to tune the sound to the car.</p>
+      <p>Add as many filters as needed: bell, low shelf and high shelf with 6 or 12 dB/oct, and notch, each with its own frequency, gain and Q. A high pass and a low pass come on top, as Butterworth, Linkwitz-Riley or Bessel with 6 to 48 dB/oct. An overall gain and a separate delay for the left and right channel complete the set, so the stereo image can be centred on the driver.</p>
+      <p>The resulting curve is drawn live while editing, with every filter marked by its number at its frequency.</p>
+      <p>EQs are saved as named sets. The active one applies to every audio stream LIVI plays, and can be switched from the settings or through the telemetry API with <code>eqProfile</code>. Without an active EQ the stage is skipped.</p>
+      <p style="text-align: center;">
+        <img src="media/eq.png" alt="EQ settings" width="42%" align="top" />
+        <img src="media/eq_filters.png" alt="EQ filters" width="42%" align="top" />
+      </p>
+
+      <h2>Dashboard</h2>
+      <p>The Dashboard is LIVI's own instrument cluster: speed, rpm, gear, range, warning lights, turn-by-turn and ETA, over the navigation map or on its own. Switch layouts with a swipe, the page dots or the Cluster Layout key. The values come from the car through the <a href="https://github.com/f-io/LIVI/blob/main/TELEMETRY.md">telemetry API</a>.</p>
+      <p style="text-align: center;">
+        <img src="media/dash.png" alt="Dashboard" width="84%" />
       </p>
 
       <h2>Climate</h2>
