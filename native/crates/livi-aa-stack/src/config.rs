@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use livi_core_proto::config::{CarType, Config, HandDriveType};
+use livi_core_proto::config::{CarType, ClusterOverlays, Config, HandDriveType};
 use livi_wifi::{OnAir, Security};
 
 use livi_base::num::round_half_up;
@@ -43,6 +43,7 @@ pub struct AaConfig {
     pub cluster_dpi: Option<u32>,
     pub cluster_view_area: Insets,
     pub cluster_safe_area: Insets,
+    pub cluster_phone_overlays: bool,
     pub disable_audio_output: bool,
     pub mic_device: String,
     pub telephony_audio: bool,
@@ -283,6 +284,7 @@ pub fn from_livi(
             left: cfg.cluster_safe_area_left,
             right: cfg.cluster_safe_area_right,
         },
+        cluster_phone_overlays: cfg.cluster_overlays == ClusterOverlays::Phone,
         disable_audio_output: cfg.disable_audio_output,
         mic_device: cfg.audio_input_device.clone().unwrap_or_default(),
         telephony_audio: std::env::var("LIVI_AA_TELEPHONY").is_ok_and(|v| v == "1"),

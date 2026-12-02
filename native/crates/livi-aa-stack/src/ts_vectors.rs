@@ -138,6 +138,7 @@ fn ts_config(v: &Json) -> AaConfig {
         cluster_dpi: opt_u(v, "clusterDpi"),
         cluster_view_area: insets("clusterViewArea"),
         cluster_safe_area: insets("clusterSafeArea"),
+        cluster_phone_overlays: false,
         disable_audio_output: b("disableAudioOutput"),
         mic_device: String::new(),
         telephony_audio: false,

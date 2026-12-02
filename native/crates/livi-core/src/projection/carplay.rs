@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use livi_aa_stack::config::{AaConfig, Addresses as AaAddresses, Codecs, ScreenWidths};
-use livi_core_proto::config::{CarType, ClusterContent, Config, DockPosition, HandDriveType};
+use livi_core_proto::config::{
+    CarType, ClusterContent, ClusterOverlays, Config, DockPosition, HandDriveType,
+};
 use livi_core_proto::icon::{
     DEFAULT_120 as ICON_120, DEFAULT_180 as ICON_180, DEFAULT_256 as ICON_256,
 };
@@ -552,7 +554,7 @@ fn cluster_url(cfg: &Config) -> String {
     format!(
         "{path}?showCompass={}&showETA={}&showSpeedLimit={}",
         user(cfg.car_play_cluster_compass),
-        if cfg.car_play_cluster_eta {
+        if cfg.car_play_cluster_eta && cfg.cluster_overlays == ClusterOverlays::Phone {
             "yes"
         } else {
             "no"
@@ -1049,6 +1051,11 @@ mod tests {
     #[test]
     fn the_cluster_page_follows_the_settings() {
         let mut cfg = defaults();
+        assert_eq!(
+            cluster_url(&cfg),
+            "maps:/car/instrumentcluster/map?showCompass=user&showETA=no&showSpeedLimit=user"
+        );
+        cfg.cluster_overlays = ClusterOverlays::Phone;
         assert_eq!(
             cluster_url(&cfg),
             "maps:/car/instrumentcluster/map?showCompass=user&showETA=yes&showSpeedLimit=user"

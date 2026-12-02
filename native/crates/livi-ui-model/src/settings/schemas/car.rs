@@ -159,6 +159,23 @@ pub fn schema() -> Node {
                 "carPlayVehicleClimate",
             )
             .icon("carPlayVehicleClimate"),
+            Node::select(
+                Label::new("settings.clusterOverlays", "Cluster Overlays"),
+                "clusterOverlays",
+                vec![
+                    choice(
+                        Label::new("settings.clusterOverlaysLivi", "LIVI"),
+                        OptionValue::Text("livi"),
+                    ),
+                    choice(
+                        Label::new("settings.clusterOverlaysPhone", "Phone"),
+                        OptionValue::Text("phone"),
+                    ),
+                ],
+            )
+            .icon("clusterOverlays")
+            .display_value()
+            .page(Label::new("settings.clusterOverlays", "Cluster Overlays")),
             Node::checkbox(
                 Label::new("settings.clusterCompass", "Compass"),
                 "carPlayClusterCompass",

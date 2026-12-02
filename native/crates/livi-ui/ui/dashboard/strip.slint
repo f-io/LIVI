@@ -134,7 +134,7 @@ export component Strip inherits Rectangle {
         background: Theme.background.with-alpha(DashState.blurs ? (Theme.dark ? 0.6 : 0.68) : (Theme.dark ? 0.85 : 0.88));
     }
 
-    if DashState.nav-active: Plate {
+    if DashState.nav-active && DashState.own-turn: Plate {
         u: root.u;
         x: root.pad;
         y: root.card-y;
@@ -167,7 +167,7 @@ export component Strip inherits Rectangle {
         }
     }
 
-    if DashState.nav-active && DashState.nav-lanes.length > 0: Plate {
+    if DashState.nav-active && DashState.own-turn && DashState.nav-lanes.length > 0: Plate {
         u: root.u;
         x: root.pad;
         y: root.card-y + root.card-h + 12 * root.u;
@@ -190,7 +190,7 @@ export component Strip inherits Rectangle {
         }
     }
 
-    if DashState.nav-active && !DashState.phone-eta && (DashState.nav-eta != "" || DashState.nav-time-left != "" || DashState.nav-destination-distance != ""): Plate {
+    if DashState.nav-active && DashState.own-eta && (DashState.nav-eta != "" || DashState.nav-time-left != "" || DashState.nav-destination-distance != ""): Plate {
         u: root.u;
         x: root.pad;
         y: root.map-h - 30 * root.u - self.height;

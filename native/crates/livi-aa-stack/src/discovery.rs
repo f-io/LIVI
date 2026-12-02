@@ -288,7 +288,11 @@ pub fn build(cfg: &AaConfig) -> Discovery {
                 margins: Some(display_insets(geometry.inset)),
                 content_insets: Some(content),
                 stable_content_insets: Some(content),
-                head_unit_ui_elements: vec![UiElement::NavigationTurnDataAvailable as i32],
+                head_unit_ui_elements: if cfg.cluster_phone_overlays {
+                    Vec::new()
+                } else {
+                    vec![UiElement::NavigationTurnDataAvailable as i32]
+                },
                 ..Default::default()
             }),
             ..Default::default()
@@ -597,6 +601,23 @@ mod tests {
         assert_eq!(
             cluster.ui_config.as_ref().unwrap().head_unit_ui_elements,
             [UiElement::NavigationTurnDataAvailable as i32]
+        );
+        let phone = decoded(&AaConfig {
+            cluster_phone_overlays: true,
+            ..tiered
+        });
+        let cluster = &phone.services[1]
+            .media_sink
+            .as_ref()
+            .unwrap()
+            .video_configurations[0];
+        assert!(
+            cluster
+                .ui_config
+                .as_ref()
+                .unwrap()
+                .head_unit_ui_elements
+                .is_empty()
         );
         assert_eq!(
             VideoCodec::of_media_codec(MediaCodecType::VideoAv1 as i32),

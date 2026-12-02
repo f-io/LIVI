@@ -39,6 +39,7 @@ pub struct Config {
     pub car_play_cluster_compass: bool,
     pub car_play_cluster_eta: bool,
     pub car_play_cluster_speed_limit: bool,
+    pub cluster_overlays: ClusterOverlays,
     pub car_play_theme: String,
     pub car_play_vehicle_model: String,
     pub cluster_layout: String,
@@ -285,6 +286,13 @@ pub enum ClusterContent {
     Auto,
     Map,
     Maneuver,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClusterOverlays {
+    Livi,
+    Phone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -712,6 +720,7 @@ pub fn defaults() -> Config {
         car_play_cluster_compass: true,
         car_play_cluster_eta: true,
         car_play_cluster_speed_limit: true,
+        cluster_overlays: ClusterOverlays::Livi,
         car_play_theme: String::new(),
         car_play_vehicle_model: String::new(),
         cluster_layout: String::new(),

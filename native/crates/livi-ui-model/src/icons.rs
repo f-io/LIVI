@@ -122,6 +122,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("compass", "ExploreOutlined"),
     ("eta", "ScheduleOutlined"),
     ("speedLimit", "SpeedOutlined"),
+    ("clusterOverlays", "LayersOutlined"),
     ("darkMode", "DarkModeOutlined"),
     ("overlayMessages", "LayersOutlined"),
     ("phoneAppearance", "BrightnessAutoOutlined"),
