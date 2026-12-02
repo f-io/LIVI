@@ -305,7 +305,7 @@ jobs:
   nightly:
     name: Publish rolling nightly
     needs: build
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_nightly }}
+    if: ${{ !cancelled() && needs.build.result != 'skipped' && github.event_name == 'workflow_dispatch' && inputs.publish_nightly }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -314,6 +314,7 @@ jobs:
     steps:
       - name: Download build artifacts
         uses: actions/download-artifact@v8
+        continue-on-error: true
         with:
           path: nightly-assets
 
@@ -325,27 +326,63 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           RUN: ${{ github.run_number }}
         run: |
+          set -euo pipefail
           BUILT_AT="$(TZ=Europe/Berlin date +'%Y-%m-%d %H:%M %Z')"
 
-          args=(
-            nightly
-            --repo "$REPO"
-            --target "$SHA"
-            --prerelease
-            --title "Nightly #${RUN} · ${BRANCH} (${SHA:0:7})"
-            --notes "Rolling build of \`${BRANCH}\`.
+          mkdir -p kept
+          gh release download nightly --repo "$REPO" --dir kept || true
+          old=kept/nightly.json
+          [[ -f "$old" ]] || echo '{"images":[]}' > "$old"
 
-          Run: #${RUN}
-          Commit: \`${SHA}\`
-          Built: ${BUILT_AT}"
-          )
+          key() {
+            local name
+            name="$(basename "$1")"
+            echo "${name#LIVI-*-}"
+          }
 
+          image() {
+            jq -cn --arg name "$(basename "$1")" --arg commit "$2" --arg run "$3" \
+              '{name: $name, commit: $commit, run: $run}'
+          }
+
+          declare -A fresh
+          files=()
+          images=()
           while IFS= read -r -d '' file; do
-            args+=("$file")
+            fresh["$(key "$file")"]=1
+            files+=("$file")
+            images+=("$(image "$file" "$SHA" "$RUN")")
           done < <(find nightly-assets -type f -print0)
 
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "nothing was built, the nightly stays as it is"
+            exit 0
+          fi
+
+          while IFS= read -r -d '' file; do
+            [[ -n "${fresh[$(key "$file")]:-}" ]] && continue
+            files+=("$file")
+            entry="$(jq -c --arg name "$(basename "$file")" '.images[] | select(.name == $name)' "$old")"
+            images+=("${entry:-$(image "$file" "" "")}")
+          done < <(find kept -type f ! -name nightly.json -print0)
+
+          printf '%s\n' "${images[@]}" | jq -s '{images: .}' > nightly.json
+          files+=(nightly.json)
+
+          {
+            printf "Rolling build of \`%s\`.\n\n" "$BRANCH"
+            printf "Run: #%s\nCommit: \`%s\`\nBuilt: %s\n\n" "$RUN" "$SHA" "$BUILT_AT"
+            jq -r '.images[] | "- \(.name): " + (if .commit == "" then "older build" else "\(.commit[0:7]) (#\(.run))" end)' nightly.json | sort
+          } > notes.md
+
           gh release delete nightly --repo "$REPO" --yes --cleanup-tag || true
-          gh release create "${args[@]}"
+          gh release create nightly \
+            --repo "$REPO" \
+            --target "$SHA" \
+            --prerelease \
+            --title "Nightly #${RUN} · ${BRANCH} (${SHA:0:7})" \
+            --notes-file notes.md \
+            "${files[@]}"
 
       - name: Refresh the website and the firmware
         env:

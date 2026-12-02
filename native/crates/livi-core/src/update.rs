@@ -15,6 +15,7 @@ use tokio::time::Instant;
 use crate::server::Core;
 
 const NIGHTLY_TAG: &str = "nightly";
+const MANIFEST: &str = "nightly.json";
 const USER_AGENT: &str = "LIVI-updater";
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 const PACKAGE: &str = if cfg!(target_os = "macos") {
@@ -122,16 +123,57 @@ fn release(feed: &Value) -> Release {
     }
 }
 
+fn asset_url(assets: &[Value], name: &str) -> Option<String> {
+    assets
+        .iter()
+        .find(|a| a.get("name").and_then(Value::as_str) == Some(name))?
+        .get("browser_download_url")?
+        .as_str()
+        .map(str::to_string)
+}
+
+fn built_from(manifest: &Value, url: &str) -> Option<(String, String)> {
+    let name = url.rsplit('/').next()?;
+    let image = manifest
+        .get("images")?
+        .as_array()?
+        .iter()
+        .find(|i| i.get("name").and_then(Value::as_str) == Some(name))?;
+    let commit = image.get("commit")?.as_str().filter(|c| !c.is_empty())?;
+    let run = image.get("run").and_then(Value::as_str).unwrap_or("");
+    Some((commit.to_string(), run.to_string()))
+}
+
 #[cfg(feature = "net")]
-async fn check(client: &reqwest::Client, nightly: bool) -> Result<Release, String> {
-    let feed = feed_url(nightly);
-    let res = client.get(&feed).send().await.map_err(|e| e.to_string())?;
+async fn get_json(client: &reqwest::Client, url: &str) -> Result<Value, String> {
+    let res = client.get(url).send().await.map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         return Err(format!("feed {}", res.status().as_u16()));
     }
     let body = res.bytes().await.map_err(|e| e.to_string())?;
-    let json: Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-    Ok(release(&json))
+    serde_json::from_slice(&body).map_err(|e| e.to_string())
+}
+
+#[cfg(feature = "net")]
+async fn check(client: &reqwest::Client, nightly: bool) -> Result<Release, String> {
+    let json = get_json(client, &feed_url(nightly)).await?;
+    let mut r = release(&json);
+    let manifest = json
+        .get("assets")
+        .and_then(Value::as_array)
+        .and_then(|a| asset_url(a, MANIFEST));
+    if nightly && let (Some(url), Some(manifest)) = (r.url.as_deref(), manifest) {
+        match get_json(client, &manifest).await {
+            Ok(m) => {
+                if let Some((commit, run)) = built_from(&m, url) {
+                    r.commit = commit;
+                    r.run = run;
+                }
+            }
+            Err(e) => eprintln!("[update] {MANIFEST}: {e}"),
+        }
+    }
+    Ok(r)
 }
 
 fn publish(core: &Core, update: &Update) {
@@ -499,6 +541,34 @@ mod tests {
         assert!(script.starts_with("do shell script \"sh -c 'set -e"));
         assert!(script.ends_with("'/Apps/it'\\\\''s.app'\" with administrator privileges"));
         assert!(script.contains(r#"src=\"$1\""#));
+    }
+
+    #[test]
+    fn the_manifest_names_the_commit_of_each_image() {
+        let assets = [
+            json!({ "name": "LIVI-9.1.0-linux-arm64.AppImage", "browser_download_url": "https://x/d/LIVI-9.1.0-linux-arm64.AppImage" }),
+            json!({ "name": "nightly.json", "browser_download_url": "https://x/d/nightly.json" }),
+        ];
+        assert_eq!(
+            asset_url(&assets, MANIFEST).as_deref(),
+            Some("https://x/d/nightly.json")
+        );
+        let manifest = json!({ "images": [
+            { "name": "LIVI-9.1.0-linux-arm64.AppImage", "commit": "old1234", "run": "480" },
+            { "name": "LIVI-9.1.0-linux-x64.AppImage", "commit": "", "run": "482" }
+        ]});
+        assert_eq!(
+            built_from(&manifest, "https://x/d/LIVI-9.1.0-linux-arm64.AppImage"),
+            Some(("old1234".into(), "480".into()))
+        );
+        assert_eq!(
+            built_from(&manifest, "https://x/d/LIVI-9.1.0-linux-x64.AppImage"),
+            None
+        );
+        assert_eq!(
+            built_from(&manifest, "https://x/d/LIVI-9.1.0-macos-arm64.dmg"),
+            None
+        );
     }
 
     #[test]
