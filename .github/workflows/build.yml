@@ -318,7 +318,7 @@ jobs:
         with:
           path: nightly-assets
 
-      - name: Replace the nightly prerelease
+      - name: Update the nightly prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -328,11 +328,6 @@ jobs:
         run: |
           set -euo pipefail
           BUILT_AT="$(TZ=Europe/Berlin date +'%Y-%m-%d %H:%M %Z')"
-
-          mkdir -p kept
-          gh release download nightly --repo "$REPO" --dir kept || true
-          old=kept/nightly.json
-          [[ -f "$old" ]] || echo '{"images":[]}' > "$old"
 
           key() {
             local name
@@ -359,12 +354,27 @@ jobs:
             exit 0
           fi
 
-          while IFS= read -r -d '' file; do
-            [[ -n "${fresh[$(key "$file")]:-}" ]] && continue
-            files+=("$file")
-            entry="$(jq -c --arg name "$(basename "$file")" '.images[] | select(.name == $name)' "$old")"
-            images+=("${entry:-$(image "$file" "" "")}")
-          done < <(find kept -type f ! -name nightly.json -print0)
+          exists=0
+          echo '{"images":[]}' > old.json
+          if gh release view nightly --repo "$REPO" --json assets --jq '.assets[].name' > old-names.txt; then
+            exists=1
+            if grep -qx nightly.json old-names.txt; then
+              gh release download nightly --repo "$REPO" --pattern nightly.json --output old.json --clobber
+            fi
+          else
+            : > old-names.txt
+          fi
+
+          stale=()
+          while IFS= read -r name; do
+            [[ -z "$name" || "$name" == nightly.json ]] && continue
+            if [[ -n "${fresh[$(key "$name")]:-}" ]]; then
+              printf '%s\n' "${files[@]##*/}" | grep -qxF -- "$name" || stale+=("$name")
+              continue
+            fi
+            entry="$(jq -c --arg name "$name" '.images[] | select(.name == $name)' old.json)"
+            images+=("${entry:-$(image "$name" "" "")}")
+          done < old-names.txt
 
           printf '%s\n' "${images[@]}" | jq -s '{images: .}' > nightly.json
           files+=(nightly.json)
@@ -375,14 +385,23 @@ jobs:
             jq -r '.images[] | "- \(.name): " + (if .commit == "" then "older build" else "\(.commit[0:7]) (#\(.run))" end)' nightly.json | sort
           } > notes.md
 
-          gh release delete nightly --repo "$REPO" --yes --cleanup-tag || true
-          gh release create nightly \
-            --repo "$REPO" \
-            --target "$SHA" \
-            --prerelease \
-            --title "Nightly #${RUN} · ${BRANCH} (${SHA:0:7})" \
-            --notes-file notes.md \
-            "${files[@]}"
+          title="Nightly #${RUN} · ${BRANCH} (${SHA:0:7})"
+          if [[ "$exists" == 1 ]]; then
+            gh api -X PATCH "repos/$REPO/git/refs/tags/nightly" -f sha="$SHA" -F force=true > /dev/null
+            gh release upload nightly --repo "$REPO" --clobber "${files[@]}"
+            for name in "${stale[@]}"; do
+              gh release delete-asset nightly "$name" --repo "$REPO" --yes
+            done
+            gh release edit nightly --repo "$REPO" --prerelease --title "$title" --notes-file notes.md
+          else
+            gh release create nightly \
+              --repo "$REPO" \
+              --target "$SHA" \
+              --prerelease \
+              --title "$title" \
+              --notes-file notes.md \
+              "${files[@]}"
+          fi
 
       - name: Refresh the website and the firmware
         env:
