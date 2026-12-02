@@ -18,6 +18,7 @@ mod navigation;
 mod resources;
 mod rules;
 mod settings;
+mod units;
 mod volume;
 mod wire;
 
@@ -30,6 +31,7 @@ pub use media::*;
 use navigation::*;
 use resources::*;
 use settings::*;
+use units::*;
 pub use volume::*;
 use wire::*;
 pub const FEATURE: &str = "vehicleStateProtocol";
@@ -50,6 +52,11 @@ const PERCENT: i64 = 1205;
 const MILLILITERS_PER_100_KM: i64 = 674;
 const REVOLUTIONS_PER_MINUTE: i64 = 981;
 const KILOWATTS: i64 = 884;
+const KILOMETERS_PER_HOUR: i64 = 1032;
+const MILES_PER_HOUR: i64 = 1033;
+const FAHRENHEIT: i64 = 1081;
+const LITERS_PER_100_KM: i64 = 671;
+const MILES_PER_GALLON: i64 = 672;
 const SECONDS: i64 = 251;
 const NO_VALUE: i64 = -6727;
 const WRITTEN: i64 = 0;
@@ -67,8 +74,10 @@ pub enum Lane {
 enum Format {
     Bool = 0,
     Uint8 = 1,
+    Uint16 = 2,
     Uint32 = 3,
     Uint64 = 4,
+    Int8 = 5,
     Int32 = 7,
     Float = 9,
     String = 10,
@@ -203,9 +212,12 @@ impl Characteristic {
         }
         match self.format {
             Format::Float => Some(Value::Real(n)),
-            Format::Uint8 | Format::Uint32 | Format::Uint64 | Format::Int32 => {
-                Some(Value::Int(n.round() as i64))
-            }
+            Format::Uint8
+            | Format::Uint16
+            | Format::Uint32
+            | Format::Uint64
+            | Format::Int8
+            | Format::Int32 => Some(Value::Int(n.round() as i64)),
             _ => None,
         }
     }
@@ -313,23 +325,50 @@ impl Control {
 }
 
 pub type Gauges = serde_json::Map<String, serde_json::Value>;
-pub const GAUGE_KEYS: [&str; 16] = [
+pub const GAUGE_KEYS: [&str; 43] = [
     "speedKph",
+    "secondarySpeed",
     "rpm",
-    "coolantC",
+    "gear",
+    "reverse",
+    "gearShift",
+    "driveMode",
     "turnSignal",
     "hazards",
-    "doors",
-    "seatBelts",
-    "telltales",
-    "charging",
+    "cruiseState",
+    "cruiseSpeedKph",
+    "speedLimiter",
+    "laneKeepAlert",
+    "proximityRearLeft",
+    "proximityRearRight",
+    "coolantC",
+    "ambientC",
+    "icy",
     "fuelPct",
     "rangeKm",
     "consumptionLPer100Km",
     "consumptionAvgLPer100Km",
+    "batteryPct",
+    "batteryTempC",
+    "rangeElectricKm",
+    "charging",
+    "chargePort",
+    "chargeKw",
+    "powerKw",
+    "powerMinKw",
+    "powerMaxKw",
+    "powerAvailableMinKw",
+    "powerAvailableMaxKw",
+    "powerState",
     "odometerKm",
+    "doors",
+    "seatBelts",
+    "telltales",
     "tirePressure",
     "volume",
+    "units",
+    "temperatureUnit",
+    "language",
 ];
 
 const DRIVER_TARGET_TEMPERATURE: i64 = 520;
@@ -406,6 +445,8 @@ struct Signals {
     hazards: bool,
     tyre_warning: bool,
     charging: bool,
+    gear: serde_json::Value,
+    reverse: bool,
 }
 
 impl VehicleState {
@@ -421,6 +462,10 @@ impl VehicleState {
             tires(),
             closures(),
             indicators(),
+            driver_assistance(),
+            drive_state(),
+            environmental_conditions(),
+            vehicle_units(),
             audio(),
             media(),
             now_playing(),
@@ -705,11 +750,16 @@ impl VehicleState {
     }
 
     pub fn with_engines(mut self, engines: Engines) -> Self {
+        let electric = engines
+            .electric
+            .then(|| [electric_engine(), high_voltage_battery(), charging()]);
+        let any = engines.combustion.is_some() || engines.electric;
         let added: Vec<Accessory> = engines
             .combustion
             .map(combustion_engine)
             .into_iter()
-            .chain(engines.electric.then(electric_engine))
+            .chain(electric.into_iter().flatten())
+            .chain(any.then(|| ui_control(engines)))
             .collect();
         self.values.extend(initial_values(&added));
         self.accessories.extend(added);
@@ -1203,6 +1253,124 @@ impl VehicleState {
         }
         if let Some(c) = num("coolantC") {
             given.push((COOLANT, c.into()));
+            given.push((COOLANT + 5, temperature_state(c, COOLANT_MARKERS).into()));
+        }
+        if let Some(rpm) = num("rpm") {
+            let redline = self.values.get(&RPM_REDLINE_IID).and_then(Value::as_int);
+            let past = redline.is_some_and(|r| rpm >= r as f64);
+            let state = if past { RPM_REDLINE } else { NORMAL };
+            given.push((RPM_STATE, state.into()));
+        }
+        if let Some(pct) = num("fuelPct") {
+            given.push((FUEL_STATE, level_state(pct).into()));
+        }
+        if let Some(pct) = num("batteryPct") {
+            given.push((BATTERY_LEVEL, pct.into()));
+            given.push((BATTERY_LEVEL + 2, level_state(pct).into()));
+        }
+        if let Some(c) = num("batteryTempC") {
+            given.push((BATTERY_TEMPERATURE, c.into()));
+            given.push((
+                BATTERY_TEMPERATURE + 5,
+                temperature_state(c, BATTERY_MARKERS).into(),
+            ));
+        }
+        if let Some(km) = num("rangeElectricKm").map(|km| km.max(0.0)) {
+            given.push((BATTERY_RANGE.km, km.into()));
+            given.push((BATTERY_RANGE.km + 1, (km / KM_PER_MILE).into()));
+            given.push((BATTERY_RANGE.km + 2, false.into()));
+        }
+        let powers = [
+            ("powerKw", ENGINE_POWER),
+            ("powerMinKw", ENGINE_POWER + 1),
+            ("powerMaxKw", ENGINE_POWER + 2),
+            ("powerAvailableMinKw", ENGINE_POWER + 3),
+            ("powerAvailableMaxKw", ENGINE_POWER + 4),
+            ("chargeKw", CHARGE_POWER),
+        ];
+        for (key, iid) in powers {
+            if let Some(kw) = num(key) {
+                given.push((iid, kw.into()));
+            }
+        }
+        let named = |key: &str, names: &[&str]| {
+            let name = gauges.get(key)?.as_str()?;
+            names.iter().position(|n| *n == name)
+        };
+        if let Some(n) = named("powerState", &POWER_STATES) {
+            given.push((ENGINE_POWER + 5, n.into()));
+        }
+        if let Some(n) = named("cruiseState", &CRUISE) {
+            given.push((TARGET_SPEED + 2, n.into()));
+        }
+        if let Some(kph) = num("cruiseSpeedKph").map(|k| k.max(0.0)) {
+            given.push((TARGET_SPEED, kph.into()));
+            given.push((TARGET_SPEED + 1, (kph / KM_PER_MILE).into()));
+        }
+        if let Some(n) = named("driveMode", &DRIVE_MODES) {
+            given.push((DRIVE_MODE, n.into()));
+            given.push((DRIVE_MODE + 2, false.into()));
+        }
+        if let Some(n) = named("gearShift", &["down", "none", "up"]) {
+            given.push((GEAR_SHIFT, (n as i64 - 1).into()));
+        }
+        if let Some(n) = named("laneKeepAlert", &["none", "left", "right"]) {
+            given.push((LANE_KEEP, i64::from(n == 1).into()));
+            given.push((LANE_KEEP + 1, i64::from(n == 2).into()));
+        }
+        if let Some(port) = gauges.get("chargePort").and_then(serde_json::Value::as_str)
+            && let Some((_, side)) = PORT_SIDES.iter().find(|(name, _)| *name == port)
+        {
+            given.push((CHARGE_PORT, (*side).into()));
+        }
+        let numbers = [
+            ("proximityRearLeft", PROXIMITY),
+            ("proximityRearRight", PROXIMITY + 1),
+            ("ambientC", EXTERIOR),
+        ];
+        for (key, iid) in numbers {
+            if let Some(n) = num(key) {
+                given.push((iid, n.into()));
+            }
+        }
+        if let Some(icy) = gauges.get("icy").and_then(serde_json::Value::as_bool) {
+            given.push((EXTERIOR + 1, i64::from(icy).into()));
+        }
+        for (key, iid) in [
+            ("speedLimiter", TARGET_SPEED + 3),
+            ("secondarySpeed", SECONDARY_SPEED),
+        ] {
+            if let Some(on) = gauges.get(key).filter(|v| v.is_boolean()) {
+                given.push((iid, on.clone()));
+            }
+        }
+        if let Some(gear) = gauges.get("gear") {
+            self.signals.gear = gear.clone();
+        }
+        if let Some(on) = gauges.get("reverse").and_then(serde_json::Value::as_bool) {
+            self.signals.reverse = on;
+        }
+        if (gauges.contains_key("gear") || gauges.contains_key("reverse"))
+            && let Some((mode, position)) = transmission(&self.signals.gear, self.signals.reverse)
+        {
+            given.push((TRANSMISSION, mode.into()));
+            given.push((TRANSMISSION + 1, position.into()));
+        }
+        let units = match gauges.get("units").and_then(serde_json::Value::as_str) {
+            Some("metric") => Some(METRIC),
+            Some("imperial") => Some(IMPERIAL),
+            _ => None,
+        };
+        for (n, unit) in units.into_iter().flatten().enumerate() {
+            given.push((DISPLAY_UNITS + n as i64, unit.into()));
+        }
+        match gauges
+            .get("temperatureUnit")
+            .and_then(serde_json::Value::as_str)
+        {
+            Some("c") => given.push((TEMPERATURE_UNIT, CELSIUS.into())),
+            Some("f") => given.push((TEMPERATURE_UNIT, FAHRENHEIT.into())),
+            _ => {}
         }
         if let Some(turn) = gauges.get("turnSignal").and_then(serde_json::Value::as_str) {
             self.signals.turn = Some(turn.to_string());
@@ -1296,6 +1464,11 @@ impl VehicleState {
             if let Some(v) = self.characteristic(iid).and_then(|c| c.take(&v)) {
                 self.car_sets(iid, v, &mut changed);
             }
+        }
+        if let Some(language) = gauges.get("language").and_then(serde_json::Value::as_str)
+            && !language.is_empty()
+        {
+            self.car_sets(LANGUAGE, Value::str(language), &mut changed);
         }
         if self
             .values

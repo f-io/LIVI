@@ -195,3 +195,37 @@ pub(super) fn window_heating(iid: i64, name: &'static str, key: &'static str) ->
         ],
     }
 }
+
+pub(super) const EXTERIOR: i64 = 5634;
+
+pub(super) fn environmental_conditions() -> Accessory {
+    use Format::*;
+    Accessory {
+        name: "environmental conditions",
+        iid: 5632,
+        kind: 0x0160_0001,
+        services: vec![Service {
+            iid: EXTERIOR - 1,
+            kind: 0x1100_0009,
+            characteristics: vec![
+                car(
+                    EXTERIOR,
+                    0x3000_001D,
+                    "temperature",
+                    Float,
+                    Value::Real(15.0),
+                )
+                .between(-50.0, 70.0, 0.5)
+                .in_units(CELSIUS),
+                car(
+                    EXTERIOR + 1,
+                    0x5100_0005,
+                    "icyConditions",
+                    Uint8,
+                    Value::Int(SIGNAL_OFF),
+                )
+                .up_to(1),
+            ],
+        }],
+    }
+}

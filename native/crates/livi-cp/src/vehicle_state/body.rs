@@ -113,6 +113,7 @@ pub(super) struct Distance {
 }
 
 pub(super) const FUEL_LEVEL: i64 = 1538;
+pub(super) const FUEL_STATE: i64 = 1548;
 pub(super) const FUEL_RANGE: Distance = Distance {
     km: 1541,
     hidden: Some(1543),
@@ -182,6 +183,23 @@ pub(super) fn fuel() -> Accessory {
                     )
                     .up_to(100)
                     .in_units(PERCENT)
+                    .fixed(),
+                    car(
+                        FUEL_STATE,
+                        0x4100_0017,
+                        "fuelLevelState",
+                        Uint8,
+                        Value::Int(0),
+                    )
+                    .up_to(2),
+                    car(
+                        FUEL_STATE + 1,
+                        0x4600_0007,
+                        "fillLevelLabel",
+                        Uint8,
+                        Value::Int(0),
+                    )
+                    .up_to(1)
                     .fixed(),
                 ],
             },

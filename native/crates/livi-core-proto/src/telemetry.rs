@@ -21,19 +21,24 @@
 //! | Field                               | LIVI | Android Auto | CarPlay Classic | CarPlay Ultra |
 //! |-------------------------------------|------|--------------|-----------------|---------------|
 //! | speedKph                            | ✓    | ✓            | TODO            | ✓             |
+//! | secondarySpeed                      | ·    | ·            | ·               | ✓             |
 //! | rpm                                 | ✓    | ✓            | ·               | ✓             |
 //! | gear                                | ✓    | ✓            | ✓               | ✓             |
+//! | gearShift, driveMode                | ·    | ·            | ·               | ✓             |
 //! | reverse                             | ✓    | ✓ (gear)     | ✓ (gear)        | ✓ (gear)      |
 //! | steeringDeg                         | ✓    | ·            | ·               | ·             |
 //! | turnSignal                          | ✓    | ✓            | ·               | ✓             |
 //! | lights, highBeam, hazards           | ✓    | ✓            | ·               | ✓ (hazards)   |
 //! | parkingBrake                        | ✓    | ✓            | ·               | ·             |
+//! | cruise*, speedLimiter               | ·    | ·            | ·               | ✓             |
+//! | laneKeepAlert, proximityRear*       | ·    | ·            | ·               | ✓             |
 //! | nightMode                           | ·    | ✓            | ✓               | ✓             |
 //! | mainUiNightMode, mainMapNightMode   | ·    | ·            | ✓               | ✓             |
 //! | clusterUiNightMode                  | ·    | ·            | ✓               | ✓             |
 //! | clusterMapNightMode                 | ·    | ·            | ✓               | ✓             |
 //! | appearanceSetting                   | ·    | ·            | ✓               | ✓             |
 //! | darkMode                            | ✓    | ·            | ·               | ·             |
+//! | units, temperatureUnit, language    | ·    | ·            | ·               | ✓             |
 //! | path                                | ✓    | ·            | ·               | ·             |
 //! | key                                 | ✓    | ✓            | ✓               | ✓             |
 //! | volume                              | ✓    | ·            | ·               | ✓             |
@@ -46,6 +51,9 @@
 //! | batteryCapacityKwh, batteryLevelKwh | ✓    | ✓            | ✓ (electric)    | ✓ (electric)  |
 //! | charging, activeConnector           | ✓    | ·            | ✓ (electric)    | ✓ (electric)  |
 //! | rangeMaxElectricKm                  | ✓    | ·            | ✓ (electric)    | ✓ (electric)  |
+//! | batteryPct, batteryTempC            | ·    | ·            | ·               | ✓             |
+//! | chargePort, chargeKw                | ·    | ·            | ·               | ✓             |
+//! | power*                              | ·    | ·            | ·               | ✓             |
 //! | carType                             | ✓    | ✓            | ✓               | ✓             |
 //! | evConnectorTypes                    | ✓    | ✓            | ✓               | ✓             |
 //! | evMaxAcPowerKw, evMaxDcPowerKw      | ✓    | ·            | ✓               | ✓             |
@@ -53,6 +61,7 @@
 //! | iatC, transmissionC                 | ✓    | ·            | ·               | ·             |
 //! | oilC                                | ✓    | ·            | ·               | ·             |
 //! | ambientC                            | ✓    | ✓            | ✓               | ✓             |
+//! | icy                                 | ·    | ·            | ·               | ✓             |
 //! | baroKpa                             | ✓    | ✓            | ·               | ·             |
 //! | mapKpa, boostKpa, throttlePct       | ✓    | ·            | ·               | ·             |
 //! | lambda, afr                         | ✓    | ·            | ·               | ·             |
@@ -92,11 +101,17 @@ pub struct TelemetrySnapshot {
     pub ts: Option<u64>,
     /// Values: e.g. 73
     pub speed_kph: Option<f64>,
+    /// The speedometer also shows the speed in the other unit.
+    pub secondary_speed: Option<bool>,
     /// Values: e.g. 2400
     pub rpm: Option<f64>,
     /// A number for a manual gearbox, -1 reverse, 0 neutral. A string for an automatic.
     /// Values: -1 to 10, P, R, N, D, S, M1 to M10
     pub gear: Option<Value>,
+    /// Values: `none`, `up`, `down`
+    pub gear_shift: Option<String>,
+    /// Values: `eco`, `comfort`, `sport`, `individual`
+    pub drive_mode: Option<String>,
     /// Negative is left.
     /// Values: e.g. -90
     pub steering_deg: Option<f64>,
@@ -110,6 +125,21 @@ pub struct TelemetrySnapshot {
     /// Taken as `turn` too, the name it had before.
     pub turn_signal: Option<TurnSignal>,
     pub parking_brake: Option<bool>,
+    /// Cruise control: `ready` armed but not holding, `active` holding the speed, `unset` on
+    /// without a speed.
+    /// Values: `unavailable`, `off`, `ready`, `active`, `unset`
+    pub cruise_state: Option<String>,
+    /// The speed cruise control holds or the limiter caps.
+    /// Values: e.g. 120
+    pub cruise_speed_kph: Option<f64>,
+    /// The cruise speed is a limit, not a target.
+    pub speed_limiter: Option<bool>,
+    /// Values: `none`, `left`, `right`
+    pub lane_keep_alert: Option<String>,
+    /// Values: 0 off, 1 warning, 2 critical
+    pub proximity_rear_left: Option<u8>,
+    /// Values: 0 off, 1 warning, 2 critical
+    pub proximity_rear_right: Option<u8>,
     /// Values: e.g. 90
     pub coolant_c: Option<f64>,
     /// Values: e.g. 100
@@ -123,6 +153,8 @@ pub struct TelemetrySnapshot {
     /// Outside, Android Auto and CarPlay get it too.
     /// Values: e.g. 18
     pub ambient_c: Option<f64>,
+    /// Ice on the road.
+    pub icy: Option<bool>,
     /// The 12 V battery.
     /// Values: e.g. 12.6, 14.2 with the engine running
     pub battery_v: Option<f64>,
@@ -157,6 +189,34 @@ pub struct TelemetrySnapshot {
     /// The range on a full battery.
     /// Values: e.g. 450
     pub range_max_electric_km: Option<f64>,
+    /// The traction battery's state of charge, apart from `fuelPct` for hybrids.
+    /// Values: 0 to 100
+    pub battery_pct: Option<f64>,
+    /// The traction battery.
+    /// Values: e.g. 25
+    pub battery_temp_c: Option<f64>,
+    /// The side of the charging port.
+    /// Values: `none`, `left`, `right`
+    pub charge_port: Option<String>,
+    /// Values: e.g. 11
+    pub charge_kw: Option<f64>,
+    /// Electric motor power, negative while it recuperates.
+    /// Values: e.g. 45
+    pub power_kw: Option<f64>,
+    /// The end of the power gauge.
+    /// Values: e.g. -100
+    pub power_min_kw: Option<f64>,
+    /// The end of the power gauge.
+    /// Values: e.g. 300
+    pub power_max_kw: Option<f64>,
+    /// The recuperation the car allows now.
+    /// Values: e.g. -60
+    pub power_available_min_kw: Option<f64>,
+    /// The power the car allows now, lower with a cold battery.
+    /// Values: e.g. 250
+    pub power_available_max_kw: Option<f64>,
+    /// Values: `normal`, `inactive`, `eco`, `boostUnavailable`, `boostAvailable`, `boost`
+    pub power_state: Option<String>,
     /// Written into the settings when it differs.
     /// Values: CarType
     pub car_type: Option<String>,
@@ -232,6 +292,14 @@ pub struct TelemetrySnapshot {
     /// LIVI's own look, dark or light. A push sets the Dark Mode setting, a change of that
     /// setting shows up here.
     pub dark_mode: Option<bool>,
+    /// The units of the CarPlay Ultra dashboard, imperial until set.
+    /// Values: `metric`, `imperial`
+    pub units: Option<String>,
+    /// Values: `c`, `f`
+    pub temperature_unit: Option<String>,
+    /// The language of the CarPlay Ultra dashboard, English until set.
+    /// Values: e.g. `de`
+    pub language: Option<String>,
     /// A page such as `/media` or `/settings/devices`, LIVI's main screen opens it once each time
     /// it changes. A path that names no page is ignored. `/projection` brings the projection to the
     /// front on every push, and what follows asks the running CarPlay or Android Auto session to

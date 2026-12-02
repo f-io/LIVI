@@ -2089,3 +2089,94 @@ fn each_seat_belt_has_its_buckle_warning_and_place() {
         ]))
     );
 }
+
+#[test]
+fn cluster_signals_follow_the_telemetry() {
+    let mut state = VehicleState::new(false, "", "").with_engines(Engines {
+        combustion: Some(Rpm {
+            max: 6000,
+            redline: 5500,
+        }),
+        electric: true,
+    });
+    let push = |state: &mut VehicleState, json: serde_json::Value| {
+        state.set_gauges(json.as_object().unwrap());
+    };
+    let value = |state: &VehicleState, iid| state.values.get(&iid).cloned();
+    push(
+        &mut state,
+        serde_json::json!({
+            "cruiseState": "active",
+            "cruiseSpeedKph": 120,
+            "speedLimiter": true,
+            "gear": "M3",
+            "driveMode": "sport",
+            "gearShift": "down",
+            "laneKeepAlert": "right",
+            "proximityRearLeft": 2,
+            "ambientC": -2.5,
+            "icy": true,
+            "rpm": 5800,
+            "batteryPct": 4,
+            "batteryTempC": 50,
+            "rangeElectricKm": 40,
+            "chargePort": "left",
+            "powerState": "boost",
+            "units": "metric",
+            "temperatureUnit": "c",
+            "language": "de",
+        }),
+    );
+    assert_eq!(value(&state, TARGET_SPEED), Some(Value::Int(120)));
+    assert_eq!(value(&state, TARGET_SPEED + 1), Some(Value::Int(75)));
+    assert_eq!(value(&state, TARGET_SPEED + 2), Some(Value::Int(3)));
+    assert_eq!(value(&state, TARGET_SPEED + 3), Some(Value::Bool(true)));
+    assert_eq!(
+        value(&state, TRANSMISSION),
+        Some(Value::Int(i64::from(b'M')))
+    );
+    assert_eq!(value(&state, TRANSMISSION + 1), Some(Value::Int(3)));
+    assert_eq!(value(&state, DRIVE_MODE), Some(Value::Int(2)));
+    assert_eq!(value(&state, DRIVE_MODE + 2), Some(Value::Bool(false)));
+    assert_eq!(value(&state, GEAR_SHIFT), Some(Value::Int(-1)));
+    assert_eq!(value(&state, LANE_KEEP), Some(Value::Int(0)));
+    assert_eq!(value(&state, LANE_KEEP + 1), Some(Value::Int(1)));
+    assert_eq!(value(&state, PROXIMITY), Some(Value::Int(2)));
+    assert_eq!(value(&state, EXTERIOR), Some(Value::Real(-2.5)));
+    assert_eq!(value(&state, EXTERIOR + 1), Some(Value::Int(1)));
+    assert_eq!(value(&state, RPM_STATE), Some(Value::Int(RPM_REDLINE)));
+    assert_eq!(
+        value(&state, BATTERY_LEVEL + 2),
+        Some(Value::Int(CRITICAL_LOW))
+    );
+    assert_eq!(
+        value(&state, BATTERY_TEMPERATURE + 5),
+        Some(Value::Int(HOT))
+    );
+    assert_eq!(
+        value(&state, BATTERY_RANGE.km + 2),
+        Some(Value::Bool(false))
+    );
+    assert_eq!(value(&state, CHARGE_PORT), Some(Value::Int(4)));
+    assert_eq!(value(&state, ENGINE_POWER + 5), Some(Value::Int(5)));
+    assert_eq!(value(&state, DISPLAY_UNITS + 1), Some(Value::Int(1032)));
+    assert_eq!(value(&state, TEMPERATURE_UNIT), Some(Value::Int(CELSIUS)));
+    assert_eq!(value(&state, LANGUAGE), Some(Value::str("de")));
+
+    push(&mut state, serde_json::json!({ "reverse": true }));
+    assert_eq!(
+        value(&state, TRANSMISSION),
+        Some(Value::Int(i64::from(b'R')))
+    );
+    push(&mut state, serde_json::json!({ "reverse": false }));
+    assert_eq!(
+        value(&state, TRANSMISSION),
+        Some(Value::Int(i64::from(b'M'))),
+        "the gear comes back once the car leaves reverse"
+    );
+    push(&mut state, serde_json::json!({ "gear": 0 }));
+    assert_eq!(
+        value(&state, TRANSMISSION),
+        Some(Value::Int(i64::from(b'N')))
+    );
+}

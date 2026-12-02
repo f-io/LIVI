@@ -264,7 +264,7 @@ mod tests {
         assert_eq!(
             cmds.try_recv(),
             Ok(CpCmd::Gauges(obj(
-                json!({ "fuelPct": 9.5, "rangeKm": 70000.4 })
+                json!({ "ambientC": -3.6, "fuelPct": 9.5, "rangeKm": 70000.4 })
             )))
         );
         assert!(cmds.try_recv().is_err());
@@ -296,7 +296,10 @@ mod tests {
             next(&mut lines).await,
             r#"vehicle-status {"rangeElectric":41,"rangeFuel":513}"#
         );
-        assert!(cmds.try_recv().is_err());
+        assert_eq!(
+            cmds.try_recv(),
+            Ok(CpCmd::Gauges(obj(json!({ "rangeElectricKm": 41.2 }))))
+        );
 
         let ev = obj(json!({
             "batteryCapacityKwh": 77.0,
@@ -406,6 +409,17 @@ mod tests {
         assert!(cmds.try_recv().is_err());
     }
 
+    fn without_gauges(
+        cmds: &mut mpsc::UnboundedReceiver<CpCmd>,
+    ) -> Result<CpCmd, mpsc::error::TryRecvError> {
+        loop {
+            match cmds.try_recv() {
+                Ok(CpCmd::Gauges(_)) => continue,
+                other => return other,
+            }
+        }
+    }
+
     #[test]
     fn park_and_neutral_lift_the_limited_ui_and_only_park_allows_video() {
         let (tx, mut cmds) = mpsc::unbounded_channel();
@@ -420,25 +434,25 @@ mod tests {
 
         step(json!({ "gear": "x" }));
         step(json!({ "reverse": false }));
-        assert!(cmds.try_recv().is_err());
+        assert!(without_gauges(&mut cmds).is_err());
 
         step(json!({ "gear": "p" }));
-        assert_eq!(cmds.try_recv(), Ok(CpCmd::LimitedUi(false)));
-        assert_eq!(cmds.try_recv(), Ok(CpCmd::VideoAllowed(true)));
+        assert_eq!(without_gauges(&mut cmds), Ok(CpCmd::LimitedUi(false)));
+        assert_eq!(without_gauges(&mut cmds), Ok(CpCmd::VideoAllowed(true)));
         step(json!({ "gear": "D" }));
-        assert_eq!(cmds.try_recv(), Ok(CpCmd::LimitedUi(true)));
-        assert_eq!(cmds.try_recv(), Ok(CpCmd::VideoAllowed(false)));
+        assert_eq!(without_gauges(&mut cmds), Ok(CpCmd::LimitedUi(true)));
+        assert_eq!(without_gauges(&mut cmds), Ok(CpCmd::VideoAllowed(false)));
         step(json!({ "gear": 3 }));
         step(json!({ "reverse": true }));
-        assert!(cmds.try_recv().is_err());
+        assert!(without_gauges(&mut cmds).is_err());
         step(json!({ "gear": 0 }));
-        assert_eq!(cmds.try_recv(), Ok(CpCmd::LimitedUi(false)));
+        assert_eq!(without_gauges(&mut cmds), Ok(CpCmd::LimitedUi(false)));
         step(json!({ "gear": "N" }));
-        assert!(cmds.try_recv().is_err());
+        assert!(without_gauges(&mut cmds).is_err());
 
         t.hydrate(&obj(json!({ "gear": "N" })), &cp);
-        assert_eq!(cmds.try_recv(), Ok(CpCmd::LimitedUi(false)));
-        assert_eq!(cmds.try_recv(), Ok(CpCmd::VideoAllowed(false)));
-        assert!(cmds.try_recv().is_err());
+        assert_eq!(without_gauges(&mut cmds), Ok(CpCmd::LimitedUi(false)));
+        assert_eq!(without_gauges(&mut cmds), Ok(CpCmd::VideoAllowed(false)));
+        assert!(without_gauges(&mut cmds).is_err());
     }
 }
