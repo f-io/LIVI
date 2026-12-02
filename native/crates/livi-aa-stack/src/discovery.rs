@@ -8,7 +8,7 @@ use livi_aa_proto::{
     MediaPlaybackStatusService, MediaSinkService, MediaSourceService, NavigationClusterType,
     NavigationImageOptions, NavigationStatusService, PhoneStatusService, SensorSourceService,
     SensorType, Service, ServiceDiscoveryResponse, SupportedSensor, Touchscreen, UiConfig,
-    VideoCodecResolution, VideoConfiguration, VideoFrameRate, WifiProjectionService,
+    UiElement, VideoCodecResolution, VideoConfiguration, VideoFrameRate, WifiProjectionService,
 };
 
 use crate::codec::encode;
@@ -288,6 +288,7 @@ pub fn build(cfg: &AaConfig) -> Discovery {
                 margins: Some(display_insets(geometry.inset)),
                 content_insets: Some(content),
                 stable_content_insets: Some(content),
+                head_unit_ui_elements: vec![UiElement::NavigationTurnDataAvailable as i32],
                 ..Default::default()
             }),
             ..Default::default()
@@ -593,6 +594,10 @@ mod tests {
             Some(VideoCodecResolution::VideoCodecResolution800x480 as i32)
         );
         assert_eq!(cluster.margin_height, Some(80));
+        assert_eq!(
+            cluster.ui_config.as_ref().unwrap().head_unit_ui_elements,
+            [UiElement::NavigationTurnDataAvailable as i32]
+        );
         assert_eq!(
             VideoCodec::of_media_codec(MediaCodecType::VideoAv1 as i32),
             VideoCodec::Av1
