@@ -205,6 +205,11 @@ fn prefer_our_decoders() {
 }
 
 pub(crate) fn video_sink(say: &Say) -> Option<gst::Element> {
+    if cfg!(livi_os) {
+        return gst::parse::launch(&livi_video::codec::sink_chain(None))
+            .inspect_err(|e| say(&format!("[gst_video] no appsink: {e}")))
+            .ok();
+    }
     if cfg!(any(target_vendor = "apple", target_os = "android")) {
         return gst::ElementFactory::make("glimagesink")
             .build()

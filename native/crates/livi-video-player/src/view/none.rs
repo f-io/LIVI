@@ -14,6 +14,10 @@ impl WindowView {
 
     pub fn attach(&self, _handle: usize, _rank: i32, _sink: Option<&gst::Element>) {}
 
+    pub fn turn(&self, _name: &str) -> bool {
+        false
+    }
+
     pub fn set_visible(&self, _visible: bool) {}
 
     pub fn set_region(

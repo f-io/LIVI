@@ -35,6 +35,10 @@ impl WindowView {
         }
     }
 
+    pub fn turn(&self, _name: &str) -> bool {
+        false
+    }
+
     pub fn set_visible(&self, visible: bool) {
         if let Some(view) = self.shown() {
             in_process_view::show(view, visible);

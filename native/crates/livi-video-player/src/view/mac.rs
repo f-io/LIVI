@@ -60,6 +60,10 @@ impl WindowView {
         }
     }
 
+    pub fn turn(&self, _name: &str) -> bool {
+        false
+    }
+
     pub fn set_visible(&self, visible: bool) {
         // SAFETY: the view is null or one from livi_attach_view. Null is ignored.
         unsafe { livi_set_view_hidden(self.view.load(Ordering::Acquire), !visible) };

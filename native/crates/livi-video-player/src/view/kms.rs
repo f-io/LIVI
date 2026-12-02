@@ -337,7 +337,7 @@ impl Kms {
         self.on = false;
     }
 
-    fn present(&mut self, sample: &gst::Sample, region: Region) {
+    fn present(&mut self, sample: &gst::Sample, region: Region, content: g2d::Turn) {
         let Some(buffer) = sample.buffer() else {
             return;
         };
@@ -394,9 +394,10 @@ impl Kms {
         }
 
         let (ww, wh) = self.window();
-        let scale = (ww / f64::from(w)).min(wh / f64::from(h));
-        let dw = ((f64::from(w) * scale) as u32).max(2) & !1;
-        let dh = ((f64::from(h) * scale) as u32).max(2) & !1;
+        let (sw, sh) = if content.swaps() { (h, w) } else { (w, h) };
+        let scale = (ww / f64::from(sw)).min(wh / f64::from(sh));
+        let dw = ((f64::from(sw) * scale) as u32).max(2) & !1;
+        let dh = ((f64::from(sh) * scale) as u32).max(2) & !1;
         let rect = self.to_panel((
             (ww - f64::from(dw)) / 2.0,
             (wh - f64::from(dh)) / 2.0,
@@ -429,10 +430,12 @@ impl Kms {
                 h: size.1,
             },
         );
-        let turn = g2d::turn(self.rotation);
+        let turn = content.then(g2d::Turn::of(self.rotation));
+        let pre = if turn.swaps() { (size.1, size.0) } else { size };
+        let turn = turn.flag();
         let blitted = if turn == g2d::NONE {
             self.g2d.blit(g2d::NONE, source, target)
-        } else if (dw, dh) == (w, h) {
+        } else if pre == (w, h) {
             self.g2d.blit(turn, source, target)
         } else {
             // The rotator does not scale. The frame after the next one is off the screen, the
@@ -441,8 +444,8 @@ impl Kms {
                 return;
             }
             let spare = &self.frames[(self.next + 1) % FRAMES];
-            let pitch = (ww as u32).next_multiple_of(8);
-            if u64::from(pitch) * wh as u64
+            let pitch = pre.0.next_multiple_of(8);
+            if u64::from(pitch) * u64::from(pre.1)
                 > u64::from(spare.dumb.pitch()) * u64::from(self.panel.1)
             {
                 return;
@@ -450,12 +453,12 @@ impl Kms {
             let between = g2d::nv12(
                 spare.prime.as_raw_fd(),
                 pitch,
-                wh as u32,
+                pre.1,
                 g2d::Rect {
                     x: 0,
                     y: 0,
-                    w: dw,
-                    h: dh,
+                    w: pre.0,
+                    h: pre.1,
                 },
             );
             self.g2d.blit(g2d::NONE, source, between) && self.g2d.blit(turn, between, target)
@@ -521,6 +524,7 @@ struct Shared {
     kms: Option<Kms>,
     region: Region,
     visible: bool,
+    content: g2d::Turn,
 }
 
 #[derive(Default)]
@@ -635,16 +639,24 @@ impl WindowView {
                 .new_sample(move |sink| {
                     let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
                     let mut s = lock(&shared);
-                    let (visible, region) = (s.visible, s.region);
+                    let (visible, region, content) = (s.visible, s.region, s.content);
                     if let Some(kms) = s.kms.as_mut()
                         && visible
                     {
-                        kms.present(&sample, region);
+                        kms.present(&sample, region, content);
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
                 .build(),
         );
+    }
+
+    pub fn turn(&self, name: &str) -> bool {
+        let Some(content) = g2d::Turn::named(name) else {
+            return false;
+        };
+        lock(&self.shared).content = content;
+        true
     }
 
     pub fn set_visible(&self, visible: bool) {

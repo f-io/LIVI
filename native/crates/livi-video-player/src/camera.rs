@@ -142,7 +142,7 @@ fn modes(caps: &gst::Caps) -> Vec<Mode> {
         .collect()
 }
 
-fn chain(mode: Option<Mode>, jpeg: Option<&str>, h264: Option<&str>) -> String {
+fn chain(mode: Option<Mode>, jpeg: Option<&str>, h264: Option<&str>, convert: bool) -> String {
     let (caps, decode) = match (mode, jpeg, h264) {
         (Some(m), Some(dec), _) if m.kind == Kind::Jpeg => (m.caps(), format!(" ! {dec}")),
         (Some(m), _, Some(dec)) if m.kind == Kind::H264 => {
@@ -151,7 +151,8 @@ fn chain(mode: Option<Mode>, jpeg: Option<&str>, h264: Option<&str>) -> String {
         (Some(m), ..) if m.kind == Kind::Raw => (m.caps(), String::new()),
         _ => ("video/x-raw".to_owned(), String::new()),
     };
-    format!("capsfilter caps=\"{caps}\"{decode} ! videoconvert ! capsfilter caps=video/x-raw")
+    let convert = if convert { " ! videoconvert" } else { "" };
+    format!("capsfilter caps=\"{caps}\"{decode}{convert} ! capsfilter caps=video/x-raw")
 }
 
 fn intake(caps: Option<&gst::Caps>, say: &Say) -> String {
@@ -162,7 +163,8 @@ fn intake(caps: Option<&gst::Caps>, say: &Say) -> String {
     let mode = caps
         .map(modes)
         .and_then(|m| pick(&m, jpeg.is_some(), h264.is_some()));
-    let chain = chain(mode, jpeg, h264.as_deref());
+    let convert = gst::ElementFactory::find("videoconvert").is_some();
+    let chain = chain(mode, jpeg, h264.as_deref(), convert);
     say(&format!("[camera] {chain}"));
     chain
 }
@@ -273,12 +275,25 @@ fn source(device: &str, say: &Say) -> Option<(gst::Element, Option<gst::Caps>)> 
             devices.first()
         })?;
     say(&format!("[camera] opening {}", found.display_name()));
-    let caps = found.caps();
-    found
+    let element = found
         .create_element(None)
         .inspect_err(|e| say(&format!("[camera] cannot open {device}: {e}")))
-        .ok()
-        .map(|element| (element, caps))
+        .ok()?;
+    dmabuf_out(&element);
+    let caps = fresh_caps(&element).or_else(|| found.caps());
+    Some((element, caps))
+}
+
+fn dmabuf_out(src: &gst::Element) {
+    if cfg!(livi_os) && src.find_property("io-mode").is_some() {
+        src.set_property_from_str("io-mode", "dmabuf");
+    }
+}
+
+fn fresh_caps(src: &gst::Element) -> Option<gst::Caps> {
+    src.set_state(gst::State::Ready).ok()?;
+    let caps = src.static_pad("src")?.query_caps(None);
+    (!caps.is_empty()).then_some(caps)
 }
 
 pub fn gl_turn(turn: &str) -> &'static str {
@@ -325,7 +340,8 @@ impl CameraPlayer {
         let (src, caps) = source(&order.device, &say)?;
         let sink = crate::url_player::video_sink(&say)?;
         let turn = direction(order.rotation, order.mirror);
-        let turned = turn == "identity" || turn_in_sink(&sink, turn);
+        let view = crate::WindowView::new();
+        let turned = turn == "identity" || turn_in_sink(&sink, turn) || view.turn(turn);
         let head = intake(caps.as_ref(), &say);
         let shaping = if turned {
             head
@@ -366,7 +382,6 @@ impl CameraPlayer {
                 gst::PadProbeReturn::Remove
             });
         }
-        let view = crate::WindowView::new();
         view.attach(window, crate::RANK_CAMERA, Some(&sink));
         say(&format!(
             "[camera] rotation {} mirror {}",
@@ -498,20 +513,22 @@ mod tests {
     fn each_format_gets_its_own_decoder_and_no_decodebin() {
         let jpeg = mode(Kind::Jpeg, 1280, 720, 30.0);
         assert_eq!(
-            chain(Some(jpeg), Some("jpegdec"), None),
+            chain(Some(jpeg), Some("jpegdec"), None, true),
             "capsfilter caps=\"image/jpeg,width=1280,height=720,framerate=[25/1,1000/1]\" ! jpegdec ! videoconvert ! capsfilter caps=video/x-raw"
         );
         let h264 = mode(Kind::H264, 1280, 720, 30.0);
         assert!(
-            chain(Some(h264), None, Some("v4l2h264dec")).contains("! h264parse ! v4l2h264dec !")
+            chain(Some(h264), None, Some("v4l2h264dec"), true)
+                .contains("! h264parse ! v4l2h264dec !")
         );
         let raw = mode(Kind::Raw, 1280, 720, 30.0);
         assert!(
-            chain(Some(raw), None, None).starts_with("capsfilter caps=\"video/x-raw,width=1280")
+            chain(Some(raw), None, None, true)
+                .starts_with("capsfilter caps=\"video/x-raw,width=1280")
         );
-        assert!(!chain(Some(raw), None, None).contains("decodebin"));
+        assert!(!chain(Some(raw), None, None, true).contains("decodebin"));
         assert_eq!(
-            chain(None, None, None),
+            chain(None, None, None, true),
             "capsfilter caps=\"video/x-raw\" ! videoconvert ! capsfilter caps=video/x-raw"
         );
     }
