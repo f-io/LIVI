@@ -38,6 +38,9 @@ impl Projection {
                     println!("[core] the phone plays, the radio stops");
                     let _ = asks.send(crate::radio::RadioAsk::Stop);
                 }
+                if let Some(asks) = &self.line {
+                    let _ = asks.send(crate::line::LineAsk::Stop);
+                }
             }
             Some(Player::Phone) => {
                 println!("[core] the radio plays, the phone pauses");

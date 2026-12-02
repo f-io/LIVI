@@ -280,9 +280,11 @@ export component MediaPage inherits Rectangle {
     callback seek(float);
     callback spectrum-changed(bool);
 
-    property <int> base: DabState.receiver ? 3 : 0;
-    property <bool> dab-shown: DabState.receiver && DabState.view != MediaSource.phone;
-    property <length> tabs-h: DabState.receiver ? tabs.height + (geo.tiny ? 4px : 8px) : 0;
+    property <bool> tabs-shown: DabState.receiver || DabState.line-in;
+    property <int> base: root.tabs-shown ? 1 + (DabState.receiver ? 2 : 0) + (DabState.line-in ? 1 : 0) : 0;
+    property <bool> dab-shown: DabState.receiver && (DabState.view == MediaSource.dab || DabState.view == MediaSource.fm);
+    property <bool> line-shown: DabState.view == MediaSource.line;
+    property <length> tabs-h: root.tabs-shown ? tabs.height + (geo.tiny ? 4px : 8px) : 0;
 
     geo := MediaGeometry {
         w: root.width / 1px;
@@ -296,17 +298,17 @@ export component MediaPage inherits Rectangle {
         height: parent.height;
         focus-base: root.base;
         tabs-h: root.tabs-h;
-        track-title: root.track-title;
-        artist: root.artist;
-        album: root.album;
-        app: root.app;
+        track-title: root.line-shown ? MediaText.line-source : root.track-title;
+        artist: root.line-shown ? "" : root.artist;
+        album: root.line-shown ? "" : root.album;
+        app: root.line-shown ? "" : root.app;
         artwork: root.artwork;
-        has-artwork: root.has-artwork;
-        playing: root.playing;
-        progress: root.progress;
-        elapsed-ms: root.elapsed-ms;
-        total-ms: root.total-ms;
-        can-seek: root.can-seek;
+        has-artwork: !root.line-shown && root.has-artwork;
+        playing: root.line-shown ? DabState.line-playing : root.playing;
+        progress: root.line-shown ? 0 : root.progress;
+        elapsed-ms: root.line-shown ? 0 : root.elapsed-ms;
+        total-ms: root.line-shown ? 0 : root.total-ms;
+        can-seek: !root.line-shown && root.can-seek;
         show-spectrum <=> root.show-spectrum;
         bands: root.bands;
         play-pause => { root.play-pause(); }
@@ -325,7 +327,7 @@ export component MediaPage inherits Rectangle {
         spectrum-changed(on) => { root.spectrum-changed(on); }
     }
     tabs := MediaTabs {
-        visible: DabState.receiver;
+        visible: root.tabs-shown;
         room: geo.left-w * 1px;
         x: geo.page-pad * 1px + max(0, geo.left-w * 1px - self.width) / 2;
         y: (geo.page-pad + geo.art-inset) * 1px;

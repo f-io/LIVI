@@ -301,6 +301,22 @@ pub fn schema() -> Node {
             .options_from(OptionSource::AudioSources)
             .page(Label::new("settings.audioInputDevice", "Audio Input")),
             Node::select(
+                Label::new("settings.lineInDevice", "AUX In"),
+                "lineInDevice",
+                vec![choice(
+                    Label::new("settings.lineInOff", "Off"),
+                    OptionValue::Text(""),
+                )],
+            )
+            .icon("audioInput")
+            .label_path("lineInDeviceLabel")
+            .display_value()
+            .options_from(OptionSource::AudioSources)
+            .page(Label::new("settings.lineInDevice", "AUX In")),
+            Node::checkbox(Label::new("media.lineSource", "AUX"), "lineIn")
+                .icon("audioInput")
+                .hidden(Condition::Matches(&[("lineInDevice", &[""])])),
+            Node::select(
                 Label::new("settings.samplingFrequency", "Sampling Frequency"),
                 "samplingFrequency",
                 vec![number_choice("44.1 kHz", 0.0), number_choice("48 kHz", 1.0)],

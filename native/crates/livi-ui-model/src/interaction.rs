@@ -66,6 +66,10 @@ impl Asks {
     pub fn confirm(&mut self, confirm: Confirm) {
         self.confirm = Some(confirm);
     }
+
+    pub fn cancel(&mut self) -> bool {
+        self.confirm.take().is_some()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -376,6 +380,26 @@ mod tests {
         assert_eq!(v.choices[1].act, Act::Do(action, "audio/eq"));
         asks.dismiss();
         assert_eq!(asks.next(None, &idle), None);
+    }
+
+    #[test]
+    fn walking_away_from_a_confirmation_cancels_only_it() {
+        let mut asks = Asks::default();
+        asks.confirm(Confirm {
+            title: "Delete EQ".into(),
+            message: "Really?".into(),
+            yes: "Remove".into(),
+            action: Action::Quit,
+            then_open: "audio/eq",
+        });
+        assert!(asks.cancel());
+        assert_eq!(asks.next(None, &Update::default()), None);
+        assert!(!asks.cancel());
+        let p = pairing(None);
+        assert_eq!(
+            asks.next(Some(&p), &Update::default()),
+            Some(Ask::Pairing(p))
+        );
     }
 
     #[test]

@@ -111,14 +111,19 @@ fn targets(ui: &AppWindow) -> Vec<Target> {
         Page::Media => {
             let mut out = Vec::new();
             let d = ui.global::<DabState>();
+            if d.get_receiver() || d.get_line_in() {
+                out.push(Target::Source(MediaSource::Phone));
+            }
             if d.get_receiver() {
                 out.extend([
-                    Target::Source(MediaSource::Phone),
                     Target::Source(MediaSource::Dab),
                     Target::Source(MediaSource::Fm),
                 ]);
             }
-            if d.get_receiver() && d.get_view() != MediaSource::Phone {
+            if d.get_line_in() {
+                out.push(Target::Source(MediaSource::Line));
+            }
+            if d.get_receiver() && matches!(d.get_view(), MediaSource::Dab | MediaSource::Fm) {
                 if d.get_art_shown() {
                     out.extend([Target::Artwork, Target::Favorite]);
                 }
@@ -270,6 +275,7 @@ fn activate(ui: &AppWindow, target: Target) {
         Target::Source(MediaSource::Phone) => d.invoke_phone(),
         Target::Source(MediaSource::Dab) => d.invoke_resume(),
         Target::Source(MediaSource::Fm) => d.invoke_resume_fm(),
+        Target::Source(MediaSource::Line) => d.invoke_line(),
         Target::Favorite => d.invoke_toggle_favorite(),
         Target::Station(i) => {
             if let Some(st) = d.get_stations().row_data(i) {

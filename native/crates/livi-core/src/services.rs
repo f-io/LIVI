@@ -24,6 +24,7 @@ use tokio::sync::{Notify, mpsc, oneshot, watch};
 use crate::audio::spectrum;
 use crate::devices::{Devices, Shared};
 use crate::files::paths::Paths;
+use crate::files::status_file::Activity;
 use crate::helper::{self, Helper, HelperSupervisor, Spec};
 use crate::hub::Hub;
 use crate::projection::android_auto::{self, GstAaMedia};
@@ -39,6 +40,7 @@ use livi_media::planes::{ClusterPlanes, MainPlane, VideoPlane, crop_for};
 const HELPER_RESTART_DELAY: Duration = Duration::from_secs(2);
 const HELPER_MAX_RESTARTS: u32 = 5;
 const COMPOSITOR_STOP_GRACE: Duration = Duration::from_secs(3);
+const SILENT_AFTER: Duration = Duration::from_secs(5);
 
 pub struct Services {
     helper: Option<HelperSupervisor>,
@@ -301,6 +303,15 @@ impl Services {
         }
         #[cfg(not(all(usb_host, feature = "sdr")))]
         let _ = (asks.radio.take(), resume_radio);
+        if let Some(line_asks) = asks.line.take() {
+            tokio::spawn(crate::line::run(
+                hub.clone(),
+                gst.clone(),
+                line_asks,
+                asks.activity.subscribe(),
+                paths.runtime.join("line.sock"),
+            ));
+        }
 
         let carplay = CarPlay {
             airplay_events,
@@ -317,6 +328,11 @@ impl Services {
             telemetry,
             settings,
         };
+        tokio::spawn(follow_sounding(
+            hub.clone(),
+            gst.sounding(),
+            asks.activity.subscribe(),
+        ));
         carplay.start(hub, &ctrl, &gst, plane.clone(), clusters.clone(), asks);
 
         tokio::spawn(follow_display(
@@ -796,6 +812,41 @@ async fn follow_audio_output(mut state: watch::Receiver<State>, gst: Output) {
                 }
             }
         }
+    }
+}
+
+async fn follow_sounding(
+    hub: Arc<Hub>,
+    mut streams: watch::Receiver<std::collections::HashSet<u32>>,
+    mut activity: watch::Receiver<Activity>,
+) {
+    loop {
+        let sounding = !streams.borrow_and_update().is_empty()
+            || *activity.borrow_and_update() != Activity::default();
+        if sounding {
+            hub.update(|s| s.system.sounding = true);
+        }
+        let alive = if sounding {
+            either(&mut streams, &mut activity).await
+        } else {
+            match tokio::time::timeout(SILENT_AFTER, either(&mut streams, &mut activity)).await {
+                Ok(alive) => alive,
+                Err(_) => {
+                    hub.update(|s| s.system.sounding = false);
+                    either(&mut streams, &mut activity).await
+                }
+            }
+        };
+        if !alive {
+            return;
+        }
+    }
+}
+
+async fn either<A, B>(a: &mut watch::Receiver<A>, b: &mut watch::Receiver<B>) -> bool {
+    tokio::select! {
+        changed = a.changed() => changed.is_ok(),
+        changed = b.changed() => changed.is_ok(),
     }
 }
 

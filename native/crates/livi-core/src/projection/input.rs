@@ -82,6 +82,13 @@ impl Projection {
         }
     }
 
+    pub(super) fn line_media_ask(
+        &self,
+        control: MediaControl,
+    ) -> Option<Option<crate::line::LineAsk>> {
+        crate::line::media_ask(&self.hub.watch().borrow().line, control)
+    }
+
     pub(super) fn radio_media_ask(&self, control: MediaControl) -> Option<crate::radio::RadioAsk> {
         let state = self.hub.watch();
         let s = state.borrow();
@@ -114,6 +121,14 @@ impl Projection {
         if key == Key::ClusterLayout {
             if down && self.cluster.step(1) {
                 self.cluster_changed();
+            }
+            return;
+        }
+        if let (Some(control), Some(line)) = (key.media_control(), &self.line)
+            && let Some(ask) = self.line_media_ask(control)
+        {
+            if let (true, Some(ask)) = (down, ask) {
+                let _ = line.send(ask);
             }
             return;
         }

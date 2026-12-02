@@ -52,6 +52,7 @@ impl Audio {
             return;
         }
         gst.set_audio_active(id, true);
+        gst.set_sounding(id, true);
         self.stream = Some(id);
         self.level = s.config.audio_volume;
         gst.set_audio_volume(id, self.level * self.duck, 0);

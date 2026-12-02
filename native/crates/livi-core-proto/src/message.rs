@@ -154,6 +154,8 @@ pub enum Action {
     },
     FmResume,
     PhoneResume,
+    LineResume,
+    LinePause,
     FmFavorite {
         khz: u32,
         favorite: bool,

@@ -123,6 +123,11 @@ pub struct Config {
     pub audio_input_device: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_input_device_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_in_device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_in_device_label: Option<String>,
+    pub line_in: bool,
     pub visual_audio_delay_ms: u32,
 
     pub dab_gain_auto: bool,
@@ -775,6 +780,9 @@ pub fn defaults() -> Config {
         audio_output_device_label: empty(),
         audio_input_device: empty(),
         audio_input_device_label: empty(),
+        line_in_device: empty(),
+        line_in_device_label: empty(),
+        line_in: true,
         visual_audio_delay_ms: 0,
         dab_gain_auto: true,
         dab_gain_db: 19.7,

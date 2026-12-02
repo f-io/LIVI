@@ -14,6 +14,7 @@ AIC_BT=0
 source "$COMMON/kernel.sh"
 source "$COMMON/aic8800.sh"
 source "$HERE/g2d.sh"
+source "$HERE/tvd.sh"
 source "$HERE/gst.sh"
 
 # Fedora's cross gcc links -latomic_asneeded but ships no libatomic for the target. Rust links -ldl on

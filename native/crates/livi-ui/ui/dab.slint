@@ -42,9 +42,12 @@ export global DabState {
     in-out property <bool> band-shown: true;
     in-out property <bool> art-shown;
     in-out property <MediaSource> view;
+    in property <bool> line-in;
+    in property <bool> line-playing;
     callback phone();
     callback resume();
     callback resume-fm();
+    callback line();
     callback pick(int);
     callback toggle-favorite();
 }
@@ -185,6 +188,9 @@ export component MediaTabs inherits SourceTabs {
     phone => { DabState.phone(); }
     dab => { DabState.resume(); }
     fm => { DabState.resume-fm(); }
+    radio: DabState.receiver;
+    line: DabState.line-in;
+    line-in => { DabState.line(); }
 }
 
 export component DabPage inherits Rectangle {

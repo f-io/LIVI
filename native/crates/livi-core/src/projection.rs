@@ -448,6 +448,7 @@ pub struct Projection {
     theme_asked: String,
     theme_ready: (mpsc::UnboundedSender<Theme>, mpsc::UnboundedReceiver<Theme>),
     radio: Option<mpsc::UnboundedSender<crate::radio::RadioAsk>>,
+    line: Option<mpsc::UnboundedSender<crate::line::LineAsk>>,
     players: players::Players,
     ap_events: Option<mpsc::UnboundedReceiver<ApEvent>>,
     ap_peers: HashMap<u64, ap::ApPeer>,
@@ -491,7 +492,9 @@ pub struct UiAsks {
     pub goodbye: mpsc::UnboundedReceiver<oneshot::Sender<()>>,
     pub activity: watch::Sender<Activity>,
     pub radio: Option<crate::radio::RadioAsks>,
+    pub line: Option<crate::line::LineAsks>,
     pub radio_from_phone: mpsc::UnboundedSender<crate::radio::RadioAsk>,
+    pub line_from_phone: mpsc::UnboundedSender<crate::line::LineAsk>,
     pub input_from_compositor: mpsc::UnboundedSender<Input>,
     pub commands_back: mpsc::UnboundedSender<UiCommand>,
     pub ap_ready: watch::Receiver<bool>,
@@ -509,6 +512,7 @@ pub struct UiSenders {
     pub update: mpsc::UnboundedSender<UpdateAsk>,
     pub activity: watch::Receiver<Activity>,
     pub radio: mpsc::UnboundedSender<crate::radio::RadioAsk>,
+    pub line: mpsc::UnboundedSender<crate::line::LineAsk>,
     pub ap_ready: watch::Sender<bool>,
     pub ui_keys: broadcast::Sender<String>,
 }
@@ -530,6 +534,7 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
     let (update_tx, update_rx) = mpsc::unbounded_channel();
     let (activity_tx, activity_rx) = watch::channel(Activity::default());
     let (radio_tx, radio_rx) = mpsc::unbounded_channel();
+    let (line_tx, line_rx) = mpsc::unbounded_channel();
     let (ap_ready_tx, ap_ready_rx) = watch::channel(true);
     let ui_keys = broadcast::channel(8).0;
     let feed = spectrum::Feed::new();
@@ -545,6 +550,7 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
             update: update_tx,
             activity: activity_rx,
             radio: radio_tx.clone(),
+            line: line_tx.clone(),
             ap_ready: ap_ready_tx,
             ui_keys: ui_keys.clone(),
         },
@@ -556,7 +562,9 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
             goodbye: goodbye_rx,
             activity: activity_tx,
             radio: Some(radio_rx),
+            line: Some(line_rx),
             radio_from_phone: radio_tx,
+            line_from_phone: line_tx,
             input_from_compositor: input_tx,
             commands_back: commands_tx,
             ap_ready: ap_ready_rx,
@@ -641,6 +649,7 @@ impl Projection {
             theme_asked: String::new(),
             theme_ready: mpsc::unbounded_channel(),
             radio: None,
+            line: None,
             players: players::Players::default(),
             ap_events: None,
             ap_peers: HashMap::new(),
@@ -682,6 +691,7 @@ impl Projection {
         self.devices.ap_ready(*asks.ap_ready.borrow_and_update());
         self.activity = Some(asks.activity);
         self.radio = Some(asks.radio_from_phone);
+        self.line = Some(asks.line_from_phone);
         let mut keep = tokio::time::interval(hands_free::KEEP_EVERY);
         keep.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
@@ -757,7 +767,7 @@ impl Projection {
                             s.config.clone(),
                             s.telemetry.clone(),
                             s.now_playing.playing == Some(true),
-                            s.dab.playing || s.fm.playing,
+                            s.dab.playing || s.fm.playing || s.line.playing,
                         )
                     };
                     self.on_state(cfg, telemetry);

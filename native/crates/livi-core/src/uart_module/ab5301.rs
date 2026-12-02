@@ -58,6 +58,7 @@ const CLASSIC_BT: [u8; 4] = [0xd4, 0xd5, 0xd6, 0xdb];
 struct Link {
     port: Mutex<File>,
     level: Mutex<Option<f64>>,
+    silent: Mutex<bool>,
     watcher: Mutex<Option<mpsc::UnboundedSender<OutputEvent>>>,
     helper: Mutex<Option<UnixStream>>,
     pressed: Mutex<Option<(u8, Instant)>>,
@@ -88,7 +89,22 @@ impl Link {
     fn apply(&self, level: f64) {
         let level = level.clamp(0.0, 1.0);
         *self.level.lock().unwrap_or_else(|e| e.into_inner()) = Some(level);
-        let master = (level * MAX_LEVEL).round() as u8;
+        if !*self.silent.lock().unwrap_or_else(|e| e.into_inner()) {
+            self.volume((level * MAX_LEVEL).round() as u8);
+        }
+    }
+
+    fn silence(&self, on: bool) {
+        *self.silent.lock().unwrap_or_else(|e| e.into_inner()) = on;
+        let level = *self.level.lock().unwrap_or_else(|e| e.into_inner());
+        match (on, level) {
+            (true, _) => self.volume(0),
+            (false, Some(level)) => self.apply(level),
+            (false, None) => {}
+        }
+    }
+
+    fn volume(&self, master: u8) {
         self.send(
             HOST,
             0xaa,
@@ -217,6 +233,7 @@ fn link() -> Result<&'static Link, Fault> {
         Ok(Link {
             port: Mutex::new(port),
             level: Mutex::new(None),
+            silent: Mutex::new(true),
             watcher: Mutex::new(None),
             helper: Mutex::new(None),
             pressed: Mutex::new(None),
@@ -252,6 +269,13 @@ fn started(reader: File) {
             let flashing = std::path::Path::new(livi_base::lfwb::HOLD).exists();
             if flashing && !away {
                 link.leave();
+                link.volume(0);
+            }
+            if away && !flashing {
+                let level = *link.level.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(level) = level {
+                    link.apply(level);
+                }
             }
             away = flashing;
             std::thread::sleep(STATUS_EVERY);
@@ -263,6 +287,12 @@ fn started(reader: File) {
 pub fn leave() {
     if let Ok(link) = link() {
         link.leave();
+    }
+}
+
+pub fn silence(on: bool) {
+    if let Ok(link) = link() {
+        link.silence(on);
     }
 }
 

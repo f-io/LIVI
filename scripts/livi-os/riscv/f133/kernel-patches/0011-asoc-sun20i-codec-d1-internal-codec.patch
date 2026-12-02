@@ -35,7 +35,7 @@ syscon, which keeps it deasserted.
  obj-$(CONFIG_SND_SUN8I_ADDA_PR_REGMAP) += sun8i-adda-pr-regmap.o
 --- /dev/null
 +++ b/sound/soc/sunxi/sun20i-codec.c
-@@ -0,0 +1,895 @@
+@@ -0,0 +1,910 @@
 +// SPDX-License-Identifier: GPL-2.0+
 +
 +#include <linux/clk.h>
@@ -471,6 +471,15 @@ syscon, which keeps it deasserted.
 +				  SUN20I_CODEC_DAC_LINEOUTR_DIFFEN,
 +				  sun20i_codec_line_out_mode_enum_text);
 +
++static const char *const sun20i_codec_mic_mode_enum_text[] = {
++	"Differential", "Single-Ended"
++};
++
++static const SOC_ENUM_SINGLE_DECL(sun20i_codec_mic3_mode_enum,
++				  SUN20I_CODEC_ADC3,
++				  SUN20I_CODEC_ADC3_MICIN3_SIN_EN,
++				  sun20i_codec_mic_mode_enum_text);
++
 +static const struct snd_kcontrol_new sun20i_codec_controls[] = {
 +	/* Digital Controls */
 +	SOC_DOUBLE_TLV("DAC Playback Volume",
@@ -504,6 +513,7 @@ syscon, which keeps it deasserted.
 +		       SUN20I_CODEC_ADC3,
 +		       SUN20I_CODEC_ADC3_ADC3_PGA_GAIN,
 +		       0x1f, 0, sun20i_codec_pga_vol_scale),
++	SOC_ENUM("Mic3 Input Mode", sun20i_codec_mic3_mode_enum),
 +	SOC_DOUBLE_R_TLV("FM Capture Volume",
 +			 SUN20I_CODEC_ADC1,
 +			 SUN20I_CODEC_ADC2,
@@ -717,6 +727,7 @@ syscon, which keeps it deasserted.
 +static int sun20i_codec_component_probe(struct snd_soc_component *component)
 +{
 +	struct sun20i_codec *codec = snd_soc_component_get_drvdata(component);
++	unsigned int dap;
 +	int ret;
 +
 +	ret = reset_control_deassert(codec->reset);
@@ -738,6 +749,10 @@ syscon, which keeps it deasserted.
 +	/* Maaagic... */
 +	snd_soc_component_update_bits(component, SUN20I_CODEC_RAMP,
 +				      BIT(1) | BIT(0), BIT(0));
++
++	dap = BIT(SUN20I_CODEC_ADC_DAP_CTRL_DAP0_EN) | BIT(SUN20I_CODEC_ADC_DAP_CTRL_DAP0_HPF_EN) |
++	      BIT(SUN20I_CODEC_ADC_DAP_CTRL_DAP1_EN) | BIT(SUN20I_CODEC_ADC_DAP_CTRL_DAP1_HPF_EN);
++	snd_soc_component_update_bits(component, SUN20I_CODEC_ADC_DAP_CTRL, dap, dap);
 +
 +	return 0;
 +

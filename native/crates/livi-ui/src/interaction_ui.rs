@@ -61,6 +61,13 @@ pub fn confirm(ui: &AppWindow, ask: livi_ui_model::interaction::Confirm) {
     refresh(ui);
 }
 
+pub fn left() {
+    if ASKS.with_borrow_mut(Asks::cancel) {
+        OPEN.set(None);
+        RETURN_TO.set(None);
+    }
+}
+
 pub fn follow(ui: &AppWindow, interaction: Option<Interaction>, update: Update) {
     INPUT.set((interaction, update));
     refresh(ui);

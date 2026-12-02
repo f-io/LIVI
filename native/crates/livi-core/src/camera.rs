@@ -148,6 +148,7 @@ mod tests {
             cluster: Default::default(),
             dab: Default::default(),
             fm: Default::default(),
+            line: Default::default(),
             interaction: None,
             cameras,
             mfi: Default::default(),

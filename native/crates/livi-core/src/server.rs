@@ -25,6 +25,7 @@ use crate::dongle::LinkSpeedViewer;
 use crate::files::config_file::ConfigFile;
 use crate::files::status_file::Activity;
 use crate::hub::{Frame, Hub};
+use crate::line::LineAsk;
 use crate::projection::{UiCommand, UiSenders};
 use crate::radio::{Band, RadioAsk, Station};
 use crate::update::UpdateAsk;
@@ -182,6 +183,9 @@ impl Core {
     }
 
     pub fn media(&self, control: MediaControl) {
+        if self.line_media(control) {
+            return;
+        }
         if !self.radio_media(control) {
             let _ = self.asks.commands.send(UiCommand::Media(control));
         }
@@ -199,17 +203,30 @@ impl Core {
             let state = self.hub.watch();
             let s = state.borrow();
             (
-                s.dab.active || s.fm.active,
+                s.dab.active || s.fm.active || s.line.active,
                 s.now_playing.playing == Some(true),
             )
         };
         let _ = self.ask_radio(RadioAsk::Stop);
+        self.ask_line(LineAsk::Stop);
         if radio_on && !phone_playing {
             let _ = self
                 .asks
                 .commands
                 .send(UiCommand::Media(MediaControl::PlayPause));
         }
+    }
+
+    fn ask_line(&self, ask: LineAsk) {
+        let _ = self.asks.line.send(ask);
+    }
+
+    fn line_media(&self, control: MediaControl) -> bool {
+        let ask = crate::line::media_ask(&self.hub.watch().borrow().line, control);
+        if let Some(Some(ask)) = ask {
+            self.ask_line(ask);
+        }
+        ask.is_some()
     }
 
     fn radio_media(&self, control: MediaControl) -> bool {
@@ -228,6 +245,18 @@ impl Core {
     }
 
     async fn act(&self, action: Action) -> Result<(), String> {
+        if matches!(
+            action,
+            Action::DabScan
+                | Action::FmScan
+                | Action::DabPlay { .. }
+                | Action::FmPlay { .. }
+                | Action::FmSeek { .. }
+                | Action::DabResume
+                | Action::FmResume
+        ) {
+            self.ask_line(LineAsk::Stop);
+        }
         match action {
             Action::SetConfig { patch } => self.set_config(&patch).await,
             Action::Quit => {
@@ -279,6 +308,15 @@ impl Core {
             Action::DabStop => self.ask_radio(RadioAsk::Stop),
             Action::PhoneResume => {
                 self.phone_resume();
+                Ok(())
+            }
+            Action::LineResume => {
+                let _ = self.ask_radio(RadioAsk::Stop);
+                self.ask_line(LineAsk::Resume);
+                Ok(())
+            }
+            Action::LinePause => {
+                self.ask_line(LineAsk::Pause);
                 Ok(())
             }
             Action::DabFavorite {
@@ -611,6 +649,7 @@ mod tests {
             cluster: Default::default(),
             dab: Default::default(),
             fm: Default::default(),
+            line: Default::default(),
             interaction: None,
             cameras: Vec::new(),
             mfi: Default::default(),

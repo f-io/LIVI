@@ -184,6 +184,7 @@ async fn open(gst: &Output, device: &str) -> Option<Stream> {
         return None;
     }
     gst.set_audio_active(id, true);
+    gst.set_sounding(id, true);
     Some(Stream {
         id,
         device: device.to_string(),
@@ -350,6 +351,7 @@ mod tests {
             cluster: Default::default(),
             dab: Default::default(),
             fm: Default::default(),
+            line: Default::default(),
             cameras: Vec::new(),
             mfi: Default::default(),
             config: crate::files::config_file::defaults(),

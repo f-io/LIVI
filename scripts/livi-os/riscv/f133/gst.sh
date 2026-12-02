@@ -102,13 +102,15 @@ EOF
       -Dtests=disabled -Dexamples=disabled -Ddoc=disabled -Dintrospection=disabled -Dnls=disabled -Dorc=disabled \
       -Dtools=disabled -Dgst-full=enabled -Dgst-full-target-type=static_library \
       -Dgst-full-libraries=app,video,codecparsers,allocators,audio,pbutils,tag,rtp,controller -Dgst-full-plugins="*" \
-      "-Dgst-full-elements=rtp:rtpmp4gdepay,rtpopusdepay,rtpopuspay;rtpmanager:rtpjitterbuffer;alsa:alsasink,alsasrc;audioparsers:aacparse" \
+      "-Dgst-full-elements=rtp:rtpmp4gdepay,rtpopusdepay,rtpopuspay;rtpmanager:rtpjitterbuffer;alsa:alsasink,alsasrc;audioparsers:aacparse;video4linux2:v4l2src" \
+      -Dgst-full-device-providers=video4linux2:v4l2deviceprovider \
       -Dgstreamer:check=disabled -Dgstreamer:ptp-helper=disabled -Dgstreamer:libunwind=disabled -Dgstreamer:libdw=disabled \
       -Dgst-plugins-base:app=enabled -Dgst-plugins-base:typefind=enabled \
       -Dgst-plugins-base:audioconvert=enabled -Dgst-plugins-base:audioresample=enabled \
       -Dgst-plugins-base:volume=enabled -Dgst-plugins-base:alsa=enabled -Dgst-plugins-base:opus=enabled \
       -Dgst-plugins-good:audioparsers=enabled -Dgst-plugins-good:level=enabled \
       -Dgst-plugins-good:rtp=enabled -Dgst-plugins-good:rtpmanager=enabled \
+      -Dgst-plugins-good:v4l2=enabled -Dgst-plugins-good:v4l2-probe=false \
       -Dgst-plugins-bad:faad=enabled -Dgst-plugins-bad:videoparsers=enabled -Dgst-plugins-bad:v4l2codecs=enabled \
       -Dopus:extra-programs=disabled -Dopus:tests=disabled -Dopus:docs=disabled \
       -Dglib:tests=false -Dglib:xattr=false -Dglib:selinux=disabled -Dglib:libmount=disabled \

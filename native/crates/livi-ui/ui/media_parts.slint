@@ -5,12 +5,13 @@
 import { Theme } from "theme.slint";
 import { Focus } from "focus.slint";
 
-export enum MediaSource { phone, dab, fm }
+export enum MediaSource { phone, dab, fm, line }
 
 export global MediaText {
     in property <string> phone-source: "Phone";
     in property <string> dab-source: "DAB+";
     in property <string> fm-source: "FM";
+    in property <string> line-source: "AUX";
     in property <string> no-stations: "No stations yet";
     in property <string> no-fm-stations: "No stations yet";
     in property <string> no-artwork: "No Artwork";
@@ -166,11 +167,17 @@ export component SourceTabs inherits Rectangle {
     in property <MediaSource> view;
     in property <int> focus-base;
     in property <length> room: 100000px;
+    in property <bool> radio: true;
+    in property <bool> line;
     callback phone();
     callback dab();
     callback fm();
-    property <length> text-w: phone-w.preferred-width + dab-w.preferred-width + fm-w.preferred-width;
-    property <length> gaps: 3 * 40px + 4 * 8px + 16px;
+    callback line-in();
+    property <int> count: 1 + (root.radio ? 2 : 0) + (root.line ? 1 : 0);
+    property <length> text-w: phone-w.preferred-width
+        + (root.radio ? dab-w.preferred-width + fm-w.preferred-width : 0)
+        + (root.line ? line-w.preferred-width : 0);
+    property <length> gaps: root.count * 40px + (root.count * 2 - 2) * 8px + 16px;
     property <float> pad: max(0.25, min(1, (root.room - root.text-w - 2px) / root.gaps));
     property <float> font: max(0.6, min(1, (root.room - 2px - root.gaps * root.pad) / root.text-w));
     width: pill.width;
@@ -194,8 +201,8 @@ export component SourceTabs inherits Rectangle {
                 focused: Focus.main(root.focus-base);
                 picked => { root.phone(); }
             }
-            TabDivider { pad: root.pad; }
-            SourceTab {
+            if root.radio: TabDivider { pad: root.pad; }
+            if root.radio: SourceTab {
                 label: MediaText.dab-source;
                 pad: root.pad;
                 font: root.font;
@@ -203,8 +210,8 @@ export component SourceTabs inherits Rectangle {
                 focused: Focus.main(root.focus-base + 1);
                 picked => { root.dab(); }
             }
-            TabDivider { pad: root.pad; }
-            SourceTab {
+            if root.radio: TabDivider { pad: root.pad; }
+            if root.radio: SourceTab {
                 label: MediaText.fm-source;
                 pad: root.pad;
                 font: root.font;
@@ -212,9 +219,19 @@ export component SourceTabs inherits Rectangle {
                 focused: Focus.main(root.focus-base + 2);
                 picked => { root.fm(); }
             }
+            if root.line: TabDivider { pad: root.pad; }
+            if root.line: SourceTab {
+                label: MediaText.line-source;
+                pad: root.pad;
+                font: root.font;
+                on: root.view == MediaSource.line;
+                focused: Focus.main(root.focus-base + root.count - 1);
+                picked => { root.line-in(); }
+            }
         }
     }
     phone-w := Text { visible: false; text: MediaText.phone-source; font-size: 16px; font-weight: 700; }
+    line-w := Text { visible: false; text: MediaText.line-source; font-size: 16px; font-weight: 700; }
     dab-w := Text { visible: false; text: MediaText.dab-source; font-size: 16px; font-weight: 700; }
     fm-w := Text { visible: false; text: MediaText.fm-source; font-size: 16px; font-weight: 700; }
 }

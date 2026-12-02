@@ -26,6 +26,7 @@ mod helper;
 #[cfg(feature = "net")]
 mod http;
 mod hub;
+mod line;
 mod mfi;
 mod pairing;
 mod projection;
@@ -141,6 +142,7 @@ pub async fn run(
         cluster: Default::default(),
         dab: Default::default(),
         fm: Default::default(),
+        line: Default::default(),
         interaction: None,
         cameras: Vec::new(),
         mfi: Default::default(),

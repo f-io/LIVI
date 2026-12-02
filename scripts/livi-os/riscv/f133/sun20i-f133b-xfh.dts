@@ -81,8 +81,8 @@
 
 	/*
 	 * Internal codec, as smaeul's d1/all sun20i-d1.dtsi, IRQ and DRQ as Allwinner's sun8iw20 BSP.
-	 * HPOUT goes to the AB5301B AUX in. Of the inputs the LQFP128 F133 brings out MICIN3, which
-	 * mic bias it is wired to is unknown, both are routed.
+	 * HPOUT goes to the AB5301B AUX in. The front panel mic and mic jack sit on MICIN3, the front
+	 * AUX jack on LINEINL/R.
 	 */
 	codec: audio-codec@2030000 {
 		compatible = "allwinner,sun20i-d1-codec", "simple-mfd", "syscon";
@@ -102,9 +102,12 @@
 		routing = "AUX Out", "HPOUTL",
 			  "AUX Out", "HPOUTR",
 			  "MICIN3", "Mic",
-			  "Mic", "MBIAS";
+			  "Mic", "MBIAS",
+			  "LINEINL", "AUX In",
+			  "LINEINR", "AUX In";
 		widgets = "Line", "AUX Out",
-			  "Microphone", "Mic";
+			  "Microphone", "Mic",
+			  "Line", "AUX In";
 
 		regulators@2030348 {
 			compatible = "allwinner,sun20i-d1-analog-ldos";
@@ -138,6 +141,16 @@
 		resets = <&ccu RST_BUS_G2D>;
 		assigned-clocks = <&ccu CLK_G2D>;
 		assigned-clock-rates = <300000000>;
+	};
+
+	tvd@5c00000 {
+		compatible = "allwinner,sun20i-d1-tvd";
+		reg = <0x5c00000 0x1000>, <0x5c01000 0x400>;
+		interrupts = <SOC_PERIPHERAL_IRQ(107) IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&ccu CLK_BUS_TVD_TOP>, <&ccu CLK_BUS_TVD>, <&ccu CLK_TVD>, <&ccu CLK_MBUS_TVIN>;
+		clock-names = "bus-top", "bus", "mod", "mbus";
+		resets = <&ccu RST_BUS_TVD_TOP>, <&ccu RST_BUS_TVD>;
+		reset-names = "top", "tvd";
 	};
 };
 

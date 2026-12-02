@@ -36,6 +36,7 @@ pub fn holds(when: Condition, state: &Value) -> bool {
                 let now = match get(config, &at(path, config)) {
                     Value::String(s) => s.clone(),
                     Value::Number(n) => n.to_string(),
+                    Value::Null => String::new(),
                     _ => return false,
                 };
                 any.contains(&now.as_str())

@@ -213,6 +213,7 @@ fn apply(ui: &AppWindow, update: Update) {
     match update {
         Update::Media(m) => CLIENT.with_borrow(|c| media_ui::apply_media(ui, c.as_ref(), m)),
         Update::Radio(r) => media_ui::apply_radio(ui, *r),
+        Update::Line(l) => media_ui::apply_line(ui, l),
         Update::Dash(d) => {
             let before = dashboard_ui::map_shown(ui);
             dashboard_ui::apply(ui, *d);
@@ -340,6 +341,7 @@ fn open_path(ui: &AppWindow, path: &str) {
         (Page::Media, Some("dabplus")) => media_ui::show(ui, MediaSource::Dab),
         (Page::Media, Some("fm")) => media_ui::show(ui, MediaSource::Fm),
         (Page::Media, Some("phone")) => media_ui::show(ui, MediaSource::Phone),
+        (Page::Media, Some("line")) => media_ui::show(ui, MediaSource::Line),
         _ => {}
     }
     choose(ui, page);
@@ -371,6 +373,9 @@ fn reported(ui: &AppWindow, client: &Client, page: Page) {
         Page::Settings => (Front::Livi, Some("/settings")),
         Page::Interaction => (Front::Livi, None),
     };
+    if page != Page::Interaction {
+        interaction_ui::left();
+    }
     client.show(Screen::Main, front);
     if let Some(path) = path {
         client.path(path);

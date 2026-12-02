@@ -2,14 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-#[cfg(all(usb_host, feature = "sdr"))]
-mod audio;
+pub(crate) mod audio;
 #[cfg(all(usb_host, feature = "sdr"))]
 mod dab;
 #[cfg(all(usb_host, feature = "sdr"))]
 mod fm;
-#[cfg(all(usb_host, feature = "sdr"))]
-mod focus;
+pub(crate) mod focus;
 #[cfg(all(usb_host, feature = "sdr"))]
 mod list;
 #[cfg(all(usb_host, feature = "sdr"))]

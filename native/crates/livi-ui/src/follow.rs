@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use livi_core_proto::state::{Front, Protocol, State, VideoPlayback};
+use livi_core_proto::state::{Front, Line, Protocol, State, VideoPlayback};
 use livi_ui_model::shell::{Look, look};
 
 use crate::PhoneState;
@@ -17,6 +17,7 @@ use livi_ui_model::overlay;
 pub enum Update {
     Media(MediaView),
     Radio(Box<Radios>),
+    Line(Line),
     Dash(Box<DashView>),
     DashOn(livi_core_proto::state::Screen, Box<DashView>),
     Secondary(Vec<livi_ui_model::dashboard::screens::Secondary>),
@@ -53,6 +54,7 @@ pub struct Follow {
     media: MediaReader,
     front: Option<Front>,
     phone: Option<PhoneState>,
+    line: Option<Line>,
     look: Option<Look>,
     kiosk: Option<bool>,
     silent: Option<bool>,
@@ -101,6 +103,10 @@ impl Follow {
             && let Some(r) = self.media.read_radio(state)
         {
             out.push(Update::Radio(Box::new(r)));
+        }
+        if hit("line") && self.line.as_ref() != Some(&state.line) {
+            self.line = Some(state.line.clone());
+            out.push(Update::Line(state.line.clone()));
         }
         if hit("sessions") {
             let phone = if state.sessions.active.is_none() {

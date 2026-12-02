@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use livi_core_client::Client;
 use livi_core_proto::message::{Action, MediaControl};
+use livi_core_proto::state::Line;
 use livi_ui_model::media::{Guess, Playback, Pressed, Station};
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 
@@ -24,6 +25,7 @@ struct Live {
     session: Option<String>,
     duration_ms: f64,
     radios: Option<Radios>,
+    line: Line,
     on_air: Option<MediaSource>,
     media_playing: Option<(bool, bool)>,
     silent: bool,
@@ -64,7 +66,7 @@ fn tick(ui: &AppWindow) {
             l.picked = None;
             ui.global::<DabState>().set_picked(-1);
         }
-        let playing = shown.playing || radio_playing;
+        let playing = shown.playing || radio_playing || l.line.playing;
         let media = (playing, playing && !l.silent);
         let emit = (l.media_playing != Some(media)).then(|| {
             l.media_playing = Some(media);
@@ -176,23 +178,47 @@ pub fn apply_media(ui: &AppWindow, client: Option<&Client>, mut m: MediaView) {
     tick(ui);
 }
 
-pub fn apply_radio(ui: &AppWindow, r: Radios) {
-    let before = path(ui);
-    let on_air = if r.dab.radio.active {
+fn on_air(l: &Live) -> Option<MediaSource> {
+    if l.line.active {
+        return Some(MediaSource::Line);
+    }
+    let r = l.radios.as_ref()?;
+    if r.dab.radio.active {
         Some(MediaSource::Dab)
     } else if r.fm.radio.active {
         Some(MediaSource::Fm)
     } else {
         None
-    };
+    }
+}
+
+pub fn apply_radio(ui: &AppWindow, r: Radios) {
+    let before = path(ui);
     ui.global::<DabState>().set_receiver(r.dab.radio.receiver);
+    LIVE.with_borrow_mut(|l| l.radios = Some(r));
+    settle(ui, before);
+}
+
+pub fn apply_line(ui: &AppWindow, line: Line) {
+    let before = path(ui);
+    let d = ui.global::<DabState>();
+    d.set_line_in(line.available);
+    d.set_line_playing(line.playing);
+    if !line.available && d.get_view() == MediaSource::Line {
+        d.set_view(MediaSource::Phone);
+    }
+    LIVE.with_borrow_mut(|l| l.line = line);
+    settle(ui, before);
+}
+
+fn settle(ui: &AppWindow, before: &str) {
     let switched = LIVE.with_borrow_mut(|l| {
-        l.radios = Some(r);
-        std::mem::replace(&mut l.on_air, on_air) != on_air
+        let now = on_air(l);
+        (std::mem::replace(&mut l.on_air, now) != now).then_some(now)
     });
-    if switched {
+    if let Some(now) = switched {
         ui.global::<DabState>()
-            .set_view(on_air.unwrap_or(MediaSource::Phone));
+            .set_view(now.unwrap_or(MediaSource::Phone));
     }
     render(ui);
     if path(ui) != before {
@@ -352,8 +378,9 @@ pub fn set_view(ui: &AppWindow, view: MediaSource) {
 
 pub fn path(ui: &AppWindow) -> &'static str {
     let d = ui.global::<DabState>();
-    match (d.get_receiver(), d.get_view()) {
+    match (d.get_receiver() || d.get_line_in(), d.get_view()) {
         (false, _) => "/media",
+        (true, MediaSource::Line) => "/media/line",
         (true, MediaSource::Dab) => "/media/dabplus",
         (true, MediaSource::Fm) => "/media/fm",
         (true, MediaSource::Phone) => "/media/phone",
@@ -365,6 +392,7 @@ pub fn set_texts(ui: &AppWindow, tr: impl Fn(&str, &str) -> String) {
     t.set_phone_source(tr("media.phoneSource", "Phone").into());
     t.set_dab_source(tr("media.dabSource", "DAB+").into());
     t.set_fm_source(tr("media.fmSource", "FM").into());
+    t.set_line_source(tr("media.lineSource", "AUX").into());
     t.set_no_stations(tr("media.noStations", "No stations yet").into());
     t.set_no_fm_stations(tr("media.noFmStations", "No stations yet").into());
     t.set_no_artwork(tr("media.noArtwork", "No Artwork").into());
@@ -390,6 +418,7 @@ pub fn pressed_feedback(ui: &AppWindow, which: Pressed) {
     flash(ui, which);
     let now = Instant::now();
     LIVE.with_borrow_mut(|l| match which {
+        Pressed::Play if l.on_air == Some(MediaSource::Line) => {}
         Pressed::Play if l.on_air.is_some() => l.radio_guess.toggle(l.radio_playing, now),
         Pressed::Play => l.playback.toggled(now),
         Pressed::Prev => l.playback.went_back(),
@@ -402,6 +431,20 @@ pub(crate) fn act(ui: &AppWindow, client: &Client, which: Pressed, control: Medi
     pressed_feedback(ui, which);
     let d = ui.global::<DabState>();
     let view = d.get_view();
+    if view == MediaSource::Line {
+        let pause = match control {
+            MediaControl::Pause => true,
+            MediaControl::PlayPause => d.get_line_playing(),
+            MediaControl::Play => false,
+            MediaControl::Next | MediaControl::Prev => return,
+        };
+        client.act(if pause {
+            Action::LinePause
+        } else {
+            Action::LineResume
+        });
+        return;
+    }
     if !d.get_receiver() || view == MediaSource::Phone {
         client.act(Action::PhoneMedia { control });
         return;
@@ -469,6 +512,15 @@ pub fn wire(ui: &AppWindow, client: &Client) {
                 set_view(&ui, MediaSource::Fm);
             }
             c.act(Action::FmResume)
+        }
+    });
+    d.on_line({
+        let (c, weak) = (client.clone(), weak.clone());
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                set_view(&ui, MediaSource::Line);
+            }
+            c.act(Action::LineResume)
         }
     });
     d.on_pick({

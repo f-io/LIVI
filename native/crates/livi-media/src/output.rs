@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -13,7 +13,7 @@ use livi_output_proto::ops::*;
 use livi_output_proto::{Framer, encode_reply as frame};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixListener;
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -107,6 +107,7 @@ struct Inner {
     launch: Mutex<Option<Launch>>,
     state: Mutex<State>,
     events: broadcast::Sender<OutputEvent>,
+    sounding: watch::Sender<HashSet<u32>>,
     next_id: AtomicU32,
     next_conn: AtomicU64,
     feed_lock: tokio::sync::Mutex<()>,
@@ -128,11 +129,22 @@ impl Output {
                 launch: Mutex::new(None),
                 state: Mutex::new(State::default()),
                 events,
+                sounding: watch::Sender::new(HashSet::new()),
                 next_id: AtomicU32::new(0x7b00_0000),
                 next_conn: AtomicU64::new(0),
                 feed_lock: tokio::sync::Mutex::new(()),
             }),
         }
+    }
+
+    pub fn sounding(&self) -> watch::Receiver<HashSet<u32>> {
+        self.inner.sounding.subscribe()
+    }
+
+    pub fn set_sounding(&self, id: u32, on: bool) {
+        self.inner
+            .sounding
+            .send_if_modified(|s| if on { s.insert(id) } else { s.remove(&id) });
     }
 
     pub fn set_launch(&self, launch: Launch) {
@@ -603,6 +615,7 @@ impl Output {
     }
 
     pub fn close_audio(&self, stream: u32) {
+        self.set_sounding(stream, false);
         self.state().audio_waiters.remove(&stream);
         self.send(frame(OP_AUDIO_STOP, stream, &[]));
     }
@@ -642,6 +655,7 @@ impl Output {
     }
 
     pub fn play_url(&self, plane: u32, url: &str, audio_device: &str) {
+        self.set_sounding(plane, true);
         self.send(frame(
             OP_PLAY_URL,
             plane,
@@ -662,6 +676,7 @@ impl Output {
     }
 
     pub fn stop(&self, plane: u32) {
+        self.set_sounding(plane, false);
         self.send(frame(OP_STOP, plane, &[]));
     }
 }

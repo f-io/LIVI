@@ -16,6 +16,7 @@ fetch_kernel
 apply_patches "$HERE/kernel-patches" "$KDIR"
 aic8800_install
 g2d_install
+tvd_install
 
 log "board DTS, panel and touch driver"
 cp "$HERE/$(basename "$DTB" .dtb).dts" "$KDIR/arch/riscv/boot/dts/allwinner/"

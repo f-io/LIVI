@@ -32,6 +32,8 @@ pub struct State {
     #[serde(default)]
     pub fm: Fm,
     #[serde(default)]
+    pub line: Line,
+    #[serde(default)]
     pub interaction: Option<Interaction>,
     pub config: Config,
 }
@@ -72,6 +74,7 @@ impl State {
             "cluster" => self.cluster = read(value)?,
             "dab" => self.dab = read(value)?,
             "fm" => self.fm = read(value)?,
+            "line" => self.line = read(value)?,
             "interaction" => self.interaction = read(value)?,
             "config" => self.config = read(value)?,
             _ => return Err(format!("unknown section {section}")),
@@ -134,6 +137,14 @@ pub struct DabStation {
     pub hidden: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Line {
+    pub available: bool,
+    pub active: bool,
+    pub playing: bool,
 }
 
 /// The stick is the DAB+ one, so its `receiver` in [`Dab`] says whether FM can play too.
@@ -308,6 +319,10 @@ pub struct System {
     pub utc_offset_minutes: Option<i32>,
     #[serde(default)]
     pub muted: bool,
+    #[serde(default)]
+    pub hushed: bool,
+    #[serde(default)]
+    pub sounding: bool,
     #[serde(default)]
     pub display_off: bool,
     #[serde(default)]

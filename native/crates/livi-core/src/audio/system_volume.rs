@@ -234,6 +234,8 @@ pub async fn follow(core: Arc<Core>) {
     let mut read_at: Option<Instant> = None;
     let mut last: Option<f64> = None;
     let mut unreadable = false;
+    #[cfg(feature = "uart-module")]
+    let mut was_silent: Option<bool> = None;
     loop {
         let (level, linked, device, muted) = {
             let s = state.borrow_and_update();
@@ -243,6 +245,17 @@ pub async fn follow(core: Arc<Core>) {
             .then(|| c.audio_output_device.clone());
             (c.hu_volume, c.hu_volume_link_system, device, s.system.muted)
         };
+        #[cfg(feature = "uart-module")]
+        {
+            let silent = {
+                let s = state.borrow();
+                s.system.hushed || !s.system.sounding
+            };
+            if was_silent != Some(silent) {
+                was_silent = Some(silent);
+                crate::uart_module::silence(silent);
+            }
+        }
         let target = if muted { 0.0 } else { level };
         if !linked {
             if following.take().is_some() {
