@@ -55,7 +55,7 @@ use slint::platform::WindowEvent;
 use slint::{Color, Model, ModelRc, Timer, TimerMode, VecModel, Weak};
 
 use crate::follow::{Follow, Update};
-use livi_ui_model::shell::{Look, Tab, dpi_scale, ui_scale};
+use livi_ui_model::shell::{Look, Tab, dpi_scale, ui_scale, whole_scale};
 
 slint::include_modules!();
 
@@ -106,7 +106,10 @@ pub(crate) fn apply_zoom(ui: &AppWindow) {
     } else {
         base
     };
-    let scale = ui_scale(base, ZOOM.get(), physical.height as f32);
+    let scale = whole_scale(
+        ui_scale(base, ZOOM.get(), physical.height as f32),
+        (physical.width, physical.height),
+    );
     if (window.scale_factor() - scale).abs() < 0.001 {
         return;
     }

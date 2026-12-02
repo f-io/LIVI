@@ -66,6 +66,18 @@ pub fn ui_scale(base: f32, zoom: f32, physical_height: f32) -> f32 {
     base * zoom * fit
 }
 
+pub fn whole_scale(scale: f32, (w, h): (u32, u32)) -> f32 {
+    let back = |s: f32, n: u32| (n as f32 / s * s) as u32 == n;
+    let mut s = scale;
+    for _ in 0..64 {
+        if back(s, w) && back(s, h) {
+            return s;
+        }
+        s = s.next_down();
+    }
+    scale
+}
+
 pub fn look(config: &Config) -> Look {
     let dark = config.dark_mode;
     let pick = |on_dark: &Option<String>, on_light: &Option<String>| {
@@ -137,6 +149,19 @@ mod tests {
         assert_eq!(ui_scale(1.0, 1.0, 146.0), 0.5);
         assert_eq!(ui_scale(2.0, 1.0, 292.0), 1.0);
         assert_eq!(ui_scale(1.0, 1.0, 0.0), 1.0);
+    }
+
+    #[test]
+    fn the_scale_keeps_the_physical_size_whole() {
+        for step in 0..=200 {
+            let scale = 1.0 + step as f32 * 0.01;
+            for size in [(3840, 2160), (1920, 1080), (1280, 720), (800, 480)] {
+                let s = whole_scale(scale, size);
+                assert!((s - scale).abs() < 1e-5);
+                assert_eq!((size.0 as f32 / s * s) as u32, size.0);
+                assert_eq!((size.1 as f32 / s * s) as u32, size.1);
+            }
+        }
     }
 
     #[test]
