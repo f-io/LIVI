@@ -17,6 +17,7 @@ use crate::stream::{Codec, RTP_HEADER_LEN, aac_raw_caps, alac_caps, reframe_aac,
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Once};
+use std::time::{Duration, Instant};
 
 pub struct Config {
     pub codec: Codec,
@@ -74,6 +75,8 @@ const SERVO_WEIGHT: f64 = 0.05;
 const SERVO_SECS: f64 = 5.0;
 const SERVO_MAX_RATE: f64 = 0.01;
 const SERVO_SLEW_PER_S: f64 = 0.005;
+const QUIET_PAUSE: Duration = Duration::from_secs(1);
+const QUIET_POLL: Duration = Duration::from_millis(250);
 
 struct Servo {
     target_ms: f64,
@@ -226,6 +229,49 @@ pub struct Player {
     played: Arc<AtomicU64>,
     target_ms: Option<u32>,
     eq: Arc<Mutex<Option<livi_base::eq::Filter>>>,
+    quiet: Option<Arc<Mutex<Quiet>>>,
+}
+
+#[derive(Default)]
+struct Quiet {
+    last: Option<Instant>,
+    paused: bool,
+}
+
+impl Quiet {
+    fn fed(&mut self, now: Instant) -> bool {
+        self.last = Some(now);
+        std::mem::take(&mut self.paused)
+    }
+
+    fn pause_due(&mut self, now: Instant) -> bool {
+        let due = !self.paused
+            && self
+                .last
+                .is_some_and(|t| now.duration_since(t) >= QUIET_PAUSE);
+        self.paused |= due;
+        due
+    }
+}
+
+fn pause_when_quiet(pipeline: &gst::Pipeline) -> Arc<Mutex<Quiet>> {
+    let quiet = Arc::new(Mutex::new(Quiet::default()));
+    let (watch, weak) = (quiet.clone(), pipeline.downgrade());
+    let _ = std::thread::Builder::new()
+        .name("audio-quiet".into())
+        .spawn(move || {
+            while let Some(pipeline) = weak.upgrade() {
+                if pipeline.current_state() == gst::State::Playing
+                    && let Ok(mut q) = watch.lock()
+                    && q.pause_due(Instant::now())
+                {
+                    let _ = pipeline.set_state(gst::State::Paused);
+                }
+                drop(pipeline);
+                std::thread::sleep(QUIET_POLL);
+            }
+        });
+    quiet
 }
 
 const UNSET: u64 = u64::MAX;
@@ -418,6 +464,8 @@ impl Player {
             });
         }
 
+        let quiet = (cfg.codec == Codec::PcmLe).then(|| pause_when_quiet(&pipeline));
+
         Some(Self {
             pipeline,
             appsrc,
@@ -440,6 +488,7 @@ impl Player {
             played,
             target_ms: target_ms(cfg),
             eq,
+            quiet,
         })
     }
 
@@ -467,6 +516,11 @@ impl Player {
     }
 
     pub fn stop(&self) {
+        if let Some(quiet) = &self.quiet
+            && let Ok(mut q) = quiet.lock()
+        {
+            *q = Quiet::default();
+        }
         let _ = self.pipeline.set_state(gst::State::Null);
     }
 
@@ -485,6 +539,12 @@ impl Player {
     }
 
     pub fn push_samples(&self, samples: &[u8]) -> bool {
+        if let Some(quiet) = &self.quiet
+            && let Ok(mut q) = quiet.lock()
+            && q.fed(Instant::now())
+        {
+            let _ = self.pipeline.set_state(gst::State::Playing);
+        }
         let mut buffer = gst::Buffer::from_slice(samples.to_vec());
         if self.codec == Codec::AacRaw
             && let Ok(mut clock) = self.units.lock()
@@ -677,6 +737,23 @@ mod tests {
                 audio_sink().0,
             ]
         );
+    }
+
+    #[test]
+    fn a_quiet_feed_pauses_once_and_the_next_samples_resume_it() {
+        let t = Instant::now();
+        let mut q = Quiet::default();
+        assert!(!q.pause_due(t + QUIET_PAUSE), "nothing fed yet");
+
+        assert!(!q.fed(t));
+        assert!(!q.pause_due(t + QUIET_PAUSE / 2));
+        assert!(q.pause_due(t + QUIET_PAUSE));
+        assert!(!q.pause_due(t + QUIET_PAUSE * 2), "already paused");
+
+        let back = t + QUIET_PAUSE * 3;
+        assert!(q.fed(back), "the next samples resume");
+        assert!(!q.fed(back), "only once");
+        assert!(!q.pause_due(back + QUIET_PAUSE / 2));
     }
 
     #[test]
