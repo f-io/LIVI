@@ -103,6 +103,51 @@ jobs:
               "/repos/${GITHUB_REPOSITORY}/actions/caches/${ID}" >/dev/null
           done <<< "${CACHES}"
 
+  assets:
+    name: Prune build assets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Delete assets no branch or tag points at
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RETAIN_DAYS: "7"
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git fetch --quiet --tags --force origin '+refs/heads/*:refs/remotes/origin/*'
+          CUTOFF="$(date -u -d "${RETAIN_DAYS} days ago" +%s)"
+
+          declare -A WANTED=()
+          while read -r REF; do
+            while read -r SUM; do
+              WANTED["${SUM:0:16}"]=1
+            done < <(git grep -hwoE '[0-9a-f]{64}' "${REF}" -- assets || true)
+          done < <(git for-each-ref --format='%(refname)' refs/remotes/origin refs/tags)
+
+          if [ "${#WANTED[@]}" -eq 0 ]; then
+            echo "no references found, nothing is deleted"
+            exit 0
+          fi
+
+          RELEASE="$(gh api "/repos/${GITHUB_REPOSITORY}/releases/tags/assets" --jq .id)"
+          gh api --paginate "/repos/${GITHUB_REPOSITORY}/releases/${RELEASE}/assets?per_page=100" \
+            --jq '.[] | "\(.id) \(.created_at) \(.name)"' |
+          while read -r ID CREATED NAME; do
+            [[ "${NAME}" =~ -([0-9a-f]{16})(\.[a-z0-9.]+)?$ ]] || continue
+            [ -n "${WANTED[${BASH_REMATCH[1]}]+x}" ] && continue
+            [ "$(date -u -d "${CREATED}" +%s)" -ge "${CUTOFF}" ] && continue
+            echo "delete ${NAME}"
+            gh api -X DELETE "/repos/${GITHUB_REPOSITORY}/releases/assets/${ID}" >/dev/null
+          done
+
   cla:
     name: Close pull requests without a CLA
     runs-on: ubuntu-latest
