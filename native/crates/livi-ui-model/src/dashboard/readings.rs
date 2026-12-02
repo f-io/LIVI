@@ -25,6 +25,14 @@ pub enum Turn {
     Right,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Cruise {
+    #[default]
+    Off,
+    Standby,
+    Active,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Readings {
     pub enabled: bool,
@@ -32,6 +40,10 @@ pub struct Readings {
     pub speed_text: String,
     pub speed_label: &'static str,
     pub speed_scale: Scale,
+    pub cruise: Cruise,
+    pub cruise_limiter: bool,
+    pub cruise_speed: f64,
+    pub cruise_text: String,
     pub rpm: f64,
     pub rpm_text: String,
     pub rpm_scale: Scale,
@@ -108,6 +120,18 @@ pub fn readings(state: &State, screen: Screen) -> Readings {
     } else {
         speed(num("speedKph").unwrap_or(0.0), unit)
     };
+    let cruise = match (test, t("cruiseState").as_str()) {
+        (true, _) | (_, Some("active")) => Cruise::Active,
+        (_, Some("ready" | "unset")) => Cruise::Standby,
+        _ => Cruise::Off,
+    };
+    let cruise_speed = if test {
+        Some(shown_speed / 2.0)
+    } else {
+        num("cruiseSpeedKph")
+            .filter(|k| *k > 0.0 && cruise != Cruise::Off)
+            .map(|k| speed(k, unit))
+    };
     let rpm = if test {
         rpm_scale.max
     } else {
@@ -139,6 +163,21 @@ pub fn readings(state: &State, screen: Screen) -> Readings {
             SpeedUnit::Mph => "MPH",
         },
         speed_scale,
+        cruise,
+        cruise_limiter: t("speedLimiter").as_bool() == Some(true),
+        cruise_speed: cruise_speed.unwrap_or(0.0),
+        cruise_text: cruise_speed
+            .map(|s| {
+                format!(
+                    "{} {}",
+                    (s.round() as i64).clamp(0, 999),
+                    match unit {
+                        SpeedUnit::Kmh => "km/h",
+                        SpeedUnit::Mph => "mph",
+                    }
+                )
+            })
+            .unwrap_or_default(),
         rpm,
         rpm_text: (rpm.round() as i64).to_string(),
         rpm_scale,
@@ -200,6 +239,45 @@ mod tests {
         assert_eq!(gear(&json!("reverse")), "R");
         assert_eq!(gear(&json!(3)), "3");
         assert_eq!(gear(&json!(null)), "—");
+    }
+
+    #[test]
+    fn cruise_control_shows_its_target_while_it_holds() {
+        let r = readings(
+            &state(
+                json!({ "cruiseState": "active", "cruiseSpeedKph": 120.0 }),
+                json!({ "speedUnit": "mph" }),
+            ),
+            Screen::Main,
+        );
+        assert_eq!(
+            (r.cruise, r.cruise_text.as_str()),
+            (Cruise::Active, "75 mph")
+        );
+        let r = readings(
+            &state(
+                json!({ "cruiseState": "ready", "cruiseSpeedKph": 85.0, "speedLimiter": true }),
+                json!({}),
+            ),
+            Screen::Main,
+        );
+        assert_eq!(
+            (r.cruise, r.cruise_limiter, r.cruise_text.as_str()),
+            (Cruise::Standby, true, "85 km/h")
+        );
+        let r = readings(
+            &state(json!({ "cruiseState": "unset" }), json!({})),
+            Screen::Main,
+        );
+        assert_eq!((r.cruise, r.cruise_text.as_str()), (Cruise::Standby, ""));
+        let r = readings(
+            &state(
+                json!({ "cruiseState": "off", "cruiseSpeedKph": 85.0 }),
+                json!({}),
+            ),
+            Screen::Main,
+        );
+        assert_eq!((r.cruise, r.cruise_text.as_str()), (Cruise::Off, ""));
     }
 
     #[test]

@@ -11,7 +11,7 @@ use livi_core_proto::state::{Protocol, Screen, State};
 use livi_ui_model::dashboard::gauge::{self, Drawing, Scale, Spec, draw, groups, label_overflow};
 use livi_ui_model::dashboard::layout::{Center, pages, spec};
 use livi_ui_model::dashboard::nav::{Lane, Nav, nav};
-use livi_ui_model::dashboard::readings::{Readings, Turn, readings};
+use livi_ui_model::dashboard::readings::{Cruise, Readings, Turn, readings};
 use livi_ui_model::dashboard::telltales::{Lamp, Tint, lamps};
 use livi_ui_model::mask::{Mask, Stream, mask};
 use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, VecModel};
@@ -306,6 +306,14 @@ pub fn fill(d: &DashState<'_>, mut v: DashView) {
     d.set_ring_shift(v.ring_shift as f32);
     d.set_speed_text(r.speed_text.clone().into());
     d.set_speed_label(r.speed_label.into());
+    d.set_cruise(match r.cruise {
+        Cruise::Off => 0,
+        Cruise::Standby => 1,
+        Cruise::Active => 2,
+    });
+    d.set_cruise_limiter(r.cruise_limiter);
+    d.set_cruise_text(r.cruise_text.clone().into());
+    d.set_cruise_t((r.cruise_speed / r.speed_scale.max.max(1.0)).clamp(0.0, 1.0) as f32);
     d.set_gear(r.gear.clone().into());
     d.set_turn_left(r.turn == Turn::Left);
     d.set_turn_right(r.turn == Turn::Right);

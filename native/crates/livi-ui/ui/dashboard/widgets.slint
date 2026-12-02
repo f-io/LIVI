@@ -167,3 +167,44 @@ export component LampRows inherits Rectangle {
         }
     }
 }
+
+export component CruiseTag inherits Rectangle {
+    in property <length> u;
+    property <bool> active: DashState.cruise == 2;
+    property <color> ink: self.active ? Theme.text : Theme.text.with-alpha(0.55);
+    width: max(pill.width, 36 * root.u);
+    height: 36 * root.u + 6 * root.u + pill.height;
+    Image {
+        x: (root.width - self.width) / 2;
+        y: 0;
+        width: 36 * root.u;
+        height: 36 * root.u;
+        source: DashState.cruise-limiter ? @image-url("../icons/TelltaleSpeedLimiter.svg") : @image-url("../icons/TelltaleCruise.svg");
+        colorize: root.active ? Signal.green : Theme.text.with-alpha(0.35);
+    }
+    pill := Rectangle {
+        visible: DashState.cruise-text != "";
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height;
+        width: widest.preferred-width + 28 * root.u;
+        height: 40 * root.u;
+        border-radius: self.height / 2;
+        background: Theme.text.with-alpha(0.14);
+        widest := Text {
+            visible: false;
+            text: DashState.speed-label == "MPH" ? "888 mph" : "888 km/h";
+            font-size: label.font-size;
+            font-weight: label.font-weight;
+        }
+        label := Text {
+            width: parent.width;
+            height: parent.height;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            text: DashState.cruise-text;
+            font-size: 24 * root.u;
+            font-weight: 600;
+            color: root.ink;
+        }
+    }
+}

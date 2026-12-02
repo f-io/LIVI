@@ -5,7 +5,7 @@
 import { Theme } from "../theme.slint";
 import { Band, Blink, DashState, LampData, Signal } from "state.slint";
 import { Fact, Maneuver } from "nav.slint";
-import { Time } from "widgets.slint";
+import { CruiseTag, Time } from "widgets.slint";
 
 component Plate inherits Rectangle {
     in property <length> u;
@@ -304,6 +304,19 @@ export component Strip inherits Rectangle {
             on: DashState.turn-left || DashState.hazards;
         }
 
+        if DashState.cruise > 0: CruiseTag {
+            u: root.u;
+            x: root.width / 2 - widest.preferred-width / 2 - 28 * root.u - self.width;
+            y: (parent.height - self.height) / 2;
+        }
+
+        widest := Text {
+            visible: false;
+            text: "888";
+            font-size: speed.font-size;
+            font-weight: speed.font-weight;
+        }
+
         speed := Text {
             x: (root.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
@@ -313,7 +326,7 @@ export component Strip inherits Rectangle {
             color: Theme.text;
         }
         Text {
-            x: root.width / 2 + speed.width / 2 + 12 * root.u;
+            x: root.width / 2 + widest.preferred-width / 2 + 12 * root.u;
             y: (parent.height - self.height) / 2 + 22 * root.u;
             text: DashState.speed-label == "MPH" ? "mph" : "km/h";
             font-size: 24 * root.u;

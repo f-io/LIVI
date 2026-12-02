@@ -15,6 +15,8 @@ export component Gauge inherits Rectangle {
     in property <color> needle-color: Theme.text;
     in property <bool> backdrop;
     in property <color> backdrop-color;
+    in property <float> mark-t: -1;
+    in property <color> mark-color;
 
     property <bool> started;
     property <float> t: started ? value-t : -0.08;
@@ -130,6 +132,19 @@ export component Gauge inherits Rectangle {
             y: root.nyc + (-root.hw) * sin(root.th) + root.hl * cos(root.th);
         }
         Close {}
+    }
+    if root.mark-t >= 0: Rectangle {
+        property <angle> ma: (g.gap / 2 + root.mark-t * (360 - g.gap)) * 1deg;
+        property <float> mr: g.radius - root.nh - 8 * g.fit;
+        property <float> mx: g.cx + (g.mirror ? -1 : 1) * self.mr * cos(self.ma);
+        property <float> my: g.cy + self.mr * sin(self.ma);
+        x: (self.mx - 7 * g.fit) * root.u;
+        y: (self.my - 7 * g.fit) * root.u;
+        width: 14 * g.fit * root.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.mark-color;
+        opacity: root.op;
     }
     for l in g.labels: Text {
         x: l.x * root.u - self.width / 2;

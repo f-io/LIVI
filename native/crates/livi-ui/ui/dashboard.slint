@@ -8,7 +8,7 @@ import { Gauge, Readout } from "dashboard/gauge.slint";
 import { NavMini } from "dashboard/nav.slint";
 import { Blink, DashState, Signal } from "dashboard/state.slint";
 import { Strip } from "dashboard/strip.slint";
-import { Dots, Lamp, LampRows, Level } from "dashboard/widgets.slint";
+import { CruiseTag, Dots, Lamp, LampRows, Level } from "dashboard/widgets.slint";
 
 export { Band, CapData, DashState, GaugeData, LabelData, LampData, LaneArrowData, LaneData, TrailData } from "dashboard/state.slint";
 
@@ -70,6 +70,8 @@ export component Dashboard inherits Rectangle {
             u: root.u;
             g: DashState.speed-gauge;
             value-t: DashState.speed-t;
+            mark-t: DashState.cruise == 2 && DashState.cruise-text != "" ? DashState.cruise-t : -1;
+            mark-color: Signal.green;
             scale-color: Theme.text-disabled;
             major-color: root.major;
             pointer-color: root.pointer;
@@ -87,6 +89,11 @@ export component Dashboard inherits Rectangle {
             to-end: true;
             backdrop: DashState.map;
             backdrop-color: root.plate;
+        }
+        if DashState.cruise > 0: CruiseTag {
+            u: root.u;
+            x: root.left + (-32 + DashState.ring-shift - root.push + 235 + 34) * root.u - self.width / 2;
+            y: root.top + (60 + 300 + 50) * root.u;
         }
         Gauge {
             x: root.left + (850 + root.push - DashState.ring-shift) * root.u;
