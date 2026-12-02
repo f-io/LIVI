@@ -75,6 +75,8 @@ struct Phone<M: AaMedia> {
     down_emitted: bool,
     mic_tap: Option<u32>,
     mic_active: bool,
+    main_started: bool,
+    held_cluster: Option<VideoCodec>,
     close_pending: bool,
     closing: bool,
     shutdown_done: bool,
@@ -138,6 +140,8 @@ pub(crate) async fn run<M: AaMedia>(
         down_emitted: false,
         mic_tap: None,
         mic_active: false,
+        main_started: false,
+        held_cluster: None,
         close_pending: false,
         closing: false,
         shutdown_done: false,
@@ -280,6 +284,12 @@ impl<M: AaMedia> Phone<M> {
                 height,
             } => {
                 self.media.video_started(cluster, width, height);
+                if !cluster {
+                    self.main_started = true;
+                    if let Some(codec) = self.held_cluster.take() {
+                        self.media.prime_video(self.id, true, codec);
+                    }
+                }
             }
         }
     }
@@ -419,7 +429,11 @@ impl<M: AaMedia> Phone<M> {
     }
 
     fn push_video_sink(&mut self, cluster: bool, codec: VideoCodec) {
-        self.media.prime_video(self.id, cluster, codec);
+        if cluster && !self.main_started {
+            self.held_cluster = Some(codec);
+        } else {
+            self.media.prime_video(self.id, cluster, codec);
+        }
         let entry = json!({
             "ch": if cluster { ch::CLUSTER_VIDEO } else { ch::VIDEO },
             "id": self.media.video_feed(self.id, cluster),
@@ -598,6 +612,38 @@ mod tests {
             mic_device: "usb".into(),
             ..Default::default()
         }
+    }
+
+    #[tokio::test]
+    async fn the_cluster_plane_waits_for_the_main_stream() {
+        let mut r = rig(hevc(), false);
+        r.running(None).await;
+        r.phone(ch::CLUSTER_VIDEO, 0x8000, &[0x08, 0x07]);
+        assert_eq!(
+            r.event().await,
+            AaEvent::VideoCodec {
+                id: 7,
+                cluster: true,
+                codec: VideoCodec::H265
+            }
+        );
+        assert_eq!(
+            r.control().await,
+            json!({ "type": "sink", "feed": "/tmp/gst.feed", "video": [{ "ch": 19, "id": 7, "codec": "h265" }] })
+        );
+        assert_eq!(r.media.take(), [json!({ "primeVideo": false })]);
+
+        r.helper.control(&json!({ "type": "first-frame", "ch": 3 }));
+        r.event().await;
+        r.phone(4, 0x8000, &[0x08, 0x01]);
+        r.frame().await;
+        assert_eq!(
+            r.media.take(),
+            [
+                json!({ "videoStarted": [false, 1280, 720] }),
+                json!({ "primeVideo": true })
+            ]
+        );
     }
 
     #[tokio::test]
