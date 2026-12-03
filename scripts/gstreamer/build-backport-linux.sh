@@ -112,6 +112,7 @@ build_meson gst-plugins-bad1.0 gst-plugins-bad \
   -Dvideoparsers=enabled \
   -Dmpegtsdemux=enabled \
   -Dfaad=enabled \
+  -Daiff=enabled \
   -Dv4l2codecs=enabled \
   -Dkms=enabled \
   -Dva=enabled \

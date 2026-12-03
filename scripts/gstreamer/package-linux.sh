@@ -334,7 +334,15 @@ plugins=(
   libgstadaptivedemux2.so
   libgstsoup.so
   libgstisomp4.so
+  libgstmatroska.so
+  libgstavi.so
   libgstmpegtsdemux.so
+  libgstid3demux.so
+  libgstapetag.so
+  libgstwavparse.so
+  libgstaiff.so
+  libgstogg.so
+  libgstvorbis.so
 )
 
 for plugin in "${plugins[@]}"; do

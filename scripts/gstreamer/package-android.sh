@@ -54,7 +54,15 @@ plugins=(
   adaptivedemux2
   soup
   isomp4
+  matroska
+  avi
   mpegtsdemux
+  id3demux
+  apetag
+  wavparse
+  aiff
+  ogg
+  vorbis
 )
 
 # What gstreamer-rs binds, plus faad's own libraries.
