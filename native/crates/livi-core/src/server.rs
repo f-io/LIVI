@@ -13,7 +13,7 @@ use livi_core_proto::apply;
 use livi_core_proto::config::Config;
 use livi_core_proto::frame::{Decoder, FrameError, encode};
 use livi_core_proto::message::{Action, FromCore, MediaControl, ToCore};
-use livi_core_proto::state::NowPlaying;
+use livi_core_proto::state::{NowPlaying, Protocol};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::OwnedWriteHalf;
@@ -221,7 +221,8 @@ impl Core {
 
     fn phone_media(&self, control: MediaControl) {
         let play = matches!(control, MediaControl::Play | MediaControl::PlayPause);
-        let app = self.asks.router.phone_app().filter(|_| play);
+        let carplay = self.hub.watch().borrow().sessions.active == Some(Protocol::Carplay);
+        let app = self.asks.router.phone_app().filter(|_| play && carplay);
         let Some(url) = app.as_ref().and_then(music_url) else {
             let _ = self.asks.commands.send(UiCommand::Media(control));
             return;
