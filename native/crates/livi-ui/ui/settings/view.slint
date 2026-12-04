@@ -11,10 +11,11 @@ import { SelectBody, NumberBody, TextBody, ColorBody, SliderBody, PendingBody, P
 import { Focus, FocusZone } from "../focus.slint";
 import { SliderGrab } from "controls.slint";
 import { Keyboard, KeyboardMode, KeyboardPanel } from "../keyboard.slint";
+import { WheelBody, WheelData } from "wheels.slint";
 
-export { RowData, RowKind, PickData, KnobData }
+export { RowData, RowKind, PickData, KnobData, WheelData }
 
-export enum ScreenKind { list, select, number, text, color, slider, calibration, pending }
+export enum ScreenKind { list, select, number, text, color, slider, calibration, pending, wheels }
 
 export global SettingsState {
     in property <ScreenKind> kind;
@@ -52,6 +53,7 @@ export global SettingsState {
     in property <string> pending-name;
     in property <bool> cal-wedge;
     in property <[KnobData]> cal-knobs;
+    in property <[WheelData]> wheels;
     in property <image> reset-icon;
     in property <[int]> focus-rows;
     in property <bool> capture-open;
@@ -82,6 +84,7 @@ export global SettingsState {
     callback tool(int, int);
     callback capture(int);
     callback capture-cancel();
+    callback wheel-moved(int, int);
 }
 
 export component SettingsView inherits Rectangle {
@@ -316,6 +319,11 @@ export component SettingsView inherits Rectangle {
                         moved(i, v) => { SettingsState.cal-moved(i, v); }
                         released(i, v) => { SettingsState.cal-done(i, v); }
                         reset(i) => { SettingsState.cal-reset(i); }
+                    }
+                    if SettingsState.kind == ScreenKind.wheels: WheelBody {
+                        base: SettingsState.focus-base;
+                        wheels: SettingsState.wheels;
+                        moved(i, n) => { SettingsState.wheel-moved(i, n); }
                     }
                     if SettingsState.kind == ScreenKind.pending: PendingBody {
                         min-height: 120px;

@@ -4,6 +4,7 @@
 
 mod bindings;
 mod car;
+pub mod clock;
 mod devices;
 pub mod eq;
 pub mod files;
@@ -31,6 +32,7 @@ pub(crate) const DASH: &str = "—";
 #[derive(Debug, Clone, PartialEq)]
 pub enum Watch {
     LinkSpeed,
+    Clock,
     Act(Action),
 }
 

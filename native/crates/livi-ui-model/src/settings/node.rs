@@ -170,6 +170,13 @@ pub enum Kind {
     },
     Custom(CustomPage),
     BtDeviceList,
+    Clock(ClockPart),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClockPart {
+    Date,
+    Time,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -263,6 +270,10 @@ impl Node {
 
     pub fn custom(label: Label, path: &'static str, page: CustomPage) -> Self {
         Self::new(Kind::Custom(page), label, path)
+    }
+
+    pub fn clock(label: Label, path: &'static str, part: ClockPart) -> Self {
+        Self::new(Kind::Clock(part), label, path)
     }
 
     pub fn bt_device_list(label: Label, path: &'static str) -> Self {

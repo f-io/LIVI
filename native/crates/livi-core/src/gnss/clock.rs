@@ -9,6 +9,7 @@ use super::SET_TIME_HELPER;
 use super::info::{FixMode, GnssInfo};
 use crate::system::privileged::sudo;
 use livi_base::num::round_half_up;
+use livi_base::time::{Local, days_from_civil, from_local, local};
 
 const DRIFT_THRESHOLD_S: f64 = 2.0;
 const GROSS_DRIFT_S: f64 = 60.0;
@@ -93,21 +94,99 @@ impl Clock {
     }
 }
 
-pub async fn step(step: Step) {
+pub async fn set(epoch: i64) -> bool {
     // SAFETY: geteuid has no preconditions.
-    let stepped = if unsafe { libc::geteuid() } == 0 {
-        livi_base::time::set_clock(step.epoch)
+    if unsafe { libc::geteuid() } == 0 {
+        livi_base::time::set_clock(epoch)
             .inspect_err(|e| eprintln!("[clock] {e}"))
             .is_ok()
     } else if Path::new(SET_TIME_HELPER).exists() {
-        sudo(&[SET_TIME_HELPER, &step.epoch.to_string()]).await
+        sudo(&[SET_TIME_HELPER, &epoch.to_string()]).await
     } else {
         eprintln!(
-            "[clock] {SET_TIME_HELPER} missing, run the installer again to let GPS set the time"
+            "[clock] {SET_TIME_HELPER} missing, run the installer again to let LIVI set the time"
         );
-        return;
+        false
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Pick {
+    Date { year: i32, month: i32, day: i32 },
+    Time { hour: i32, minute: i32, second: i32 },
+}
+
+fn picked(at: i64, pick: Pick) -> Option<i64> {
+    match pick {
+        Pick::Date { year, month, day } => with_date(at, year, month, day),
+        Pick::Time {
+            hour,
+            minute,
+            second,
+        } => with_time(at, hour, minute, second),
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Held {
+    date: Option<Pick>,
+    time: Option<Pick>,
+}
+
+impl Held {
+    pub fn pick(&mut self, now: i64, pick: Pick) {
+        match pick {
+            Pick::Date { year, month, day } => {
+                let at = local(now);
+                self.date = ((at.year, at.month, at.day) != (year, month, day)).then_some(pick);
+            }
+            Pick::Time { .. } => self.time = Some(pick),
+        }
+    }
+
+    pub fn any(&self) -> bool {
+        self.date.is_some() || self.time.is_some()
+    }
+
+    pub fn take(&mut self, now: i64) -> Option<i64> {
+        if !self.any() {
+            return None;
+        }
+        [self.date.take(), self.time.take()]
+            .into_iter()
+            .flatten()
+            .try_fold(now, picked)
+    }
+}
+
+pub fn with_date(now: i64, year: i32, month: i32, day: i32) -> Option<i64> {
+    let month = month.clamp(1, 12);
+    let next = if month == 12 {
+        (year + 1, 1)
+    } else {
+        (year, month + 1)
     };
-    if stepped {
+    let days = days_from_civil(next.0.into(), next.1.into(), 1)
+        - days_from_civil(year.into(), month.into(), 1);
+    from_local(Local {
+        year,
+        month,
+        day: day.clamp(1, days as i32),
+        ..local(now)
+    })
+}
+
+pub fn with_time(now: i64, hour: i32, minute: i32, second: i32) -> Option<i64> {
+    from_local(Local {
+        hour: hour.clamp(0, 23),
+        minute: minute.clamp(0, 59),
+        second: second.clamp(0, 59),
+        ..local(now)
+    })
+}
+
+pub async fn step(step: Step) {
+    if set(step.epoch).await {
         println!(
             "[clock] system clock stepped by {:.1}s from GPS",
             step.drift_s
@@ -122,6 +201,66 @@ mod tests {
     use super::*;
     use crate::files::config_file::tests::TempDir;
     use crate::gnss::info::FixQuality;
+
+    #[test]
+    fn a_pick_back_to_now_is_no_change() {
+        let now = 1_780_000_000;
+        let at = local(now);
+        let mut held = Held::default();
+        held.pick(
+            now,
+            Pick::Date {
+                year: at.year,
+                month: at.month,
+                day: at.day,
+            },
+        );
+        assert!(!held.any());
+        held.pick(
+            now,
+            Pick::Date {
+                year: 2030,
+                month: 6,
+                day: 1,
+            },
+        );
+        held.pick(
+            now,
+            Pick::Time {
+                hour: 7,
+                minute: 45,
+                second: 30,
+            },
+        );
+        assert!(held.any());
+        held.pick(
+            now,
+            Pick::Date {
+                year: at.year,
+                month: at.month,
+                day: at.day,
+            },
+        );
+        assert!(held.any());
+        let set = local(held.take(now).unwrap());
+        assert_eq!(
+            (set.year, set.month, set.day, set.hour, set.minute),
+            (at.year, at.month, at.day, 7, 45)
+        );
+        assert!(!held.any());
+    }
+
+    #[test]
+    fn a_date_keeps_the_time_and_stays_in_its_month() {
+        let now = 1_764_838_800;
+        let was = local(now);
+        let at = local(with_date(now, 2027, 2, 31).unwrap());
+        assert_eq!((at.year, at.month, at.day), (2027, 2, 28));
+        assert_eq!((at.hour, at.minute), (was.hour, was.minute));
+        let at = local(with_time(now, 7, 45, 30).unwrap());
+        assert_eq!((at.hour, at.minute, at.second), (7, 45, 30));
+        assert_eq!((at.year, at.month, at.day), (was.year, was.month, was.day));
+    }
 
     const NOW: i64 = 1_800_000_000_000;
 

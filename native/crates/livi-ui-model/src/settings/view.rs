@@ -190,6 +190,10 @@ pub enum Screen {
         title: String,
         page: CustomPage,
     },
+    Wheels {
+        title: String,
+        wheels: Vec<custom::clock::Wheel>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -386,6 +390,7 @@ fn display(node: &Node, state: &Value, t: &Strings) -> String {
         Kind::Text { .. } | Kind::Color | Kind::KeyBinding { .. } => {
             raw.as_str().unwrap_or("").to_string()
         }
+        Kind::Clock(part) => custom::clock::shown(*part, custom::clock::now()),
         _ => String::new(),
     }
 }
@@ -468,6 +473,7 @@ impl Settings {
                     .iter()
                     .filter_map(|c| match c.kind {
                         Kind::Custom(page) => custom::watch(page),
+                        Kind::Clock(_) => Some(custom::Watch::Clock),
                         _ => None,
                     })
                     .collect()
@@ -586,6 +592,10 @@ impl Settings {
                 text: display(node, state, t),
             },
             Kind::Custom(page) => Screen::Custom { title, page: *page },
+            Kind::Clock(part) => Screen::Wheels {
+                title,
+                wheels: custom::clock::wheels(*part, custom::clock::now()),
+            },
             _ => return None,
         })
     }
@@ -708,6 +718,13 @@ impl Settings {
             &at(node.path, &state["config"]),
             number_value(stored),
         )))
+    }
+
+    pub fn clock(&self, stack: &[usize], at: &[usize]) -> Option<Change> {
+        let Kind::Clock(part) = self.node(stack)?.kind else {
+            return None;
+        };
+        custom::clock::action(part, at).map(Change::Act)
     }
 
     pub fn color_reset(&self, stack: &[usize]) -> Option<Change> {

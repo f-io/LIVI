@@ -42,6 +42,7 @@ enum Target {
     ColorSlider(i32),
     PageSlider,
     CalSlider(i32),
+    Wheel(usize),
     Artwork,
     Prev,
     PlayPause,
@@ -107,6 +108,7 @@ fn settings_targets(s: &SettingsState) -> Vec<Target> {
         ScreenKind::Calibration => {
             out.extend((0..s.get_cal_knobs().row_count() as i32).map(Target::CalSlider))
         }
+        ScreenKind::Wheels => out.extend((0..s.get_wheels().row_count()).map(Target::Wheel)),
         ScreenKind::Pending => {}
     }
     out
@@ -187,6 +189,7 @@ fn kind(t: Target) -> Focused {
         | Target::PageSlider
         | Target::CalSlider(_)
         | Target::Progress => Focused::Slider,
+        Target::Wheel(_) => Focused::Wheel,
         Target::Number => Focused::Number,
         Target::Text | Target::ColorHex => Focused::Text,
         _ => Focused::Plain,
@@ -332,6 +335,11 @@ fn adjust(ui: &AppWindow, target: Target, delta: i32) {
             }
         }
         Target::PageSlider => s.invoke_level_done((s.get_level() + d * LEVEL_STEP).clamp(0.0, 1.0)),
+        Target::Wheel(i) => {
+            if let Some(w) = s.get_wheels().row_data(i) {
+                s.invoke_wheel_moved(i as i32, w.at + delta);
+            }
+        }
         Target::CalSlider(i) => {
             if let Some(k) = s.get_cal_knobs().row_data(i as usize) {
                 s.invoke_cal_done(i, (k.level + d * LEVEL_STEP).clamp(0.0, 1.0));

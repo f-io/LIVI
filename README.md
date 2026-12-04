@@ -24,6 +24,15 @@ LIVI also comes as a fully embedded system on mainline Linux: [LIVI OS](LIVI-OS.
 - **Android Auto** (wired & wireless) on Linux, Mac and Android - wireless on Mac requires a LIVI Link
 - **AirPlay 2** audio streaming and Screen Mirroring on Linux, Mac and Android
 
+## Media Sources
+
+- **Phone**: carplay, android auto and AirPlay
+- **DAB+** and **FM** via USB RTL-SDR, see [DAB+ and FM](#dab-and-fm)
+- **CD**: audio CDs from a USB drive, track names and covers from MusicBrainz when online (Linux)
+- **USB**: music and video from USB drives
+- **Local**: music and video from the user's Music and Videos folders
+- **Line in**: any audio input, e.g. a USB sound card
+
 ## Native Apple CarPlay Ultra
 
 LIVI implements the CarPlay accessory side natively, wired and wireless, on Linux, macOS and Android. Wireless sessions run over LIVI's own Wi-Fi access point with Bluetooth pairing, wired sessions run directly over the USB cable (no OTG required).

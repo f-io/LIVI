@@ -4,8 +4,8 @@
 
 use super::video;
 use crate::settings::node::{
-    Choice, Condition, CustomPage, Label, Node, OnPick, OptionSource, OptionValue, Radio, Screen,
-    Shown, choice, number_choice,
+    Choice, ClockPart, Condition, CustomPage, Label, Node, OnPick, OptionSource, OptionValue,
+    Radio, Screen, Shown, choice, number_choice,
 };
 
 const MIN_HEIGHT: f64 = 200.0;
@@ -482,7 +482,6 @@ fn media_sources() -> Node {
                 .icon("audioInput")
                 .hidden(Condition::Matches(&[("lineInDevice", &[""])])),
             Node::checkbox(Label::new("media.cdSource", "CD"), "sourceCd").icon("sourceCd"),
-            Node::checkbox(Label::new("media.cdOnline", "CD info online"), "cdOnline").icon("wifi"),
             Node::checkbox(Label::new("media.usbSource", "USB"), "sourceUsb").icon("sourceUsb"),
             Node::checkbox(Label::new("media.localMedia", "Local"), "sourceLocal")
                 .icon("sourceLocal"),
@@ -799,9 +798,34 @@ pub fn schema() -> Node {
             .icon("language")
             .display_value()
             .page(Label::new("settings.language", "Language")),
+            Node::route(
+                "dateTime",
+                Label::new("settings.dateTime", "Date & Time"),
+                vec![
+                    Node::clock(Label::new("settings.date", "Date"), "date", ClockPart::Date)
+                        .display_value(),
+                    Node::clock(Label::new("settings.time", "Time"), "time", ClockPart::Time)
+                        .display_value(),
+                ],
+            )
+            .icon("dateTime")
+            .hidden(Condition::NotLinux),
             mfi(),
             crate::settings::schemas::dab::schema(),
             crate::settings::schemas::dab::fm_schema(),
+            Node::route(
+                "cd",
+                Label::new("media.cdSource", "CD"),
+                vec![
+                    Node::checkbox(
+                        Label::new("media.cdOnline", "Look up CD info online"),
+                        "cdOnline",
+                    )
+                    .icon("wifi"),
+                ],
+            )
+            .icon("sourceCd")
+            .hidden(Condition::NotLinux),
             gps(),
         ],
     )

@@ -1,0 +1,156 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
+import { Theme } from "../theme.slint";
+import { SliderGrab } from "controls.slint";
+import { Focus } from "../focus.slint";
+
+export struct WheelData {
+    items: [string],
+    at: int,
+}
+
+component Drum inherits Rectangle {
+    in property <[string]> items;
+    in property <int> at;
+    in property <bool> focused;
+    in property <bool> editing;
+    callback moved(int);
+
+    property <length> line: 44px;
+    property <length> offset: root.at * root.line;
+    property <length> start;
+    property <bool> dragging;
+    property <int> last: root.items.length - 1;
+
+    function pick(i: int) {
+        let n = clamp(i, 0, root.last);
+        root.offset = n * root.line;
+        root.moved(n);
+    }
+
+    changed at => {
+        if (!root.dragging) {
+            root.offset = root.at * root.line;
+        }
+    }
+
+    height: 5 * root.line;
+    border-radius: 8px;
+    border-width: root.editing ? 3px : root.focused ? 2px : 1px;
+    border-color: root.focused ? Theme.primary : Theme.divider;
+    background: Theme.paper;
+    clip: true;
+
+    Rectangle {
+        y: (parent.height - root.line) / 2;
+        height: root.line;
+        background: Theme.primary.with-alpha(0.15);
+    }
+    for item[i] in root.items: Text {
+        property <float> away: abs(i * root.line - root.offset) / root.line;
+        visible: self.away < 3;
+        y: (parent.height - root.line) / 2 + i * root.line - root.offset;
+        width: parent.width;
+        height: root.line;
+        text: item;
+        color: self.away < 0.5 ? Theme.text : Theme.text-secondary;
+        opacity: max(0.25, 1 - self.away * 0.3);
+        font-size: self.away < 0.5 ? 26px : 22px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.start = root.offset;
+                SliderGrab.held = true;
+            } else if (e.kind == PointerEventKind.up) {
+                SliderGrab.held = false;
+                if (root.dragging) {
+                    root.dragging = false;
+                    root.pick(round(root.offset / root.line));
+                } else {
+                    root.pick(root.at + round((self.mouse-y - self.height / 2) / root.line));
+                }
+            } else if (e.kind == PointerEventKind.cancel) {
+                SliderGrab.held = false;
+                root.dragging = false;
+                root.pick(round(root.offset / root.line));
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                let by = self.pressed-y - self.mouse-y;
+                if (root.dragging || abs(by) > 6px) {
+                    root.dragging = true;
+                    root.offset = clamp(root.start + by, 0, root.last * root.line);
+                }
+            }
+        }
+        scroll-event(e) => {
+            if (e.delta-y == 0) {
+                return reject;
+            }
+            root.pick(root.at + (e.delta-y < 0 ? 1 : -1));
+            accept
+        }
+    }
+}
+
+component Arrow inherits Rectangle {
+    in property <bool> down;
+    in property <bool> lit;
+    height: 24px;
+    Path {
+        width: 20px;
+        height: 10px;
+        viewbox-width: 20;
+        viewbox-height: 10;
+        stroke: root.lit ? Theme.highlight : Theme.text-disabled;
+        stroke-width: 3px;
+        commands: root.down ? "M 2 1 L 10 9 L 18 1" : "M 2 9 L 10 1 L 18 9";
+    }
+}
+
+component Wheel inherits VerticalLayout {
+    in property <[string]> items;
+    in property <int> at;
+    in property <bool> focused;
+    in property <bool> editing;
+    callback moved(int);
+
+    spacing: 6px;
+    Arrow {
+        lit: root.editing;
+    }
+    Drum {
+        items: root.items;
+        at: root.at;
+        focused: root.focused;
+        editing: root.editing;
+        moved(n) => { root.moved(n); }
+    }
+    Arrow {
+        down: true;
+        lit: root.editing;
+    }
+}
+
+export component WheelBody inherits HorizontalLayout {
+    in property <int> base;
+    in property <[WheelData]> wheels;
+    callback moved(int, int);
+
+    alignment: center;
+    spacing: 12px;
+    for w[i] in root.wheels: Wheel {
+        width: w.items.length > 0 && w.items[0].character-count > 2 ? 120px : 88px;
+        items: w.items;
+        at: w.at;
+        focused: Focus.main(root.base + i);
+        editing: Focus.editing && Focus.main(root.base + i);
+        moved(n) => { root.moved(i, n); }
+    }
+}

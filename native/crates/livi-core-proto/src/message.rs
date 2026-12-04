@@ -108,6 +108,16 @@ pub enum Action {
     StepClusterLayout {
         by: i32,
     },
+    SetDate {
+        year: i32,
+        month: i32,
+        day: i32,
+    },
+    SetTime {
+        hour: i32,
+        minute: i32,
+        second: i32,
+    },
     MoveClusterLayout {
         layout: String,
         by: i32,

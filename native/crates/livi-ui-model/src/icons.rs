@@ -52,6 +52,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("gpsDevice", "CableOutlined"),
     ("gpsBaudRate", "SpeedOutlined"),
     ("gpsInfo", "SatelliteAltOutlined"),
+    ("dateTime", "ScheduleOutlined"),
     ("gpsHwInfo", "DeveloperBoardOutlined"),
     ("devices", "SmartphoneOutlined"),
     ("general", "TuneOutlined"),

@@ -31,6 +31,46 @@ pub fn set_clock(_secs: i64) -> std::io::Result<()> {
     Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Local {
+    pub year: i32,
+    pub month: i32,
+    pub day: i32,
+    pub hour: i32,
+    pub minute: i32,
+    pub second: i32,
+}
+
+pub fn local(secs: i64) -> Local {
+    // SAFETY: an all-zero tm is valid, localtime_r only writes into it.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    // SAFETY: both pointers are valid for the call.
+    unsafe { libc::localtime_r(&(secs as _), &mut tm) };
+    Local {
+        year: tm.tm_year + 1900,
+        month: tm.tm_mon + 1,
+        day: tm.tm_mday,
+        hour: tm.tm_hour,
+        minute: tm.tm_min,
+        second: tm.tm_sec,
+    }
+}
+
+pub fn from_local(at: Local) -> Option<i64> {
+    // SAFETY: an all-zero tm is valid, every field mktime reads is set below.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    tm.tm_year = at.year - 1900;
+    tm.tm_mon = at.month - 1;
+    tm.tm_mday = at.day;
+    tm.tm_hour = at.hour;
+    tm.tm_min = at.minute;
+    tm.tm_sec = at.second;
+    tm.tm_isdst = -1;
+    // SAFETY: tm is a valid, initialised tm.
+    let secs = unsafe { libc::mktime(&mut tm) };
+    (secs != -1).then_some(secs as i64)
+}
+
 pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -55,6 +95,15 @@ pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_time_goes_back_to_the_same_second() {
+        let now = 1_764_838_800;
+        assert_eq!(from_local(local(now)), Some(now));
+        let mut later = local(now);
+        later.minute += 61;
+        assert_eq!(from_local(later), Some(now + 61 * 60));
+    }
 
     #[test]
     fn days_and_dates_map_both_ways() {

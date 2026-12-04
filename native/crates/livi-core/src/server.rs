@@ -26,6 +26,7 @@ use crate::devices::Shared;
 use crate::dongle::LinkSpeedViewer;
 use crate::files::config_file::ConfigFile;
 use crate::files::status_file::Activity;
+use crate::gnss::clock::Pick;
 use crate::hub::{Frame, Hub};
 use crate::line::LineAsk;
 use crate::local::FilesAsk;
@@ -232,6 +233,10 @@ impl Core {
         self.open_app(url);
     }
 
+    fn hold_clock(&self, pick: Pick) {
+        let _ = self.asks.commands.send(UiCommand::HoldClock(pick));
+    }
+
     fn local_video(&self) -> bool {
         self.hub.watch().borrow().files.video
     }
@@ -408,6 +413,22 @@ impl Core {
             }
             Action::StepClusterLayout { by } => {
                 let _ = self.asks.commands.send(UiCommand::StepClusterLayout(by));
+                Ok(())
+            }
+            Action::SetDate { year, month, day } => {
+                self.hold_clock(Pick::Date { year, month, day });
+                Ok(())
+            }
+            Action::SetTime {
+                hour,
+                minute,
+                second,
+            } => {
+                self.hold_clock(Pick::Time {
+                    hour,
+                    minute,
+                    second,
+                });
                 Ok(())
             }
             Action::MoveClusterLayout { layout, by } => {

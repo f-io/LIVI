@@ -206,6 +206,9 @@ pub(super) fn render_screen(c: &mut Controller, s: &SettingsState, state: &Value
     s.set_hue_label(c.strings.t("settings.colorHue", "Hue").into());
     s.set_saturation_label(c.strings.t("settings.colorSaturation", "Saturation").into());
     s.set_lightness_label(c.strings.t("settings.colorLightness", "Lightness").into());
+    if !matches!(screen, Screen::Wheels { .. }) {
+        c.wheels = None;
+    }
     match screen {
         Screen::List { title, rows } => {
             s.set_title(title.into());
@@ -330,6 +333,26 @@ pub(super) fn render_screen(c: &mut Controller, s: &SettingsState, state: &Value
                 s.set_cal_knobs(fresh);
             }
             s.set_kind(ScreenKind::Calibration);
+        }
+        Screen::Wheels { title, wheels } => {
+            s.set_title(title.into());
+            if c.wheels.is_none() {
+                c.wheels = Some(wheels.iter().map(|w| w.at).collect());
+                let data: Vec<WheelData> = wheels
+                    .into_iter()
+                    .map(|w| WheelData {
+                        items: ModelRc::from(Rc::new(VecModel::from(
+                            w.items
+                                .into_iter()
+                                .map(SharedString::from)
+                                .collect::<Vec<_>>(),
+                        ))),
+                        at: w.at as i32,
+                    })
+                    .collect();
+                s.set_wheels(ModelRc::from(Rc::new(VecModel::from(data))));
+            }
+            s.set_kind(ScreenKind::Wheels);
         }
         Screen::Custom { title, page } => {
             s.set_title(title.into());

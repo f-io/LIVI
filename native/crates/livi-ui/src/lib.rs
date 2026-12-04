@@ -387,7 +387,7 @@ fn reported(ui: &AppWindow, client: &Client, page: Page) {
     client.spectrum(page == Page::Media && ui.get_show_spectrum());
     media_ui::follow(ui);
     if page != Page::Settings {
-        settings_ui::leave(client);
+        settings_ui::leave(ui, client);
     }
     settle_projection_focus(ui);
 }

@@ -7,14 +7,28 @@ use super::*;
 impl Projection {
     pub(super) fn apply_settings(&mut self) {
         self.apply_due = None;
+        if let Some(at) = self.clock.take(now_s()) {
+            tokio::spawn(async move {
+                if crate::gnss::clock::set(at).await {
+                    println!("[clock] set by hand");
+                }
+            });
+        }
         self.take_effect(self.hub.config());
     }
 
     pub(super) fn apply_when_idle(&mut self) {
         let (config, applied) = (self.hub.config(), self.hub.applied_config());
         let next = apply::held(&config, &applied, !self.sessions.is_empty());
-        self.hub.update(|s| s.system.apply_pending = next != config);
+        let clock = self.clock.any();
+        self.hub
+            .update(|s| s.system.apply_pending = clock || next != config);
         self.apply_due = (next != applied).then(|| tokio::time::Instant::now() + APPLY_AFTER_QUIET);
+    }
+
+    pub(super) fn hold_clock(&mut self, pick: crate::gnss::clock::Pick) {
+        self.clock.pick(now_s(), pick);
+        self.apply_when_idle();
     }
 
     pub(super) fn apply_idle(&mut self) {
@@ -142,4 +156,8 @@ pub(super) fn local_video(files: &livi_core_proto::state::Files) -> Option<Video
         position_ms: f64::from(files.elapsed_ms),
         duration_ms: (files.duration_ms > 0).then(|| f64::from(files.duration_ms)),
     })
+}
+
+pub(super) fn now_s() -> i64 {
+    (livi_base::time::unix_ms() / 1000.0) as i64
 }

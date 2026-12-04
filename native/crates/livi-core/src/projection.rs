@@ -445,6 +445,7 @@ pub struct Projection {
     bye: Option<oneshot::Sender<()>>,
     activity: Option<watch::Sender<Activity>>,
     apply_due: Option<tokio::time::Instant>,
+    clock: crate::gnss::clock::Held,
     cluster: Cluster,
     themes: PathBuf,
     mfi_chip: PathBuf,
@@ -474,6 +475,7 @@ pub enum UiCommand {
     MoveClusterLayout(String, i32),
     ShowClusterLayout(String, bool),
     ApplySettings,
+    HoldClock(crate::gnss::clock::Pick),
     SelectDevice(String),
     ForgetDevice(String),
     CameraFound(bool),
@@ -673,6 +675,7 @@ impl Projection {
             bye: None,
             activity: None,
             apply_due: None,
+            clock: Default::default(),
             cluster,
             themes,
             mfi_chip,
@@ -790,6 +793,7 @@ impl Projection {
                         self.arrange_dashboard(self.cluster.switched(&layout, on));
                     }
                     UiCommand::ApplySettings => self.apply_settings(),
+                    UiCommand::HoldClock(pick) => self.hold_clock(pick),
                     UiCommand::SelectDevice(id) => self.select_device(&id),
                     UiCommand::ForgetDevice(id) => self.forget_device(&id),
                     UiCommand::CameraFound(found) => self.camera_found(found),

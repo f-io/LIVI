@@ -12,8 +12,10 @@ use livi_media::output::Output;
 use serde_json::json;
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use super::state::now_s;
 use super::*;
 use crate::files::config_file::tests::TempDir;
+use crate::gnss::clock::Pick;
 
 struct Rig {
     dir: TempDir,
@@ -2278,4 +2280,40 @@ async fn a_local_video_waits_for_park_and_shows_its_playback() {
     assert_eq!(now(&rig), (false, Some(4000.0)));
     rig.p.on_local_video(None);
     assert_eq!(now(&rig), (false, None));
+}
+
+#[tokio::test]
+async fn a_picked_clock_waits_for_apply() {
+    let mut rig = Rig::new();
+    let waiting = |rig: &Rig| rig.hub.watch().borrow().system.apply_pending;
+    assert!(!waiting(&rig));
+    let today = livi_base::time::local(now_s());
+    let back = Pick::Date {
+        year: today.year,
+        month: today.month,
+        day: today.day,
+    };
+    rig.p.hold_clock(Pick::Date {
+        year: 2030,
+        month: 6,
+        day: 1,
+    });
+    assert!(waiting(&rig));
+    rig.p.hold_clock(back);
+    assert!(!waiting(&rig), "the date back to today is no change");
+    rig.p.hold_clock(Pick::Time {
+        hour: 7,
+        minute: 45,
+        second: 30,
+    });
+    rig.p.hold_clock(Pick::Date {
+        year: 2030,
+        month: 6,
+        day: 1,
+    });
+    assert!(waiting(&rig));
+    rig.p.apply_idle();
+    assert!(waiting(&rig), "only apply sets the clock");
+    rig.p.hold_clock(back);
+    assert!(waiting(&rig), "a picked time always sets the seconds");
 }

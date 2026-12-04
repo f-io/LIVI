@@ -31,6 +31,7 @@ pub enum Zone {
 pub enum Focused {
     Plain,
     Slider,
+    Wheel,
     Number,
     Text,
 }
@@ -151,7 +152,7 @@ pub fn decide(code: &str, ctx: Context, config: &Value) -> Outcome {
     let in_main = ctx.zone == Zone::Main;
     let form = matches!(
         ctx.focused,
-        Focused::Slider | Focused::Number | Focused::Text
+        Focused::Slider | Focused::Wheel | Focused::Number | Focused::Text
     ) && in_main;
 
     if code == or(b("cycleSession"), "KeyS") && !ctx.repeat && !text_entry {
@@ -267,7 +268,7 @@ pub fn decide(code: &str, ctx: Context, config: &Value) -> Outcome {
     if in_main && (enter || select_down) {
         return match ctx.focused {
             Focused::Plain => Outcome::Activate,
-            Focused::Slider | Focused::Number | Focused::Text => {
+            Focused::Slider | Focused::Wheel | Focused::Number | Focused::Text => {
                 if ctx.editing {
                     Outcome::StopEditing
                 } else {
@@ -281,6 +282,9 @@ pub fn decide(code: &str, ctx: Context, config: &Value) -> Outcome {
         let delta = if left || up { -1 } else { 1 };
         return match ctx.focused {
             Focused::Slider if ctx.editing && (left || right) => Outcome::Adjust(delta),
+            Focused::Wheel if ctx.editing => {
+                Outcome::Adjust(if up || down { -delta } else { delta })
+            }
             Focused::Number if ctx.editing => {
                 if up || down {
                     Outcome::Adjust(-delta)
@@ -490,6 +494,20 @@ mod tests {
         c.first = true;
         assert_eq!(decide("ArrowLeft", c, &config()), Outcome::ToNav);
         assert_eq!(decide("ArrowRight", c, &config()), Outcome::Pager(1));
+    }
+
+    #[test]
+    fn wheels_turn_only_while_editing() {
+        let mut c = ctx(Zone::Main);
+        c.focused = Focused::Wheel;
+        assert_eq!(decide("ArrowDown", c, &config()), Outcome::MainStep(1));
+        assert_eq!(decide("Enter", c, &config()), Outcome::StartEditing);
+        c.editing = true;
+        assert_eq!(decide("ArrowUp", c, &config()), Outcome::Adjust(1));
+        assert_eq!(decide("ArrowDown", c, &config()), Outcome::Adjust(-1));
+        assert_eq!(decide("ArrowRight", c, &config()), Outcome::Adjust(1));
+        assert_eq!(decide("Enter", c, &config()), Outcome::StopEditing);
+        assert_eq!(decide("Backspace", c, &config()), Outcome::StopEditing);
     }
 
     #[test]
