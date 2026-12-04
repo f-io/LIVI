@@ -20,8 +20,12 @@ const CLUSTER_UID: &str = "b7e6c5a0-3333-4000-8000-000000000003";
 const RESOURCE_SCREEN: u64 = 1;
 const RESOURCE_AUDIO: u64 = 2;
 const TRANSFER_TAKE: u64 = 1;
+const TRANSFER_UNTAKE: u64 = 2;
 const PRIORITY_NICE_TO_HAVE: u64 = 100;
+const PRIORITY_USER_INITIATED: u64 = 500;
 const CONSTRAINT_ANYTIME: u64 = 100;
+const ENTITY_CONTROLLER: u64 = 1;
+const ENTITY_ACCESSORY: u64 = 2;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Insets {
@@ -97,22 +101,69 @@ fn num(v: i64) -> Value {
         .unwrap_or(Value::Real(v as f64))
 }
 
-fn resource(id: u64) -> Value {
+fn resource(id: u64, priority: u64) -> Value {
     dict([
         ("resourceID", Value::Int(id)),
         ("transferType", Value::Int(TRANSFER_TAKE)),
-        ("transferPriority", Value::Int(PRIORITY_NICE_TO_HAVE)),
+        ("transferPriority", Value::Int(priority)),
         ("takeConstraint", Value::Int(CONSTRAINT_ANYTIME)),
         ("borrowConstraint", Value::Int(CONSTRAINT_ANYTIME)),
         ("unborrowConstraint", Value::Int(CONSTRAINT_ANYTIME)),
     ])
 }
 
+fn change_modes(resource: Value) -> Value {
+    dict([
+        ("type", Value::String("changeModes".into())),
+        (
+            "params",
+            dict([("resources", Value::Array(vec![resource]))]),
+        ),
+    ])
+}
+
+pub fn take_audio() -> Value {
+    change_modes(resource(RESOURCE_AUDIO, PRIORITY_USER_INITIATED))
+}
+
+pub fn untake_audio() -> Value {
+    change_modes(dict([
+        ("resourceID", Value::Int(RESOURCE_AUDIO)),
+        ("transferType", Value::Int(TRANSFER_UNTAKE)),
+    ]))
+}
+
+pub fn phone_has_audio(resources: &[Value]) -> Option<bool> {
+    resources
+        .iter()
+        .find(|r| r.get("resourceID").and_then(Value::as_int) == Some(RESOURCE_AUDIO))
+        .and_then(|r| r.get("entity").and_then(Value::as_int))
+        .map(|e| e == ENTITY_CONTROLLER)
+}
+
 fn modes() -> Value {
     dict([
         (
             "resources",
-            Value::Array(vec![resource(RESOURCE_SCREEN), resource(RESOURCE_AUDIO)]),
+            Value::Array(vec![
+                resource(RESOURCE_SCREEN, PRIORITY_NICE_TO_HAVE),
+                resource(RESOURCE_AUDIO, PRIORITY_NICE_TO_HAVE),
+            ]),
+        ),
+        (
+            "initialPermanentEntity",
+            Value::Array(vec![
+                dict([
+                    ("permanentEntity", Value::Int(ENTITY_ACCESSORY)),
+                    ("resourceID", Value::Int(RESOURCE_SCREEN)),
+                    ("takeConstraint", Value::Int(CONSTRAINT_ANYTIME)),
+                    ("borrowConstraint", Value::Int(CONSTRAINT_ANYTIME)),
+                ]),
+                dict([
+                    ("permanentEntity", Value::Int(ENTITY_CONTROLLER)),
+                    ("resourceID", Value::Int(RESOURCE_AUDIO)),
+                ]),
+            ]),
         ),
         (
             "appStates",
@@ -577,6 +628,58 @@ pub(crate) mod tests {
         }
     }
 
+    fn first_resource(msg: &Value) -> &Value {
+        &msg.get("params")
+            .and_then(|p| p.get("resources"))
+            .and_then(Value::as_array)
+            .unwrap()[0]
+    }
+
+    #[test]
+    fn the_car_gives_the_audio_back_without_constraints() {
+        let give = untake_audio();
+        let audio = first_resource(&give);
+        assert_eq!(
+            audio.get("resourceID").and_then(Value::as_int),
+            Some(RESOURCE_AUDIO)
+        );
+        assert_eq!(
+            audio.get("transferType").and_then(Value::as_int),
+            Some(TRANSFER_UNTAKE)
+        );
+        assert!(audio.get("transferPriority").is_none());
+        assert!(audio.get("takeConstraint").is_none());
+    }
+
+    #[test]
+    fn the_car_takes_the_audio_and_sees_who_holds_it() {
+        let take = take_audio();
+        let audio = first_resource(&take);
+        assert_eq!(
+            audio.get("resourceID").and_then(Value::as_int),
+            Some(RESOURCE_AUDIO)
+        );
+        assert_eq!(
+            audio.get("transferType").and_then(Value::as_int),
+            Some(TRANSFER_TAKE)
+        );
+        let held = |entity| {
+            vec![
+                dict([
+                    ("resourceID", Value::Int(RESOURCE_SCREEN)),
+                    ("entity", Value::Int(ENTITY_ACCESSORY)),
+                ]),
+                dict([
+                    ("resourceID", Value::Int(RESOURCE_AUDIO)),
+                    ("entity", Value::Int(entity)),
+                ]),
+            ]
+        };
+        assert_eq!(phone_has_audio(&held(ENTITY_CONTROLLER)), Some(true));
+        assert_eq!(phone_has_audio(&held(ENTITY_ACCESSORY)), Some(false));
+        assert_eq!(phone_has_audio(&[]), None);
+    }
+
     #[test]
     fn mm_at_dpi_never_drops_to_zero() {
         assert_eq!(mm_at_dpi(1920, 160.0), 305);
@@ -838,6 +941,31 @@ pub(crate) mod tests {
             [1280, 680, 0, 0].map(Value::Int),
             "a larger safe area stays as set"
         );
+    }
+
+    #[test]
+    fn the_phone_owns_the_audio_for_good_when_the_session_starts() {
+        let info = build(&sample());
+        let owners = info
+            .get("modes")
+            .and_then(|m| m.get("initialPermanentEntity"))
+            .and_then(Value::as_array)
+            .unwrap();
+        let owner = |id| {
+            owners
+                .iter()
+                .find(|o| o.get("resourceID").and_then(Value::as_int) == Some(id))
+                .unwrap()
+        };
+        assert_eq!(
+            owner(RESOURCE_SCREEN).get("permanentEntity"),
+            Some(&Value::Int(ENTITY_ACCESSORY))
+        );
+        assert_eq!(
+            owner(RESOURCE_AUDIO).get("permanentEntity"),
+            Some(&Value::Int(ENTITY_CONTROLLER))
+        );
+        assert!(owner(RESOURCE_AUDIO).get("takeConstraint").is_none());
     }
 
     #[test]

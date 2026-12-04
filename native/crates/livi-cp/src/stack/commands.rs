@@ -34,6 +34,7 @@ impl<M: Media> Conn<M> {
             }
             "modesChanged" => {
                 self.modes_changed(&params);
+                self.take_audio_if_wanted().await;
                 if self.ctx.debug {
                     println!("[cpStack] modesChanged {params:?}");
                 }
@@ -105,7 +106,23 @@ impl<M: Media> Conn<M> {
         status(200)
     }
 
+    async fn take_audio_if_wanted(&mut self) {
+        if !self.car_wants_audio || self.event.is_none() {
+            return;
+        }
+        self.car_wants_audio = false;
+        println!("[cpStack] the car plays, it takes the audio from the phone");
+        self.send_event_command(&crate::info::take_audio()).await;
+    }
+
     pub(super) fn modes_changed(&mut self, params: &Value) {
+        if let Some(phone) = params
+            .get("resources")
+            .and_then(Value::as_array)
+            .and_then(crate::info::phone_has_audio)
+        {
+            self.phone_audio = phone;
+        }
         let Some(states) = params.get("appStates").and_then(Value::as_array) else {
             return;
         };
@@ -202,6 +219,17 @@ impl<M: Media> Conn<M> {
                     .await;
             }
             StackCmd::Media(index) => {
+                let play = matches!(
+                    index,
+                    hid::media_button::PLAY | hid::media_button::PLAY_PAUSE
+                );
+                if play && !self.phone_audio && !self.car_plays {
+                    println!(
+                        "[cpStack] play for the phone, the car gives the audio back and keeps the play"
+                    );
+                    self.send_event_command(&crate::info::untake_audio()).await;
+                    return;
+                }
                 self.send_hid(hid::MEDIA_HID_UID, &hid::media_report(index))
                     .await;
                 self.send_hid(hid::MEDIA_HID_UID, &hid::media_report(0))
@@ -356,6 +384,10 @@ impl<M: Media> Conn<M> {
                 };
                 let answers = state.set_radio(&radio);
                 self.to_vehicle_streams(answers);
+                let plays = radio.selected && radio.playing;
+                self.car_wants_audio = plays && (self.car_wants_audio || !self.car_plays);
+                self.car_plays = plays;
+                self.take_audio_if_wanted().await;
             }
             StackCmd::Stop => {}
         }

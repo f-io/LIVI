@@ -10,12 +10,12 @@
     "sha256": "b4e3e93557bb97d6207978c92e3a52f533a60cd3f0e9034a4253c080b83e872a"
   },
   "info": {
-    "len": 5378,
-    "sha256": "896f5665c94782258b749a33662df7103160fe405c2b56a265c6a80be79a31db"
+    "len": 5574,
+    "sha256": "b047c8c38b56a790e134eacc3f068deb1d22bc0a7ffa398f8ce0d0516cb16caf"
   },
   "infoNoAudio": {
-    "len": 2690,
-    "sha256": "fdbdccb35bdd972e71ee9dd95516e7f2cd684edd42f4036b69b1397238d7fe0c"
+    "len": 2870,
+    "sha256": "8dde81bbd455c81932b2f9d01967d48e6b165324c6115739a1f6cb88fcce998b"
   },
   "touch": "00016500cf02010003000400",
   "knob": "018104ff",
