@@ -43,14 +43,14 @@ pub enum Command {
 
 pub type Commands = mpsc::UnboundedReceiver<Command>;
 
-pub async fn next<A>(
+pub async fn next<A, B: From<A>>(
     asks: &mut mpsc::UnboundedReceiver<A>,
     cmds: &mut Commands,
-    from: impl Fn(Command) -> Option<A>,
-) -> Option<A> {
+    from: impl Fn(Command) -> Option<B>,
+) -> Option<B> {
     loop {
         tokio::select! {
-            ask = asks.recv() => return ask,
+            ask = asks.recv() => return ask.map(B::from),
             Some(cmd) = cmds.recv() => {
                 if let Some(ask) = from(cmd) {
                     return Some(ask);

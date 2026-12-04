@@ -33,10 +33,6 @@ pub fn in_band(khz: u32) -> bool {
     (LOWEST_KHZ..=HIGHEST_KHZ).contains(&khz) && (khz - LOWEST_KHZ).is_multiple_of(STEP_KHZ)
 }
 
-pub fn mhz(khz: u32) -> String {
-    format!("{}.{}", khz / 1000, khz % 1000 / 100)
-}
-
 /// A seek runs round the band.
 pub fn seek_next(khz: u32, up: bool) -> u32 {
     match up {
@@ -181,6 +177,7 @@ pub fn merged(own: &[FmStation], mut found: Vec<FmStation>) -> Vec<FmStation> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::radio::mhz;
 
     fn station(khz: u32, pi: Option<u16>) -> FmStation {
         FmStation {

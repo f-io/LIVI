@@ -493,7 +493,7 @@ impl Thread {
         self.send(Radio::Progress(
             Band::Fm,
             DabScan {
-                channel: fm::mhz(khz),
+                channel: super::mhz(khz),
                 done: index as u32,
                 total: fm::count() as u32,
                 found: 0,
@@ -647,7 +647,7 @@ impl Thread {
                 let noise_db = self.fm.measured().noise_db;
                 println!(
                     "[radio] {} MHz: {:?} {noise_db:.0} dB",
-                    fm::mhz(khz),
+                    super::mhz(khz),
                     station.name
                 );
                 self.send(Radio::FmFound { station, noise_db });

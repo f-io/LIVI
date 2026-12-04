@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::sync::mpsc as std_mpsc;
 
 use base64::Engine;
-use livi_core_proto::state::{Dab, DabScan, DabStation, Fm, FmStation, State};
+use livi_core_proto::message::MediaControl;
+use livi_core_proto::state::{Dab, DabScan, DabStation, Fm, FmStation, NowPlaying, State};
 use livi_dab::CHANNELS;
 use livi_fm::Rds;
 use livi_media::output::Output;
@@ -99,7 +100,14 @@ pub async fn run(
     loop {
         tokio::select! {
             ask = media::next(&mut asks, &mut cmds, |c| Some(from_command(c, &hub))) => {
-                let Some(ask) = ask else { return };
+                let ask = match ask {
+                    Some(Ask::Outside(ask)) => ask,
+                    Some(Ask::Duck { level, ramp_ms }) => {
+                        audio.duck(&gst, level, ramp_ms);
+                        continue;
+                    }
+                    None => return,
+                };
                 let s = state.borrow().clone();
                 if matches!(
                     ask,
@@ -132,7 +140,6 @@ pub async fn run(
                         hub.update(|s| quiet(&mut s.dab, &mut s.fm));
                     }
                     RadioAsk::Pause => out.pause(&mut audio),
-                    RadioAsk::Duck { level, ramp_ms } => audio.duck(&gst, level, ramp_ms),
                     RadioAsk::Play(station) => {
                         band = station.band;
                         out.play(&mut audio, &s, station);
@@ -543,22 +550,53 @@ impl Out {
     }
 }
 
-fn from_command(cmd: Command, hub: &Hub) -> RadioAsk {
+pub fn now(s: &State) -> Option<NowPlaying> {
+    if s.fm.active {
+        Some(super::fm_now(&s.fm))
+    } else if s.dab.active {
+        Some(super::dab_now(&s.dab))
+    } else {
+        None
+    }
+}
+
+enum Ask {
+    Outside(RadioAsk),
+    Duck { level: f64, ramp_ms: u32 },
+}
+
+impl From<RadioAsk> for Ask {
+    fn from(ask: RadioAsk) -> Self {
+        Ask::Outside(ask)
+    }
+}
+
+fn control_ask(control: MediaControl, playing: bool) -> RadioAsk {
+    match control {
+        MediaControl::Next => RadioAsk::Step(1),
+        MediaControl::Prev => RadioAsk::Step(-1),
+        MediaControl::Pause => RadioAsk::Pause,
+        MediaControl::PlayPause if playing => RadioAsk::Pause,
+        MediaControl::PlayPause | MediaControl::Play => RadioAsk::Resume(None),
+    }
+}
+
+fn from_command(cmd: Command, hub: &Hub) -> Ask {
     match cmd {
         Command::Media(control) => {
             let state = hub.watch();
             let s = state.borrow();
-            super::control_ask(control, s.dab.playing || s.fm.playing)
+            Ask::Outside(control_ask(control, s.dab.playing || s.fm.playing))
         }
-        Command::Stop => RadioAsk::Stop,
-        Command::Duck { level, ramp_ms } => RadioAsk::Duck { level, ramp_ms },
+        Command::Stop => Ask::Outside(RadioAsk::Stop),
+        Command::Duck { level, ramp_ms } => Ask::Duck { level, ramp_ms },
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::radio::{control_ask, takes_keys};
+    use crate::radio::takes_keys;
 
     fn media_ask(
         dab: &Dab,
@@ -568,7 +606,6 @@ mod tests {
     ) -> Option<RadioAsk> {
         takes_keys(dab, fm, phone).then(|| control_ask(control, dab.playing || fm.playing))
     }
-    use livi_core_proto::message::MediaControl;
     use livi_core_proto::state::Protocol;
 
     fn dab_station(id: u32) -> DabStation {

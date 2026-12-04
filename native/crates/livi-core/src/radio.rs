@@ -15,12 +15,11 @@ mod receiver;
 #[cfg(all(usb_host, feature = "sdr"))]
 mod thread;
 
-use livi_core_proto::message::MediaControl;
-use livi_core_proto::state::{Dab, Fm, FmStation, MediaCaps, NowPlaying, Player, Protocol, State};
+use livi_core_proto::state::{Dab, Fm, FmStation, MediaCaps, NowPlaying, Player, Protocol};
 use tokio::sync::mpsc;
 
 #[cfg(all(usb_host, feature = "sdr"))]
-pub use receiver::run;
+pub use receiver::{now, run};
 
 /// One stick, so one band at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,10 +77,6 @@ pub enum RadioAsk {
         station: Station,
         by: i32,
     },
-    Duck {
-        level: f64,
-        ramp_ms: u32,
-    },
 }
 
 pub type RadioAsks = mpsc::UnboundedReceiver<RadioAsk>;
@@ -98,18 +93,12 @@ pub fn takes_keys(dab: &Dab, fm: &Fm, phone: Option<Protocol>) -> bool {
     }
 }
 
-pub fn control_ask(control: MediaControl, playing: bool) -> RadioAsk {
-    match control {
-        MediaControl::Next => RadioAsk::Step(1),
-        MediaControl::Prev => RadioAsk::Step(-1),
-        MediaControl::Pause => RadioAsk::Pause,
-        MediaControl::PlayPause if playing => RadioAsk::Pause,
-        MediaControl::PlayPause | MediaControl::Play => RadioAsk::Resume(None),
-    }
+pub fn mhz(khz: u32) -> String {
+    format!("{}.{}", khz / 1000, khz % 1000 / 100)
 }
 
-fn mhz(khz: u32) -> String {
-    format!("{} MHz", fm::mhz(khz))
+fn mhz_label(khz: u32) -> String {
+    format!("{} MHz", mhz(khz))
 }
 
 fn named(name: &str) -> Option<String> {
@@ -119,7 +108,7 @@ fn named(name: &str) -> Option<String> {
 }
 
 pub fn fm_name(st: &FmStation) -> String {
-    named(&st.name).unwrap_or_else(|| mhz(st.khz))
+    named(&st.name).unwrap_or_else(|| mhz_label(st.khz))
 }
 
 fn some(s: String) -> Option<String> {
@@ -167,26 +156,16 @@ pub fn fm_now(fm: &Fm) -> NowPlaying {
         .as_deref()
         .and_then(named)
         .or_else(|| listed.map(fm_name))
-        .or_else(|| khz.map(mhz))
+        .or_else(|| khz.map(mhz_label))
         .unwrap_or_default();
     let (title, artist) = heard(name, &fm.text);
     NowPlaying {
         title,
         artist,
-        album: khz.map(mhz),
+        album: khz.map(mhz_label),
         playing: Some(fm.playing),
         player: Some(Player::Fm),
         can: STEPS,
         ..Default::default()
-    }
-}
-
-pub fn now(s: &State) -> Option<NowPlaying> {
-    if s.fm.active {
-        Some(fm_now(&s.fm))
-    } else if s.dab.active {
-        Some(dab_now(&s.dab))
-    } else {
-        None
     }
 }
