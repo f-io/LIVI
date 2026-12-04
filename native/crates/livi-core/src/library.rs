@@ -90,6 +90,7 @@ fn stamp(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
+#[cfg(not(target_os = "android"))]
 fn user_dir(dirs: &str, var: &str, home: &Path) -> Option<PathBuf> {
     let value = dirs
         .lines()
@@ -102,6 +103,17 @@ fn user_dir(dirs: &str, var: &str, home: &Path) -> Option<PathBuf> {
     (path.is_absolute() && path != home).then_some(path)
 }
 
+#[cfg(target_os = "android")]
+fn local_roots() -> Vec<PathBuf> {
+    let shared = Path::new("/storage/self/primary");
+    let mut roots = vec![shared.join("Music")];
+    if cfg!(feature = "video-files") {
+        roots.push(shared.join("Movies"));
+    }
+    roots
+}
+
+#[cfg(not(target_os = "android"))]
 fn local_roots() -> Vec<PathBuf> {
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
         return Vec::new();
@@ -321,7 +333,26 @@ fn disc_tracks(dev: &Path) -> Option<u32> {
     Some(u32::from(toc[1].saturating_sub(toc[0])) + 1)
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(target_os = "android")]
+fn mounted() -> Vec<Found> {
+    let Ok(read) = std::fs::read_dir("/storage") else {
+        return Vec::new();
+    };
+    read.flatten()
+        .filter(|e| !matches!(e.file_name().to_str(), Some("emulated" | "self")))
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| Found {
+            kind: VolumeKind::Removable,
+            name: String::new(),
+            path: e.path(),
+            tracks: 0,
+            stamp: None,
+            settling: false,
+        })
+        .collect()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
 fn mounted() -> Vec<Found> {
     Vec::new()
 }

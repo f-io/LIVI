@@ -4,6 +4,7 @@
 
 package dev.fio.livi;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -18,6 +19,10 @@ import android.view.KeyEvent;
 import java.nio.ByteBuffer;
 
 final class LiviMedia {
+    static final String[] PERMISSIONS = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            ? new String[] {Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO}
+            : new String[] {Manifest.permission.READ_EXTERNAL_STORAGE};
+
     private static final int PLAY_PAUSE = 0;
     private static final int PLAY = 1;
     private static final int PAUSE = 2;

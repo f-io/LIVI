@@ -111,6 +111,7 @@ public class LiviActivity extends NativeActivity {
             }
         }
         wanted.add(Manifest.permission.RECORD_AUDIO);
+        wanted.addAll(Arrays.asList(LiviMedia.PERMISSIONS));
         requestPermissions(wanted.toArray(new String[0]), PERMISSIONS_REQUEST);
         LiviLocation.start(this);
         stage = new FrameLayout(this);
