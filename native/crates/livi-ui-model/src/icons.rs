@@ -89,6 +89,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("systemSounds", "NotificationsNoneOutlined"),
     ("audioOutput", "SpeakerOutlined"),
     ("audioInput", "MicNoneOutlined"),
+    ("lineInDevice", "CableOutlined"),
     ("samplingFrequency", "EqualizerOutlined"),
     ("volumeLink", "LinkOutlined"),
     ("equalizer", "GraphicEqOutlined"),
