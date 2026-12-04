@@ -4,6 +4,18 @@
 
 import { RoundButton } from "media_parts.slint";
 import { Progress } from "media.slint";
+import { Theme } from "theme.slint";
+
+export component VideoHeld inherits Rectangle {
+    background: Theme.background;
+
+    Image {
+        source: @image-url("icons/TvOffOutlined.svg");
+        width: min(root.width, root.height) * 0.15;
+        height: self.width;
+        colorize: Theme.text-secondary;
+    }
+}
 
 export component VideoControls inherits Rectangle {
     in property <bool> playing;

@@ -15,13 +15,12 @@ use livi_media::output::Output;
 use tokio::sync::{mpsc, watch};
 
 use super::audio::Audio;
-use super::focus::{Focus, Turn};
 use super::list::{hidden_last, merged, move_station, star, step_target};
 use super::thread::{Cmd, Radio, Tuning};
 use super::{Band, RadioAsk, RadioAsks, Station, dab, fm, list, thread};
 use crate::files::state_files::{Sdr, load_sdr, save_sdr};
-use crate::files::status_file::Activity;
 use crate::hub::Hub;
+use crate::media::{self, Command, Commands, Kind, Router};
 
 fn tuning(state: &State) -> Tuning {
     let c = &state.config;
@@ -60,7 +59,8 @@ pub async fn run(
     hub: Arc<Hub>,
     gst: Output,
     mut asks: RadioAsks,
-    mut activity: watch::Receiver<Activity>,
+    mut cmds: Commands,
+    router: Arc<Router>,
     user_data: PathBuf,
     resume: Option<Band>,
 ) {
@@ -95,18 +95,17 @@ pub async fn run(
     let mut found = Found::default();
     let mut band = resume.unwrap_or(Band::Dab);
     let mut resume = resume.is_some();
-    let mut focus = Focus::default();
 
     loop {
         tokio::select! {
-            ask = asks.recv() => {
+            ask = media::next(&mut asks, &mut cmds, |c| Some(from_command(c, &hub))) => {
                 let Some(ask) = ask else { return };
                 let s = state.borrow().clone();
-                if !matches!(
+                if matches!(
                     ask,
-                    RadioAsk::Duck { .. } | RadioAsk::Favorite { .. } | RadioAsk::Hide { .. } | RadioAsk::Move { .. }
+                    RadioAsk::Scan(_) | RadioAsk::Play(_) | RadioAsk::Resume(_) | RadioAsk::Seek { .. } | RadioAsk::Step(_)
                 ) {
-                    focus.let_go();
+                    router.started(Kind::Radio);
                 }
                 match ask {
                     RadioAsk::Scan(b) => {
@@ -172,6 +171,7 @@ pub async fn run(
                     Radio::Receiver(name) => {
                         hub.update(|s| s.dab.receiver = name);
                         if std::mem::take(&mut resume) {
+                            router.started(Kind::Radio);
                             let s = state.borrow().clone();
                             out.resume(&mut audio, &s, band);
                         }
@@ -270,24 +270,6 @@ pub async fn run(
                             }
                         });
                     }
-                }
-            }
-            changed = activity.changed() => {
-                if changed.is_err() {
-                    return;
-                }
-                let now = *activity.borrow_and_update();
-                let s = state.borrow().clone();
-                match focus.next(now, s.dab.playing || s.fm.playing) {
-                    Some(Turn::Pause) => {
-                        println!("[radio] paused for the phone");
-                        out.pause(&mut audio);
-                    }
-                    Some(Turn::Resume) => {
-                        println!("[radio] back after the phone");
-                        out.resume(&mut audio, &s, band);
-                    }
-                    None => {}
                 }
             }
             changed = state.changed() => {
@@ -561,10 +543,31 @@ impl Out {
     }
 }
 
+fn from_command(cmd: Command, hub: &Hub) -> RadioAsk {
+    match cmd {
+        Command::Media(control) => {
+            let state = hub.watch();
+            let s = state.borrow();
+            super::control_ask(control, s.dab.playing || s.fm.playing)
+        }
+        Command::Stop => RadioAsk::Stop,
+        Command::Duck { level, ramp_ms } => RadioAsk::Duck { level, ramp_ms },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::radio::media_ask;
+    use crate::radio::{control_ask, takes_keys};
+
+    fn media_ask(
+        dab: &Dab,
+        fm: &Fm,
+        phone: Option<Protocol>,
+        control: MediaControl,
+    ) -> Option<RadioAsk> {
+        takes_keys(dab, fm, phone).then(|| control_ask(control, dab.playing || fm.playing))
+    }
     use livi_core_proto::message::MediaControl;
     use livi_core_proto::state::Protocol;
 

@@ -41,12 +41,7 @@ impl Projection {
     }
 
     pub(super) fn duck_beside(&self, level: f64, ramp_ms: u32) {
-        if let Some(radio) = &self.radio {
-            let _ = radio.send(crate::radio::RadioAsk::Duck { level, ramp_ms });
-        }
-        if let Some(line) = &self.line {
-            let _ = line.send(crate::line::LineAsk::Duck { level, ramp_ms });
-        }
+        self.router.duck(level, ramp_ms);
         if let Some(airplay) = &self.ap_audio {
             airplay.duck(level, ramp_ms);
         }

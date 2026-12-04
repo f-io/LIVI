@@ -64,6 +64,10 @@ impl UrlPlay for Shown<UrlPlayer> {
     fn status(&self) -> UrlStatus {
         UrlPlayer::status(&self.view)
     }
+
+    fn take_tags(&self) -> Option<livi_output_proto::audio::FileTags> {
+        UrlPlayer::take_tags(&self.view)
+    }
 }
 
 impl Shown<CameraPlayer> {

@@ -1720,16 +1720,33 @@ fn radio_app_commands_are_answered_and_handed_on() {
         state.take_radio_commands(),
         vec![
             RadioCommand::Tune(RadioBand::Dab, "d220".into()),
-            RadioCommand::Play,
-            RadioCommand::Pause,
-            RadioCommand::Next,
-            RadioCommand::Previous,
-            RadioCommand::Source(RadioBand::Dab),
+            RadioCommand::Play(Source::Dab),
+            RadioCommand::Pause(Source::Dab),
+            RadioCommand::Next(Source::Dab),
+            RadioCommand::Previous(Source::Dab),
+            RadioCommand::Source(Source::Dab),
             RadioCommand::TuneFrequency(94_800),
             RadioCommand::Tune(RadioBand::Fm, "x".into()),
         ]
     );
     assert!(state.take_radio_commands().is_empty());
+}
+
+#[test]
+fn a_play_without_a_source_goes_to_the_last_car_source() {
+    let mut state = VehicleState::new(false, "9.5.0", "2026-10-15 14:30");
+    state.set_radio(&Radio {
+        source: Source::Cd,
+        ..Radio::default()
+    });
+    state.handle(
+        Lane::Normal,
+        &command("controlRequest", by_iid(&[(4360, Value::Null)])),
+    );
+    assert_eq!(
+        state.take_radio_commands(),
+        vec![RadioCommand::Play(Source::Cd)]
+    );
 }
 
 #[test]
@@ -1785,6 +1802,11 @@ fn the_radio_reaches_the_phone_as_updates() {
             current: Some("99100".into()),
         },
         band: RadioBand::Dab,
+        source: Source::Dab,
+        cd: true,
+        aux: false,
+        usb: false,
+        media: false,
         frequency: Some(99_100),
         title: "Lesart".into(),
         artist: "Dlf Kultur".into(),
@@ -1806,6 +1828,12 @@ fn the_radio_reaches_the_phone_as_updates() {
     assert_eq!(value(FM_DISABLED), Some(&Value::Bool(false)));
     assert_eq!(value(FM_FREQUENCY), Some(&Value::Int(99_100)));
     assert_eq!(value(NOW_PLAYING_SOURCE), Some(&Value::str("DAB")));
+    assert_eq!(
+        state.values.get(&4131),
+        Some(&Value::Bool(false)),
+        "cd present"
+    );
+    assert_eq!(state.values.get(&4147), Some(&Value::Bool(true)), "no aux");
     let fm = value(FM_ITEMS).and_then(Value::as_array).unwrap();
     assert_eq!(
         fm[0].get("mediaItemType").and_then(Value::as_str),
@@ -1882,6 +1910,7 @@ fn the_radio_reaches_the_phone_as_updates() {
     );
     let on_fm = Radio {
         band: RadioBand::Fm,
+        source: Source::Fm,
         ..radio
     };
     let switched = state.set_radio(&on_fm);

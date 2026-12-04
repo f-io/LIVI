@@ -135,6 +135,7 @@
     "uiZoom": "UI Zoom",
     "audio": "Audio",
     "media": "Media",
+    "mediaSources": "Sources",
     "huVolume": "Head Unit",
     "huVolumeLinkSystem": "Link Head Unit to System Volume",
     "music": "Music",
@@ -404,13 +405,19 @@
     "dabSource": "DAB+",
     "fmSource": "FM",
     "lineSource": "AUX",
+    "cdSource": "CD",
+    "usbSource": "USB",
+    "localMedia": "Local",
+    "cdTrack": "Track {{n}}",
+    "cdTracks": "{{count}} tracks",
     "noFmStations": "No stations yet, scan under Settings > General > FM",
     "stationList": "Station list",
     "favorite": "Favorite",
     "noStations": "No stations yet, scan under Settings > General > DAB+",
     "hideStation": "Hide station",
     "showStation": "Show station",
-    "noArtwork": "No Artwork"
+    "noArtwork": "No Artwork",
+    "noFiles": "No music here"
   },
   "camera": {
     "noCamera": "No camera found"

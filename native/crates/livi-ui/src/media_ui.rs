@@ -8,12 +8,15 @@ use std::time::{Duration, Instant};
 
 use livi_core_client::Client;
 use livi_core_proto::message::{Action, MediaControl};
-use livi_core_proto::state::Line;
+use livi_core_proto::state::{Cd, Files, Line, Player, Repeat};
 use livi_ui_model::media::{Guess, Playback, Pressed, Station};
+use livi_ui_model::sources::{self, Entry, Kind, Source};
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 
 use crate::media::{EMPTY, MediaView, Pixels, RadioView, Radios};
-use crate::{AppWindow, DabState, MediaSource, MediaText, Page, Press, StationData};
+use crate::{
+    AppWindow, DabState, FileEntry, MediaSource, MediaText, Page, Press, SourceData, StationData,
+};
 
 const UI_INTERVAL: Duration = Duration::from_millis(120);
 const FLASH: Duration = Duration::from_millis(140);
@@ -26,6 +29,8 @@ struct Live {
     duration_ms: f64,
     radios: Option<Radios>,
     line: Line,
+    cd: Cd,
+    files: Files,
     on_air: Option<MediaSource>,
     media_playing: Option<(bool, bool)>,
     silent: bool,
@@ -36,6 +41,10 @@ struct Live {
     rows: Option<Rows>,
     meta: Option<(String, String, String, f64)>,
     art: Option<Pixels>,
+    track_art: Option<(Player, Pixels)>,
+    sources: Vec<Source>,
+    current: Option<Source>,
+    wanted: Option<String>,
 }
 
 struct Rows {
@@ -66,7 +75,8 @@ fn tick(ui: &AppWindow) {
             l.picked = None;
             ui.global::<DabState>().set_picked(-1);
         }
-        let playing = shown.playing || radio_playing || l.line.playing;
+        let playing =
+            shown.playing || radio_playing || l.line.playing || l.cd.playing || l.files.playing;
         let media = (playing, playing && !l.silent);
         let emit = (l.media_playing != Some(media)).then(|| {
             l.media_playing = Some(media);
@@ -107,6 +117,10 @@ pub fn silent(ui: &AppWindow, on: bool) {
 }
 
 pub fn apply_media(ui: &AppWindow, client: Option<&Client>, mut m: MediaView) {
+    if let Some(art) = m.track_art.take() {
+        LIVE.with_borrow_mut(|l| l.track_art = art);
+        render_track(ui);
+    }
     let plain = |s: &str| {
         if s == EMPTY {
             String::new()
@@ -179,6 +193,12 @@ pub fn apply_media(ui: &AppWindow, client: Option<&Client>, mut m: MediaView) {
 }
 
 fn on_air(l: &Live) -> Option<MediaSource> {
+    if l.cd.active {
+        return Some(MediaSource::Cd);
+    }
+    if l.files.active {
+        return Some(MediaSource::Files);
+    }
     if l.line.active {
         return Some(MediaSource::Line);
     }
@@ -196,7 +216,7 @@ pub fn apply_radio(ui: &AppWindow, r: Radios) {
     let before = path(ui);
     ui.global::<DabState>().set_receiver(r.dab.radio.receiver);
     LIVE.with_borrow_mut(|l| l.radios = Some(r));
-    settle(ui, before);
+    settle(ui, &before);
 }
 
 pub fn apply_line(ui: &AppWindow, line: Line) {
@@ -204,11 +224,315 @@ pub fn apply_line(ui: &AppWindow, line: Line) {
     let d = ui.global::<DabState>();
     d.set_line_in(line.available);
     d.set_line_playing(line.playing);
-    if !line.available && d.get_view() == MediaSource::Line {
-        d.set_view(MediaSource::Phone);
-    }
     LIVE.with_borrow_mut(|l| l.line = line);
-    settle(ui, before);
+    settle(ui, &before);
+}
+
+pub fn apply_cd(ui: &AppWindow, cd: Cd) {
+    let before = path(ui);
+    LIVE.with_borrow_mut(|l| l.cd = cd);
+    render_track(ui);
+    render_sources(ui);
+    settle(ui, &before);
+}
+
+pub fn apply_files(ui: &AppWindow, files: Files) {
+    let before = path(ui);
+    let d = ui.global::<DabState>();
+    let folder = files.folder.clone().unwrap_or_default();
+    let entries: Vec<FileEntry> = folder
+        .entries
+        .iter()
+        .map(|e| FileEntry {
+            name: e.name.as_str().into(),
+            folder: e.folder,
+            video: e.video,
+            playing: files.file.as_deref() == Some(e.path.as_str()),
+        })
+        .collect();
+    d.set_entries(ModelRc::from(Rc::new(VecModel::from(entries))));
+    d.set_folder_up(folder.parent.is_some());
+    ui.set_local_video(files.video);
+    LIVE.with_borrow_mut(|l| l.files = files);
+    render_track(ui);
+    render_sources(ui);
+    settle(ui, &before);
+}
+
+struct Track {
+    loaded: bool,
+    active: bool,
+    playing: bool,
+    elapsed_ms: u32,
+    duration_ms: u32,
+    shuffle: bool,
+    repeat: Repeat,
+    player: Player,
+}
+
+fn shown_track(l: &Live, files: bool) -> Track {
+    if files {
+        let f = &l.files;
+        Track {
+            loaded: f.file.is_some(),
+            active: f.active,
+            playing: f.playing,
+            elapsed_ms: f.elapsed_ms,
+            duration_ms: f.duration_ms,
+            shuffle: f.shuffle,
+            repeat: f.repeat,
+            player: Player::Files,
+        }
+    } else {
+        let c = &l.cd;
+        Track {
+            loaded: true,
+            active: c.active,
+            playing: c.playing,
+            elapsed_ms: c.elapsed_ms,
+            duration_ms: c.duration_ms,
+            shuffle: c.shuffle,
+            repeat: c.repeat,
+            player: Player::Cd,
+        }
+    }
+}
+
+fn pick(files: bool, cd: Action, file: Action) -> Action {
+    if files { file } else { cd }
+}
+
+fn render_track(ui: &AppWindow) {
+    let d = ui.global::<DabState>();
+    let files = d.get_view() == MediaSource::Files;
+    let (t, art) = LIVE.with_borrow(|l| {
+        let t = shown_track(l, files);
+        let art = l
+            .track_art
+            .as_ref()
+            .filter(|a| a.0 == t.player)
+            .map(|a| a.1.clone());
+        (t, art)
+    });
+    d.set_track_active(t.active);
+    d.set_track_playing(t.playing);
+    d.set_track_elapsed_ms(t.elapsed_ms as f32);
+    d.set_track_total_ms(t.duration_ms as f32);
+    d.set_track_shuffle(t.shuffle);
+    d.set_track_repeat(match t.repeat {
+        Repeat::Off => 0,
+        Repeat::All => 1,
+        Repeat::One => 2,
+    });
+    d.set_track_has_art(art.is_some());
+    if let Some(art) = art {
+        d.set_track_art(Image::from_rgba8(art));
+    }
+}
+
+fn icon(s: &Source) -> Image {
+    crate::icons::icon(match s.kind {
+        Kind::Phone => "PhoneIphoneOutlined",
+        Kind::Dab | Kind::Fm => "RadioOutlined",
+        Kind::Line => "CableOutlined",
+        Kind::Cd if s.tracks == 0 && !s.waking => "AlbumOffOutlined",
+        Kind::Cd => "AlbumOutlined",
+        Kind::Usb => "Usb",
+        Kind::Local => "LibraryMusicOutlined",
+    })
+    .unwrap_or_default()
+}
+
+fn label(t: &MediaText<'_>, s: &Source) -> slint::SharedString {
+    match s.kind {
+        Kind::Phone => t.get_phone_source(),
+        Kind::Dab => t.get_dab_source(),
+        Kind::Fm => t.get_fm_source(),
+        Kind::Line => t.get_line_source(),
+        Kind::Cd => t.get_cd_source(),
+        Kind::Usb if s.name.is_empty() => t.get_usb_source(),
+        Kind::Usb => s.name.as_str().into(),
+        Kind::Local => t.get_local_media(),
+    }
+}
+
+fn view_of(kind: Kind) -> MediaSource {
+    match kind {
+        Kind::Phone => MediaSource::Phone,
+        Kind::Dab => MediaSource::Dab,
+        Kind::Fm => MediaSource::Fm,
+        Kind::Line => MediaSource::Line,
+        Kind::Cd => MediaSource::Cd,
+        Kind::Usb | Kind::Local => MediaSource::Files,
+    }
+}
+
+fn playing_kind(ui: &AppWindow) -> Option<Kind> {
+    let (on_air, removable) = LIVE.with_borrow(|l| (l.on_air, l.files.removable));
+    match on_air {
+        Some(MediaSource::Files) if removable => Some(Kind::Usb),
+        Some(MediaSource::Files) => Some(Kind::Local),
+        Some(MediaSource::Line) => Some(Kind::Line),
+        Some(MediaSource::Cd) => Some(Kind::Cd),
+        Some(MediaSource::Dab) => Some(Kind::Dab),
+        Some(MediaSource::Fm) => Some(Kind::Fm),
+        _ => ui.get_playing().then_some(Kind::Phone),
+    }
+}
+
+fn described(artist: &str, album: &str, track: u32, tracks: u32) -> String {
+    [artist, album]
+        .into_iter()
+        .filter(|x| !x.is_empty())
+        .map(str::to_string)
+        .chain([format!("{track} / {tracks}")])
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
+}
+
+fn render_sources(ui: &AppWindow) {
+    let d = ui.global::<DabState>();
+    let t = ui.global::<MediaText>();
+    let playing = playing_kind(ui);
+    let (list, current) = LIVE.with_borrow(|l| (l.sources.clone(), l.current.clone()));
+    let tiles: Vec<SourceData> = list
+        .iter()
+        .map(|s| SourceData {
+            label: label(&t, s),
+            icon: icon(s),
+            on_air: playing == Some(s.kind),
+        })
+        .collect();
+    let shown = d.get_sources();
+    let same = shown.row_count() == tiles.len()
+        && tiles
+            .iter()
+            .enumerate()
+            .all(|(i, tile)| shown.row_data(i).as_ref() == Some(tile));
+    if !same {
+        d.set_sources(ModelRc::from(Rc::new(VecModel::from(tiles))));
+    }
+    d.set_can_pick(list.len() > 1);
+    let Some(s) = current else {
+        return;
+    };
+    d.set_source_icon(icon(&s));
+    let (title, detail) = LIVE.with_borrow(|l| {
+        let (cd, f) = (&l.cd, &l.files);
+        match s.kind {
+            Kind::Cd if cd.track > 0 => (
+                if cd.title.is_empty() {
+                    t.get_cd_track()
+                        .replace("{{n}}", &cd.track.to_string())
+                        .into()
+                } else {
+                    cd.title.as_str().into()
+                },
+                described(&cd.artist, &cd.album, cd.track, cd.tracks).into(),
+            ),
+            Kind::Cd if s.tracks == 0 && !s.waking => (label(&t, &s), Default::default()),
+            Kind::Cd => (
+                label(&t, &s),
+                t.get_cd_tracks()
+                    .replace("{{count}}", &s.tracks.max(cd.tracks).to_string())
+                    .into(),
+            ),
+            Kind::Usb | Kind::Local if f.file.is_some() => (
+                f.title.as_str().into(),
+                described(&f.artist, &f.album, f.track, f.tracks).into(),
+            ),
+            _ => (label(&t, &s), Default::default()),
+        }
+    });
+    d.set_source_title(title);
+    d.set_source_detail(detail);
+}
+
+fn last(l: &Live) -> Option<usize> {
+    let c = l.current.as_ref()?;
+    sources::find(&l.sources, &c.path())
+}
+
+fn open(ui: &AppWindow, i: usize) {
+    let Some(s) = LIVE.with_borrow(|l| l.sources.get(i).cloned()) else {
+        return;
+    };
+    let d = ui.global::<DabState>();
+    d.set_picking(false);
+    LIVE.with_borrow_mut(|l| l.current = Some(s.clone()));
+    let view = view_of(s.kind);
+    if d.get_view() != view {
+        d.set_view(view);
+        render(ui);
+    }
+    render_track(ui);
+    render_sources(ui);
+}
+
+fn to_picker(ui: &AppWindow) {
+    ui.global::<DabState>().set_picking(true);
+    render_sources(ui);
+}
+
+/// The user picked the page, a start path still waiting for its source no longer counts.
+pub fn chosen(ui: &AppWindow) {
+    LIVE.with_borrow_mut(|l| l.wanted = None);
+    enter(ui);
+}
+
+/// The nav tab: where the user left, else the playing source, the only one, or the picker.
+pub fn enter(ui: &AppWindow) {
+    if ui.global::<DabState>().get_picking() {
+        return render_sources(ui);
+    }
+    let (list, back) = LIVE.with_borrow(|l| (l.sources.clone(), last(l)));
+    if let Some(i) = back {
+        return open(ui, i);
+    }
+    match sources::entry(&list, playing_kind(ui)) {
+        Entry::Open(i) => open(ui, i),
+        Entry::Picker => to_picker(ui),
+    }
+}
+
+/// A page path from the API: the picker, one source, or the nav choice.
+pub fn open_path(ui: &AppWindow, path: &str) {
+    if path == sources::PICKER {
+        return to_picker(ui);
+    }
+    match LIVE.with_borrow(|l| sources::find(&l.sources, path)) {
+        Some(i) => open(ui, i),
+        None => {
+            enter(ui);
+            LIVE.with_borrow_mut(|l| l.wanted = Some(path.to_owned()));
+        }
+    }
+}
+
+pub fn apply_sources(ui: &AppWindow, list: Vec<Source>) {
+    let before = path(ui);
+    let d = ui.global::<DabState>();
+    let picking = d.get_picking();
+    let (current, wanted) = LIVE.with_borrow_mut(|l| {
+        l.sources = list;
+        let wanted = l
+            .wanted
+            .as_deref()
+            .and_then(|w| sources::find(&l.sources, w));
+        if wanted.is_some() {
+            l.wanted = None;
+        }
+        (last(l), wanted)
+    });
+    match (wanted, current) {
+        (Some(i), _) => open(ui, i),
+        _ if picking => render_sources(ui),
+        (None, Some(i)) => open(ui, i),
+        (None, None) => enter(ui),
+    }
+    if path(ui) != before {
+        crate::report_page(ui);
+    }
 }
 
 fn settle(ui: &AppWindow, before: &str) {
@@ -217,8 +541,13 @@ fn settle(ui: &AppWindow, before: &str) {
         (std::mem::replace(&mut l.on_air, now) != now).then_some(now)
     });
     if let Some(now) = switched {
-        ui.global::<DabState>()
-            .set_view(now.unwrap_or(MediaSource::Phone));
+        let found = now.and_then(|view| {
+            LIVE.with_borrow(|l| l.sources.iter().position(|s| view_of(s.kind) == view))
+        });
+        match found {
+            Some(i) => open(ui, i),
+            None => render_sources(ui),
+        }
     }
     render(ui);
     if path(ui) != before {
@@ -359,32 +688,26 @@ fn show_stations(
     });
 }
 
-/// Shows a source without telling the core, for a page it opened itself.
-pub fn show(ui: &AppWindow, view: MediaSource) {
-    let d = ui.global::<DabState>();
-    if d.get_view() != view {
-        d.set_view(view);
-        render(ui);
+fn set_view(ui: &AppWindow, view: MediaSource) {
+    let found = LIVE.with_borrow(|l| l.sources.iter().position(|s| view_of(s.kind) == view));
+    match found {
+        Some(i) => open(ui, i),
+        None => {
+            let d = ui.global::<DabState>();
+            d.set_picking(false);
+            d.set_view(view);
+            render(ui);
+        }
     }
-}
-
-pub fn set_view(ui: &AppWindow, view: MediaSource) {
-    if ui.global::<DabState>().get_view() == view {
-        return;
-    }
-    show(ui, view);
     crate::report_page(ui);
 }
 
-pub fn path(ui: &AppWindow) -> &'static str {
-    let d = ui.global::<DabState>();
-    match (d.get_receiver() || d.get_line_in(), d.get_view()) {
-        (false, _) => "/media",
-        (true, MediaSource::Line) => "/media/line",
-        (true, MediaSource::Dab) => "/media/dabplus",
-        (true, MediaSource::Fm) => "/media/fm",
-        (true, MediaSource::Phone) => "/media/phone",
+pub fn path(ui: &AppWindow) -> String {
+    if ui.global::<DabState>().get_picking() {
+        return sources::PICKER.into();
     }
+    LIVE.with_borrow(|l| l.current.as_ref().map(Source::path))
+        .unwrap_or_else(|| "/media".into())
 }
 
 pub fn set_texts(ui: &AppWindow, tr: impl Fn(&str, &str) -> String) {
@@ -393,9 +716,17 @@ pub fn set_texts(ui: &AppWindow, tr: impl Fn(&str, &str) -> String) {
     t.set_dab_source(tr("media.dabSource", "DAB+").into());
     t.set_fm_source(tr("media.fmSource", "FM").into());
     t.set_line_source(tr("media.lineSource", "AUX").into());
+    t.set_cd_source(tr("media.cdSource", "CD").into());
+    t.set_usb_source(tr("media.usbSource", "USB").into());
+    t.set_local_media(tr("media.localMedia", "Local").into());
+    t.set_cd_tracks(tr("media.cdTracks", "{{count}} tracks").into());
+    t.set_cd_track(tr("media.cdTrack", "Track {{n}}").into());
+    t.set_sources_title(tr("settings.mediaSources", "Sources").into());
     t.set_no_stations(tr("media.noStations", "No stations yet").into());
     t.set_no_fm_stations(tr("media.noFmStations", "No stations yet").into());
     t.set_no_artwork(tr("media.noArtwork", "No Artwork").into());
+    t.set_no_files(tr("media.noFiles", "No music here").into());
+    render_sources(ui);
 }
 
 fn flash(ui: &AppWindow, which: Pressed) {
@@ -418,7 +749,11 @@ pub fn pressed_feedback(ui: &AppWindow, which: Pressed) {
     flash(ui, which);
     let now = Instant::now();
     LIVE.with_borrow_mut(|l| match which {
-        Pressed::Play if l.on_air == Some(MediaSource::Line) => {}
+        Pressed::Play
+            if matches!(
+                l.on_air,
+                Some(MediaSource::Line | MediaSource::Cd | MediaSource::Files)
+            ) => {}
         Pressed::Play if l.on_air.is_some() => l.radio_guess.toggle(l.radio_playing, now),
         Pressed::Play => l.playback.toggled(now),
         Pressed::Prev => l.playback.went_back(),
@@ -431,6 +766,22 @@ pub(crate) fn act(ui: &AppWindow, client: &Client, which: Pressed, control: Medi
     pressed_feedback(ui, which);
     let d = ui.global::<DabState>();
     let view = d.get_view();
+    if matches!(view, MediaSource::Cd | MediaSource::Files) {
+        let files = view == MediaSource::Files;
+        let t = LIVE.with_borrow(|l| shown_track(l, files));
+        if !t.loaded {
+            return;
+        }
+        client.act(match control {
+            MediaControl::Next | MediaControl::Prev if t.active => Action::Media { control },
+            MediaControl::Pause => pick(files, Action::CdPause, Action::FilesPause),
+            MediaControl::PlayPause if t.playing => {
+                pick(files, Action::CdPause, Action::FilesPause)
+            }
+            _ => pick(files, Action::CdResume, Action::FilesResume),
+        });
+        return;
+    }
     if view == MediaSource::Line {
         let pause = match control {
             MediaControl::Pause => true,
@@ -473,6 +824,13 @@ pub fn wire(ui: &AppWindow, client: &Client) {
     ui.on_seek({
         let (c, weak) = (client.clone(), weak.clone());
         move |f| {
+            let view = weak.upgrade().map(|ui| ui.global::<DabState>().get_view());
+            if let Some(view @ (MediaSource::Cd | MediaSource::Files)) = view {
+                let files = view == MediaSource::Files;
+                let total = LIVE.with_borrow(|l| shown_track(l, files).duration_ms);
+                let ms = (f64::from(total) * f64::from(f)).round() as u32;
+                return c.act(pick(files, Action::CdSeek { ms }, Action::FilesSeek { ms }));
+            }
             let position = LIVE.with_borrow_mut(|l| {
                 let position = l.duration_ms * f64::from(f);
                 l.playback.seek(position, Instant::now());
@@ -487,40 +845,99 @@ pub fn wire(ui: &AppWindow, client: &Client) {
         }
     });
     let d = ui.global::<DabState>();
-    d.on_phone({
+    d.on_pick_source({
         let (c, weak) = (client.clone(), weak.clone());
-        move || {
-            if let Some(ui) = weak.upgrade() {
-                set_view(&ui, MediaSource::Phone);
+        move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(kind) = LIVE.with_borrow(|l| l.sources.get(i as usize).map(|s| s.kind)) else {
+                return;
+            };
+            LIVE.with_borrow_mut(|l| l.wanted = None);
+            open(&ui, i as usize);
+            let resume = |view, action| {
+                set_view(&ui, view);
+                c.act(action)
+            };
+            match kind {
+                Kind::Phone => resume(MediaSource::Phone, Action::PhoneResume),
+                Kind::Dab => resume(MediaSource::Dab, Action::DabResume),
+                Kind::Fm => resume(MediaSource::Fm, Action::FmResume),
+                Kind::Line => resume(MediaSource::Line, Action::LineResume),
+                Kind::Cd => {
+                    crate::report_page(&ui);
+                    if !LIVE.with_borrow(|l| l.cd.playing) {
+                        c.act(Action::CdResume);
+                    }
+                }
+                Kind::Usb | Kind::Local => {
+                    crate::report_page(&ui);
+                    enter_files(&ui, &c);
+                }
             }
-            c.act(Action::PhoneResume)
         }
     });
-    d.on_resume({
+    let track = |cd: Action, files: Action| {
         let (c, weak) = (client.clone(), weak.clone());
         move || {
-            if let Some(ui) = weak.upgrade() {
-                set_view(&ui, MediaSource::Dab);
+            let Some(ui) = weak.upgrade() else { return };
+            let on_files = ui.global::<DabState>().get_view() == MediaSource::Files;
+            c.act(pick(on_files, cd.clone(), files.clone()))
+        }
+    };
+    d.on_track_shuffle_toggle(track(Action::CdShuffle, Action::FilesShuffle));
+    d.on_track_repeat_cycle(track(Action::CdRepeat, Action::FilesRepeat));
+    d.on_files_open({
+        let (c, weak) = (client.clone(), weak.clone());
+        move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let entry = LIVE.with_borrow(|l| {
+                l.files
+                    .folder
+                    .as_ref()
+                    .and_then(|f| f.entries.get(i as usize).cloned())
+            });
+            let Some(entry) = entry else { return };
+            if entry.folder {
+                return c.act(Action::FilesOpen { path: entry.path });
             }
-            c.act(Action::DabResume)
+            ui.global::<DabState>().set_files_browsing(false);
+            c.act(Action::FilesPlay { path: entry.path });
         }
     });
-    d.on_resume_fm({
-        let (c, weak) = (client.clone(), weak.clone());
+    d.on_files_up({
+        let c = client.clone();
         move || {
-            if let Some(ui) = weak.upgrade() {
-                set_view(&ui, MediaSource::Fm);
+            let parent =
+                LIVE.with_borrow(|l| l.files.folder.as_ref().and_then(|f| f.parent.clone()));
+            if let Some(path) = parent {
+                c.act(Action::FilesOpen { path });
             }
-            c.act(Action::FmResume)
         }
     });
-    d.on_line({
+    d.on_files_browse({
         let (c, weak) = (client.clone(), weak.clone());
         move || {
-            if let Some(ui) = weak.upgrade() {
-                set_view(&ui, MediaSource::Line);
+            let Some(ui) = weak.upgrade() else { return };
+            let d = ui.global::<DabState>();
+            if d.get_files_browsing() {
+                d.set_files_browsing(false);
+            } else {
+                browse(&ui, &c);
             }
-            c.act(Action::LineResume)
+        }
+    });
+    d.on_cd_eject({
+        let c = client.clone();
+        move || c.act(Action::CdEject)
+    });
+    d.on_to_picker({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                LIVE.with_borrow_mut(|l| l.wanted = None);
+                to_picker(&ui);
+                crate::report_page(&ui);
+            }
         }
     });
     d.on_pick({
@@ -563,4 +980,36 @@ pub fn wire(ui: &AppWindow, client: &Client) {
             })
         }
     });
+}
+
+fn under(path: Option<&str>, root: &str) -> bool {
+    path.is_some_and(|p| match root {
+        "" => p.is_empty(),
+        r => std::path::Path::new(p).starts_with(r),
+    })
+}
+
+fn browse(ui: &AppWindow, client: &Client) {
+    let (root, here) = LIVE.with_borrow(|l| {
+        (
+            l.current.as_ref().map(|s| s.root.clone()),
+            l.files.folder.as_ref().map(|f| f.path.clone()),
+        )
+    });
+    let Some(root) = root else { return };
+    ui.global::<DabState>().set_files_browsing(true);
+    if !under(here.as_deref(), &root) {
+        client.act(Action::FilesOpen { path: root });
+    }
+}
+
+fn enter_files(ui: &AppWindow, client: &Client) {
+    let (root, files) =
+        LIVE.with_borrow(|l| (l.current.as_ref().map(|s| s.root.clone()), l.files.clone()));
+    let playing_here = root.is_some_and(|r| r.is_empty() || under(files.file.as_deref(), &r));
+    if files.active && playing_here {
+        ui.global::<DabState>().set_files_browsing(false);
+    } else {
+        browse(ui, client);
+    }
 }

@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex};
 
+use livi_output_proto::audio::{FileTags, parse_file_tags};
 use livi_output_proto::{
     CameraOrder, Framer, UrlStatus, VideoCodec, camera_body, encode_reply, encode_reply_into,
     parse_url_status, plane_body, ui_planes, url_body,
@@ -117,6 +118,7 @@ pub struct UiUrlPlayer {
     out: SyncSender<Vec<u8>>,
     sock: UnixStream,
     status: Arc<Mutex<UrlStatus>>,
+    tags: Arc<Mutex<Option<FileTags>>>,
 }
 
 impl UiUrlPlayer {
@@ -124,7 +126,8 @@ impl UiUrlPlayer {
         let play = encode_reply(ui_planes::PLAY_URL, id, &url_body(url, audio_device));
         let (out, sock, _) = connect(path, id, play)?;
         let status = Arc::new(Mutex::new(UrlStatus::default()));
-        let (mut from_ui, heard) = (sock.try_clone().ok()?, status.clone());
+        let tags = Arc::new(Mutex::new(None));
+        let (mut from_ui, heard, tagged) = (sock.try_clone().ok()?, status.clone(), tags.clone());
         std::thread::Builder::new()
             .name(format!("ui-url-{id:x}"))
             .spawn(move || {
@@ -139,6 +142,10 @@ impl UiUrlPlayer {
                                 if let Some(s) = parse_url_status(&m.rest) {
                                     *heard.lock().unwrap_or_else(|e| e.into_inner()) = s;
                                 }
+                            }
+                            ui_planes::TAGS => {
+                                *tagged.lock().unwrap_or_else(|e| e.into_inner()) =
+                                    parse_file_tags(&m.rest);
                             }
                             ui_planes::LOG => {
                                 let line = String::from_utf8_lossy(&m.rest);
@@ -156,6 +163,7 @@ impl UiUrlPlayer {
             out,
             sock,
             status,
+            tags,
         })
     }
 
@@ -181,6 +189,10 @@ impl UrlPlay for UiUrlPlayer {
 
     fn status(&self) -> UrlStatus {
         *self.status.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn take_tags(&self) -> Option<FileTags> {
+        self.tags.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 }
 

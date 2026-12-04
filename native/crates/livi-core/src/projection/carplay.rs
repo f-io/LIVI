@@ -186,7 +186,7 @@ impl Media for GstMedia {
         let plane = self.video.clone();
         let turn = plane.turn();
         tokio::spawn(async move {
-            if plane.play(turn, &url, &audio_device).await {
+            if plane.play(turn, &url, &audio_device).await.is_some() {
                 if muted {
                     plane.set_muted(true);
                 }
@@ -975,6 +975,9 @@ mod tests {
             dab: Default::default(),
             fm: Default::default(),
             line: Default::default(),
+            cd: Default::default(),
+            files: Default::default(),
+            library: Default::default(),
             interaction: None,
             cameras: Vec::new(),
             mfi: Default::default(),

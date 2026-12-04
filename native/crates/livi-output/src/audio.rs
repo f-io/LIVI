@@ -286,9 +286,47 @@ impl<O: Outside> Host<O> {
     }
 
     pub fn pump_url_status(&self) {
-        for (id, player) in &self.url_players {
+        let report = |id: u32, tags: Option<audio::FileTags>, status: UrlStatus| {
+            if let Some(tags) = tags {
+                self.wire
+                    .reply(REPLY_FILE_TAGS, id, &audio::file_tags_body(&tags));
+            }
             self.wire
-                .reply(REPLY_URL_STATUS, *id, &url_status_body(&player.status()));
+                .reply(REPLY_URL_STATUS, id, &url_status_body(&status));
+        };
+        for (id, p) in &self.url_players {
+            report(*id, p.take_tags(), p.status());
+        }
+        for (id, p) in &self.files {
+            report(*id, p.take_tags(), p.status());
+        }
+    }
+
+    pub(super) fn open_file(&mut self, id: u32, rest: &[u8]) {
+        let Some((from, path)) = audio::parse_file_body(rest) else {
+            eprintln!("livi: file 0x{id:x} open is malformed");
+            return;
+        };
+        self.files.remove(&id);
+        let Some((speaker, active)) = self
+            .audio
+            .borrow()
+            .get(&id)
+            .map(|a| (a.speaker.clone(), a.active.clone()))
+        else {
+            eprintln!("livi: file 0x{id:x} has no audio stream");
+            return;
+        };
+        let push = Box::new(move |pcm: &[u8]| {
+            if active.load(Ordering::Relaxed) {
+                speaker.get().push_samples(pcm);
+            }
+        });
+        match self.outside.open_file(&path, from, push) {
+            Some(player) => {
+                self.files.insert(id, player);
+            }
+            None => eprintln!("livi: file 0x{id:x} {path} FAILED"),
         }
     }
 }

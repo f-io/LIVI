@@ -9,8 +9,9 @@ name = "livi-core"
 path = "src/main.rs"
 
 [features]
-default = ["url-video", "sdr", "mutter", "net"]
+default = ["url-video", "sdr", "mutter", "net", "video-files"]
 url-video = ["livi-cp/url-video"]
+video-files = []
 sdr = ["dep:livi-dab", "dep:livi-fm", "dep:livi-rtlsdr"]
 mutter = ["dep:zbus"]
 net = ["dep:reqwest", "dep:skrifa"]

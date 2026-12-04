@@ -135,6 +135,7 @@
     "language": "Sprache",
     "audio": "Audio",
     "media": "Medien",
+    "mediaSources": "Quellen",
     "huVolume": "Head-Unit",
     "huVolumeLinkSystem": "Head-Unit mit Systemlautstärke koppeln",
     "music": "Musik",
@@ -404,13 +405,19 @@
     "dabSource": "DAB+",
     "fmSource": "FM",
     "lineSource": "AUX",
+    "cdSource": "CD",
+    "usbSource": "USB",
+    "localMedia": "Lokal",
+    "cdTrack": "Titel {{n}}",
+    "cdTracks": "{{count}} Titel",
     "noFmStations": "Noch keine Sender, Suche unter Einstellungen > Allgemein > FM",
     "stationList": "Senderliste",
     "favorite": "Favorit",
     "noStations": "Noch keine Sender, Suche unter Einstellungen > Allgemein > DAB+",
     "hideStation": "Sender ausblenden",
     "showStation": "Sender einblenden",
-    "noArtwork": "Kein Cover"
+    "noArtwork": "Kein Cover",
+    "noFiles": "Keine Musik hier"
   },
   "camera": {
     "noCamera": "Keine Kamera gefunden"

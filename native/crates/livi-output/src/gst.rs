@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+use livi_audio::file::FileDecoder;
 use livi_audio::player::uplink::{SocketTap, Uplink, UplinkConfig as UplinkPipeline};
 use livi_audio::player::{Config as AudioPipeline, Player as AudioPipelinePlayer};
 use livi_audio::stream::AudioSink;
@@ -67,11 +68,31 @@ impl Speaker for AudioPipelinePlayer {
     }
 }
 
+impl crate::FilePlay for FileDecoder {
+    fn take_tags(&self) -> Option<livi_output_proto::audio::FileTags> {
+        FileDecoder::take_tags(self)
+    }
+
+    fn status(&self) -> crate::UrlStatus {
+        FileDecoder::status(self)
+    }
+}
+
 pub struct Gst;
 
 impl Outside for Gst {
     type Plane = platform::Plane;
     type UrlPlayer = platform::Url;
+    type FilePlayer = FileDecoder;
+
+    fn open_file(
+        &self,
+        path: &str,
+        from: f64,
+        push: livi_audio::file::Push,
+    ) -> Option<FileDecoder> {
+        FileDecoder::open(std::path::Path::new(path), from, push)
+    }
     type Camera = platform::Camera;
     type Ears = Ears;
     type Speaker = AudioPipelinePlayer;

@@ -5,6 +5,21 @@
 use super::*;
 
 impl Projection {
+    fn car_source(&self, ask: crate::projection::cp_radio::Ask) {
+        use crate::projection::cp_radio::Ask;
+        fn send<T>(to: &Option<tokio::sync::mpsc::UnboundedSender<T>>, a: T) {
+            if let Some(to) = to {
+                let _ = to.send(a);
+            }
+        }
+        match ask {
+            Ask::Radio(a) => send(&self.radio, a),
+            Ask::Line(a) => send(&self.line, a),
+            Ask::Cd(a) => send(&self.cd, a),
+            Ask::Files(a) => send(&self.files, a),
+        }
+    }
+
     pub(super) fn on_event(&mut self, ev: CpEvent) {
         match ev {
             CpEvent::Connected {
@@ -152,10 +167,8 @@ impl Projection {
                 }
             }
             CpEvent::Radio { command, .. } => {
-                if let (Some(radio), Some(ask)) =
-                    (&self.radio, crate::projection::cp_radio::ask(command))
-                {
-                    let _ = radio.send(ask);
+                if let Some(ask) = crate::projection::cp_radio::ask(command) {
+                    self.car_source(ask);
                 }
             }
             CpEvent::VideoCodec { .. } => {}

@@ -67,6 +67,10 @@ impl UrlPlay for FakeUrlPlayer {
         self.0.borrow().status
     }
 
+    fn take_tags(&self) -> Option<livi_output_proto::audio::FileTags> {
+        None
+    }
+
     fn start(&self) {
         self.0.borrow_mut().started += 1;
     }
@@ -241,9 +245,26 @@ type SharedMediaSink = Rc<RefCell<Box<dyn MediaSink>>>;
 #[derive(Default, Clone)]
 struct Fake(Rc<RefCell<World>>);
 
+struct FakeFile;
+
+impl FilePlay for FakeFile {
+    fn take_tags(&self) -> Option<livi_output_proto::audio::FileTags> {
+        None
+    }
+
+    fn status(&self) -> UrlStatus {
+        UrlStatus::default()
+    }
+}
+
 impl Outside for Fake {
     type Plane = FakePlane;
     type UrlPlayer = FakeUrlPlayer;
+    type FilePlayer = FakeFile;
+
+    fn open_file(&self, _: &str, _: f64, _: livi_audio::file::Push) -> Option<FakeFile> {
+        Some(FakeFile)
+    }
     type Ears = SharedSink;
     type Speaker = FakeSpeaker;
     type AudioEars = SharedAudioSink;

@@ -6,17 +6,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use livi_core_proto::message::MediaControl;
-use livi_core_proto::state::{Line, State};
+use livi_core_proto::state::{MediaCaps, NowPlaying, State};
 use livi_media::output::{AudioCodec, Output};
 use livi_output_proto::feed::Framer;
 use tokio::io::AsyncReadExt;
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 
-use crate::files::status_file::Activity;
 use crate::hub::Hub;
+use crate::media::{self, Command, Commands, Kind, Router};
 use crate::radio::audio::{Audio, Format};
-use crate::radio::focus::{Focus, Turn};
 
 const HUSH: std::time::Duration = std::time::Duration::from_millis(150);
 
@@ -37,6 +36,19 @@ pub enum LineAsk {
 
 pub type LineAsks = mpsc::UnboundedReceiver<LineAsk>;
 
+pub fn now(s: &State) -> Option<NowPlaying> {
+    s.line.active.then(|| NowPlaying {
+        title: Some(livi_i18n::cached(&s.config.language).t("media.lineSource", "AUX")),
+        playing: Some(s.line.playing),
+        player: Some(livi_core_proto::state::Player::Line),
+        can: MediaCaps {
+            pause: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+}
+
 fn device(s: &State) -> Option<String> {
     s.config
         .line_in_device
@@ -44,16 +56,15 @@ fn device(s: &State) -> Option<String> {
         .filter(|d| s.config.line_in && !d.is_empty())
 }
 
-pub fn media_ask(line: &Line, control: MediaControl) -> Option<Option<LineAsk>> {
-    if !line.active {
-        return None;
+fn from_command(cmd: Command, playing: bool) -> Option<LineAsk> {
+    match cmd {
+        Command::Media(MediaControl::Pause) => Some(LineAsk::Pause),
+        Command::Media(MediaControl::PlayPause) if playing => Some(LineAsk::Pause),
+        Command::Media(MediaControl::PlayPause | MediaControl::Play) => Some(LineAsk::Resume),
+        Command::Media(MediaControl::Next | MediaControl::Prev) => None,
+        Command::Stop => Some(LineAsk::Stop),
+        Command::Duck { level, ramp_ms } => Some(LineAsk::Duck { level, ramp_ms }),
     }
-    Some(match control {
-        MediaControl::Pause => Some(LineAsk::Pause),
-        MediaControl::PlayPause if line.playing => Some(LineAsk::Pause),
-        MediaControl::PlayPause | MediaControl::Play => Some(LineAsk::Resume),
-        MediaControl::Next | MediaControl::Prev => None,
-    })
 }
 
 struct Capture {
@@ -115,6 +126,7 @@ async fn next(capture: &mut Option<Capture>) -> Option<Vec<Vec<u8>>> {
 
 struct Player {
     hub: Arc<Hub>,
+    router: Arc<Router>,
     gst: Output,
     device: Option<String>,
     path: PathBuf,
@@ -144,6 +156,7 @@ impl Player {
         if self.capture.is_some() {
             return;
         }
+        self.router.started(Kind::Line);
         self.hush(true).await;
         self.audio.open(&self.gst, s, FORMAT).await;
         self.capture = Capture::open(&self.gst, &self.path, &device);
@@ -201,13 +214,14 @@ pub async fn run(
     hub: Arc<Hub>,
     gst: Output,
     mut asks: LineAsks,
-    mut activity: watch::Receiver<Activity>,
+    mut cmds: Commands,
+    router: Arc<Router>,
     path: PathBuf,
 ) {
     let mut state = hub.watch();
-    let mut focus = Focus::default();
     let mut p = Player {
         hub,
+        router,
         gst,
         device: None,
         path,
@@ -217,12 +231,10 @@ pub async fn run(
     let first = state.borrow_and_update().clone();
     p.follow_device(&first).await;
     loop {
+        let playing = p.capture.is_some();
         tokio::select! {
-            ask = asks.recv() => {
+            ask = media::next(&mut asks, &mut cmds, |c| from_command(c, playing)) => {
                 let Some(ask) = ask else { return };
-                if !matches!(ask, LineAsk::Duck { .. }) {
-                    focus.let_go();
-                }
                 match ask {
                     LineAsk::Resume => {
                         let s = state.borrow().clone();
@@ -240,18 +252,6 @@ pub async fn run(
                     p.pause().await;
                 }
             },
-            changed = activity.changed() => {
-                if changed.is_err() {
-                    return;
-                }
-                let now = *activity.borrow_and_update();
-                let s = state.borrow().clone();
-                match focus.next(now, s.line.playing) {
-                    Some(Turn::Pause) => p.pause().await,
-                    Some(Turn::Resume) => p.play(&s).await,
-                    None => {}
-                }
-            }
             changed = state.changed() => {
                 if changed.is_err() {
                     return;
@@ -269,28 +269,18 @@ pub async fn run(
 mod tests {
     use super::*;
 
-    fn line(active: bool, playing: bool) -> Line {
-        Line {
-            available: true,
-            active,
-            playing,
-        }
-    }
-
     #[test]
-    fn the_keys_steer_the_line_only_while_it_is_the_source() {
+    fn the_router_commands_become_line_asks() {
+        let key = |c| Command::Media(c);
         assert_eq!(
-            media_ask(&line(false, false), MediaControl::PlayPause),
-            None
+            from_command(key(MediaControl::PlayPause), true),
+            Some(LineAsk::Pause)
         );
         assert_eq!(
-            media_ask(&line(true, true), MediaControl::PlayPause),
-            Some(Some(LineAsk::Pause))
+            from_command(key(MediaControl::PlayPause), false),
+            Some(LineAsk::Resume)
         );
-        assert_eq!(
-            media_ask(&line(true, false), MediaControl::PlayPause),
-            Some(Some(LineAsk::Resume))
-        );
-        assert_eq!(media_ask(&line(true, true), MediaControl::Next), Some(None));
+        assert_eq!(from_command(key(MediaControl::Next), true), None);
+        assert_eq!(from_command(Command::Stop, true), Some(LineAsk::Stop));
     }
 }

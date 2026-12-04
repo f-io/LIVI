@@ -135,6 +135,7 @@
     "uiZoom": "Масштаб інтерфейсу",
     "audio": "Аудіо",
     "media": "Медіа",
+    "mediaSources": "Джерела",
     "huVolume": "Головний пристрій",
     "huVolumeLinkSystem": "Зв’язати головний пристрій із системною гучністю",
     "music": "Музика",
@@ -404,13 +405,19 @@
     "dabSource": "DAB+",
     "fmSource": "FM",
     "lineSource": "AUX",
+    "cdSource": "CD",
+    "usbSource": "USB",
+    "localMedia": "Локально",
+    "cdTrack": "Трек {{n}}",
+    "cdTracks": "Треків: {{count}}",
     "noFmStations": "Станцій ще немає, шукайте в Налаштування > Загальні > FM",
     "stationList": "Список станцій",
     "favorite": "Обране",
     "noStations": "Станцій ще немає, шукайте в Налаштування > Загальні > DAB+",
     "hideStation": "Приховати станцію",
     "showStation": "Показати станцію",
-    "noArtwork": "Немає обкладинки"
+    "noArtwork": "Немає обкладинки",
+    "noFiles": "Тут немає музики"
   },
   "camera": {
     "noCamera": "Камеру не знайдено"

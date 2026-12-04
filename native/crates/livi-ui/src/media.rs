@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use base64::Engine;
-use livi_core_proto::state::{Protocol, State};
+use livi_core_proto::state::{NowPlaying, Player, State};
 use livi_ui_model::media::{Radio, Station, dab, fm};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 
@@ -24,6 +24,8 @@ pub struct MediaView {
     pub can_seek: bool,
     pub artwork: Option<Option<Pixels>>,
     artwork_raw: Option<Option<String>>,
+    pub track_art: Option<Option<(Player, Pixels)>>,
+    track_raw: Option<Option<(Player, String)>>,
     pub session: String,
 }
 
@@ -31,6 +33,9 @@ impl MediaView {
     pub fn decode(&mut self) {
         if let Some(raw) = self.artwork_raw.take() {
             self.artwork = Some(raw.as_deref().and_then(decode));
+        }
+        if let Some(raw) = self.track_raw.take() {
+            self.track_art = Some(raw.and_then(|(p, a)| Some((p, decode(&a)?))));
         }
     }
 }
@@ -50,7 +55,9 @@ pub struct Radios {
 
 #[derive(Default)]
 pub struct MediaReader {
+    phone: NowPlaying,
     artwork: Option<String>,
+    track_artwork: Option<(Player, String)>,
     logos: HashMap<String, Option<Pixels>>,
     last_radio: Option<(Radio, Radio)>,
     shown_logos: [ShownLogos; 2],
@@ -68,8 +75,26 @@ fn text_or_dash(v: Option<String>) -> String {
 
 impl MediaReader {
     pub fn read(&mut self, state: &State) -> MediaView {
-        let now = state.now_playing.clone();
         let sessions = state.sessions;
+        let local = state
+            .now_playing
+            .player
+            .filter(|p| matches!(p, Player::Cd | Player::Files))
+            .map(|p| state.now_playing.artwork.clone().map(|a| (p, a)));
+        let track_raw = local
+            .filter(|l| *l != self.track_artwork)
+            .inspect(|l| self.track_artwork.clone_from(l));
+        let now = match state.now_playing.player {
+            None | Some(Player::Phone) => {
+                self.phone = state.now_playing.clone();
+                self.phone.clone()
+            }
+            Some(_) if sessions.active.is_none() => NowPlaying::default(),
+            Some(_) => NowPlaying {
+                playing: Some(false),
+                ..self.phone.clone()
+            },
+        };
         let artwork_raw = (now.artwork != self.artwork).then(|| {
             self.artwork = now.artwork.clone();
             now.artwork.clone()
@@ -82,9 +107,11 @@ impl MediaReader {
             duration_ms: now.duration_ms.unwrap_or(0.0),
             elapsed_ms: now.elapsed_ms,
             playing: now.playing.unwrap_or(false),
-            can_seek: matches!(sessions.active, Some(Protocol::Carplay | Protocol::Airplay)),
+            can_seek: now.can.seek,
             artwork: None,
             artwork_raw,
+            track_art: None,
+            track_raw,
             session: format!("{:?}:{}", sessions.active, sessions.position),
         }
     }
@@ -201,5 +228,21 @@ mod tests {
         let kept = again.dab.logos[0].clone().unwrap();
         assert_eq!(kept.as_bytes().as_ptr(), shown.as_bytes().as_ptr());
         assert!(reader.read_radio(&state(20, &logo)).is_none());
+    }
+
+    #[test]
+    fn the_track_art_stays_while_the_phone_plays() {
+        let mut reader = MediaReader::default();
+        let mut s = State::default();
+        s.now_playing.player = Some(Player::Files);
+        s.now_playing.artwork = Some(png());
+        let mut view = reader.read(&s);
+        view.decode();
+        assert!(matches!(view.track_art, Some(Some((Player::Files, _)))));
+        s.now_playing.player = Some(Player::Phone);
+        assert!(reader.read(&s).track_raw.is_none());
+        s.now_playing.player = Some(Player::Files);
+        s.now_playing.artwork = None;
+        assert_eq!(reader.read(&s).track_raw, Some(None));
     }
 }

@@ -313,9 +313,6 @@ pub fn schema() -> Node {
             .display_value()
             .options_from(OptionSource::AudioSources)
             .page(Label::new("settings.lineInDevice", "AUX In")),
-            Node::checkbox(Label::new("media.lineSource", "AUX"), "lineIn")
-                .icon("audioInput")
-                .hidden(Condition::Matches(&[("lineInDevice", &[""])])),
             Node::select(
                 Label::new("settings.samplingFrequency", "Sampling Frequency"),
                 "samplingFrequency",

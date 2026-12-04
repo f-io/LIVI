@@ -11,6 +11,11 @@ pub struct Radio {
     pub dab: RadioSource,
     pub fm: RadioSource,
     pub band: RadioBand,
+    pub source: Source,
+    pub cd: bool,
+    pub aux: bool,
+    pub usb: bool,
+    pub media: bool,
     pub frequency: Option<u32>,
     pub title: String,
     pub artist: String,
@@ -42,18 +47,57 @@ pub enum RadioBand {
     Fm,
 }
 
-impl RadioBand {
-    pub(super) fn source(self) -> &'static str {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Source {
+    #[default]
+    Dab,
+    Fm,
+    Cd,
+    Aux,
+    Usb,
+    Media,
+}
+
+impl Source {
+    const ALL: [Source; 6] = [
+        Source::Dab,
+        Source::Fm,
+        Source::Cd,
+        Source::Aux,
+        Source::Usb,
+        Source::Media,
+    ];
+
+    pub(super) fn id(self) -> &'static str {
         match self {
-            RadioBand::Dab => RADIO_SOURCE,
-            RadioBand::Fm => FM_SOURCE,
+            Source::Dab => RADIO_SOURCE,
+            Source::Fm => FM_SOURCE,
+            Source::Cd => "CD",
+            Source::Aux => "AUX",
+            Source::Usb => "USB",
+            Source::Media => "MEDIA",
         }
     }
 
-    pub(super) fn named(source: &str) -> Option<Self> {
-        [RadioBand::Dab, RadioBand::Fm]
-            .into_iter()
-            .find(|b| b.source() == source)
+    pub(super) fn named(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.id() == id)
+    }
+
+    pub fn band(self) -> Option<RadioBand> {
+        match self {
+            Source::Dab => Some(RadioBand::Dab),
+            Source::Fm => Some(RadioBand::Fm),
+            _ => None,
+        }
+    }
+}
+
+impl From<RadioBand> for Source {
+    fn from(b: RadioBand) -> Self {
+        match b {
+            RadioBand::Dab => Source::Dab,
+            RadioBand::Fm => Source::Fm,
+        }
     }
 }
 
@@ -61,11 +105,11 @@ impl RadioBand {
 pub enum RadioCommand {
     Tune(RadioBand, String),
     TuneFrequency(u32),
-    Source(RadioBand),
-    Play,
-    Pause,
-    Next,
-    Previous,
+    Source(Source),
+    Play(Source),
+    Pause(Source),
+    Next(Source),
+    Previous(Source),
 }
 
 pub(super) const RADIO_SOURCE: &str = "DAB";
@@ -88,6 +132,13 @@ pub(super) const FM_ITEMS_NOTIFIER: i64 = 4119;
 pub(super) const FM_LOWEST_KHZ: u32 = 87_500;
 pub(super) const FM_HIGHEST_KHZ: u32 = 108_000;
 pub(super) const FM_STEP_KHZ: u32 = 100;
+pub(super) const SOURCE_DISABLED: i64 = 3;
+pub(super) const PLAYER_SOURCES: [(Source, i64, i64, &str); 4] = [
+    (Source::Cd, 4128, 0, "CD"),
+    (Source::Aux, 4144, 5, "AUX"),
+    (Source::Usb, 4160, 7, "USB"),
+    (Source::Media, 4176, 0, "Media"),
+];
 pub(super) const NOW_PLAYING_SERVICE: i64 = 4353;
 pub(super) const NOW_PLAYING_SOURCE: i64 = 4354;
 pub(super) const NOW_PLAYING_TITLE: i64 = 4355;
@@ -104,7 +155,10 @@ pub(super) fn media() -> Accessory {
         name: "media",
         iid: 4096,
         kind: 0x0300_0001,
-        services: vec![dab_source(), fm_source()],
+        services: [dab_source(), fm_source()]
+            .into_iter()
+            .chain(PLAYER_SOURCES.map(player_source))
+            .collect(),
     }
 }
 
@@ -129,13 +183,29 @@ fn source_head(service: i64, source: &str, semantic: i64) -> Vec<Characteristic>
         .up_to(8)
         .fixed(),
         car(
-            service + 3,
+            service + SOURCE_DISABLED,
             0x3200_0011,
             "mediaSourceDisabled",
             Bool,
             Value::Bool(true),
         ),
     ]
+}
+
+fn player_source((source, service, semantic, label): (Source, i64, i64, &str)) -> Service {
+    let mut characteristics = source_head(service, source.id(), semantic);
+    characteristics.push(car(
+        service + 4,
+        0x3000_0001,
+        "mediaSourceLabel",
+        Format::String,
+        Value::str(label),
+    ));
+    Service {
+        iid: service,
+        kind: 0x1400_0006,
+        characteristics,
+    }
 }
 
 fn fm_source() -> Service {

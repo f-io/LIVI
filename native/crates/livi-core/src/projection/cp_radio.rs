@@ -2,15 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+use std::path::Path;
 use std::sync::Arc;
 
 use base64::Engine;
-use livi_core_proto::state::{Dab, DabStation, Fm, FmStation};
+use livi_core_proto::state::{Dab, DabStation, Fm, NowPlaying, Player, State, VolumeKind};
 use livi_cp::manager::{CpCmd, CpHandle};
-use livi_cp::vehicle_state::{Radio, RadioBand, RadioCommand, RadioSource, RadioStation};
+use livi_cp::vehicle_state::{Radio, RadioBand, RadioCommand, RadioSource, RadioStation, Source};
 
+use crate::cd::CdAsk;
 use crate::hub::Hub;
-use crate::radio::{Band, RadioAsk, Station};
+use crate::line::LineAsk;
+use crate::local::FilesAsk;
+use crate::radio::{Band, RadioAsk, Station, dab_now, fm_name, fm_now};
 
 pub fn station_id(service: u32) -> String {
     format!("{service:x}")
@@ -23,88 +27,62 @@ fn band(b: RadioBand) -> Band {
     }
 }
 
-pub fn ask(command: RadioCommand) -> Option<RadioAsk> {
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ask {
+    Radio(RadioAsk),
+    Cd(CdAsk),
+    Line(LineAsk),
+    Files(FilesAsk),
+}
+
+fn start(source: Source) -> Option<Ask> {
+    match source {
+        Source::Cd => Some(Ask::Cd(CdAsk::Resume)),
+        Source::Aux => Some(Ask::Line(LineAsk::Resume)),
+        Source::Usb | Source::Media => Some(Ask::Files(FilesAsk::Resume)),
+        s => s
+            .band()
+            .map(|b| Ask::Radio(RadioAsk::Resume(Some(band(b))))),
+    }
+}
+
+pub fn ask(command: RadioCommand) -> Option<Ask> {
     Some(match command {
-        RadioCommand::Tune(RadioBand::Dab, id) => {
-            RadioAsk::Play(Station::dab(u32::from_str_radix(&id, 16).ok()?))
+        RadioCommand::Tune(RadioBand::Dab, id) => Ask::Radio(RadioAsk::Play(Station::dab(
+            u32::from_str_radix(&id, 16).ok()?,
+        ))),
+        RadioCommand::Tune(RadioBand::Fm, khz) => {
+            Ask::Radio(RadioAsk::Play(Station::fm(khz.parse().ok()?)))
         }
-        RadioCommand::Tune(RadioBand::Fm, khz) => RadioAsk::Play(Station::fm(khz.parse().ok()?)),
-        RadioCommand::TuneFrequency(khz) => RadioAsk::Play(Station::fm(khz)),
-        RadioCommand::Source(b) => RadioAsk::Resume(Some(band(b))),
-        RadioCommand::Play => RadioAsk::Resume(None),
-        RadioCommand::Pause => RadioAsk::Pause,
-        RadioCommand::Next => RadioAsk::Step(1),
-        RadioCommand::Previous => RadioAsk::Step(-1),
+        RadioCommand::TuneFrequency(khz) => Ask::Radio(RadioAsk::Play(Station::fm(khz))),
+        RadioCommand::Source(s) | RadioCommand::Play(s) => start(s)?,
+        RadioCommand::Pause(Source::Cd) => Ask::Cd(CdAsk::Pause),
+        RadioCommand::Pause(Source::Aux) => Ask::Line(LineAsk::Pause),
+        RadioCommand::Next(Source::Cd) => Ask::Cd(CdAsk::Next),
+        RadioCommand::Previous(Source::Cd) => Ask::Cd(CdAsk::Prev),
+        RadioCommand::Pause(Source::Usb | Source::Media) => Ask::Files(FilesAsk::Pause),
+        RadioCommand::Next(Source::Usb | Source::Media) => Ask::Files(FilesAsk::Next),
+        RadioCommand::Previous(Source::Usb | Source::Media) => Ask::Files(FilesAsk::Prev),
+        RadioCommand::Pause(s) => s.band().map(|_| Ask::Radio(RadioAsk::Pause))?,
+        RadioCommand::Next(s) => s.band().map(|_| Ask::Radio(RadioAsk::Step(1)))?,
+        RadioCommand::Previous(s) => s.band().map(|_| Ask::Radio(RadioAsk::Step(-1)))?,
     })
 }
 
+fn picture(base64: Option<&str>) -> Option<Vec<u8>> {
+    base64.and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+}
+
 fn logo(st: &DabStation) -> Option<Vec<u8>> {
-    st.logo
-        .as_deref()
-        .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+    picture(st.logo.as_deref())
 }
 
-fn mhz(khz: u32) -> String {
-    format!("{}.{} MHz", khz / 1000, khz % 1000 / 100)
-}
-
-fn named(name: &str) -> Option<String> {
-    Some(name.trim())
-        .filter(|n| !n.is_empty())
-        .map(str::to_string)
-}
-
-fn fm_name(st: &FmStation) -> String {
-    named(&st.name).unwrap_or_else(|| mhz(st.khz))
-}
-
-struct Playing {
-    title: String,
-    artist: String,
-    album: String,
-    artwork: Vec<u8>,
-    playing: bool,
-}
-
-fn heard(name: String, text: &Option<String>) -> (String, String) {
-    match text {
-        Some(text) => (text.clone(), name),
-        None => (name, String::new()),
-    }
-}
-
-fn dab_playing(dab: &Dab) -> Playing {
-    let current = dab.station.or(dab.last_station);
-    let tuned = current.and_then(|id| dab.stations.iter().find(|s| s.service_id == id));
-    let label = tuned.map(|s| s.label.clone()).unwrap_or_default();
-    let (title, artist) = heard(label, &dab.text);
-    Playing {
-        title,
-        artist,
-        album: tuned.map(|s| s.ensemble.clone()).unwrap_or_default(),
-        artwork: tuned.and_then(logo).unwrap_or_default(),
-        playing: dab.playing,
-    }
-}
-
-fn fm_playing(fm: &Fm) -> Playing {
-    let khz = fm.station.or(fm.last_station);
-    let listed = khz.and_then(|k| fm.stations.iter().find(|s| s.khz == k));
-    let name = fm
-        .name
-        .as_deref()
-        .and_then(named)
-        .or_else(|| listed.map(fm_name))
-        .or_else(|| khz.map(mhz))
-        .unwrap_or_default();
-    let (title, artist) = heard(name, &fm.text);
-    Playing {
-        title,
-        artist,
-        album: khz.map(mhz).unwrap_or_default(),
-        artwork: Vec::new(),
-        playing: fm.playing,
-    }
+fn show(r: &mut Radio, now: &NowPlaying) {
+    r.title = now.title.clone().unwrap_or_default();
+    r.artist = now.artist.clone().unwrap_or_default();
+    r.album = now.album.clone().unwrap_or_default();
+    r.artwork = picture(now.artwork.as_deref()).unwrap_or_default();
+    r.playing = now.playing == Some(true);
 }
 
 fn radio(dab: &Dab, fm: &Fm, before: RadioBand) -> Radio {
@@ -115,12 +93,8 @@ fn radio(dab: &Dab, fm: &Fm, before: RadioBand) -> Radio {
     } else {
         before
     };
-    let now = match on {
-        RadioBand::Dab => dab_playing(dab),
-        RadioBand::Fm => fm_playing(fm),
-    };
     let fm_khz = fm.station.or(fm.last_station);
-    Radio {
+    let mut r = Radio {
         available: dab.receiver.is_some(),
         selected: dab.receiver.is_some() && (dab.active || fm.active),
         dab: RadioSource {
@@ -156,30 +130,139 @@ fn radio(dab: &Dab, fm: &Fm, before: RadioBand) -> Radio {
             current: fm_khz.map(|k| k.to_string()),
         },
         band: on,
+        source: on.into(),
+        cd: false,
+        aux: false,
+        usb: false,
+        media: false,
         frequency: fm_khz,
-        title: now.title,
-        artist: now.artist,
-        album: now.album,
-        artwork: now.artwork,
-        playing: now.playing,
+        title: String::new(),
+        artist: String::new(),
+        album: String::new(),
+        artwork: Vec::new(),
+        playing: false,
+    };
+    let now = match on {
+        RadioBand::Dab => dab_now(dab),
+        RadioBand::Fm => fm_now(fm),
+    };
+    show(&mut r, &now);
+    r
+}
+
+#[derive(Clone, PartialEq)]
+struct Heard {
+    dab: Dab,
+    fm: Fm,
+    now: NowPlaying,
+    on: On,
+}
+
+#[derive(Clone, Copy, PartialEq, Default)]
+struct On {
+    aux: bool,
+    disc: bool,
+    usb: bool,
+    local: bool,
+    removable: bool,
+}
+
+impl On {
+    fn of(s: &State) -> Self {
+        Self {
+            aux: s.line.available,
+            disc: s.config.source_cd && volume(s, VolumeKind::Cd),
+            usb: s.config.source_usb && volume(s, VolumeKind::Removable),
+            local: s.config.source_local && volume(s, VolumeKind::Local),
+            removable: removable(s),
+        }
     }
+}
+
+fn heard_now(now: &NowPlaying) -> NowPlaying {
+    NowPlaying {
+        elapsed_ms: None,
+        ..now.clone()
+    }
+}
+
+fn volume(s: &State, kind: VolumeKind) -> bool {
+    s.library.volumes.iter().any(|v| v.kind == kind)
+}
+
+fn removable(s: &State) -> bool {
+    let on_stick = |file: &str| {
+        s.library
+            .volumes
+            .iter()
+            .any(|v| v.kind == VolumeKind::Removable && Path::new(file).starts_with(&v.path))
+    };
+    s.files.removable || s.now_playing.item.as_deref().is_some_and(on_stick)
+}
+
+impl Heard {
+    fn same(&self, s: &State) -> bool {
+        self.dab == s.dab
+            && self.fm == s.fm
+            && self.now == heard_now(&s.now_playing)
+            && self.on == On::of(s)
+    }
+
+    fn of(s: &State) -> Self {
+        Self {
+            dab: s.dab.clone(),
+            fm: s.fm.clone(),
+            now: heard_now(&s.now_playing),
+            on: On::of(s),
+        }
+    }
+}
+
+fn source(player: Player, removable: bool) -> Option<Source> {
+    match player {
+        Player::Cd => Some(Source::Cd),
+        Player::Files if removable => Some(Source::Usb),
+        Player::Files => Some(Source::Media),
+        Player::Line => Some(Source::Aux),
+        Player::Dab => Some(Source::Dab),
+        Player::Fm => Some(Source::Fm),
+        Player::Phone => None,
+    }
+}
+
+fn media(h: &Heard, band: RadioBand, before: Source) -> Radio {
+    let mut r = radio(&h.dab, &h.fm, band);
+    r.cd = h.on.disc;
+    r.aux = h.on.aux;
+    r.usb = h.on.usb;
+    r.media = h.on.local;
+    match h.now.player.and_then(|p| source(p, h.on.removable)) {
+        Some(on) => {
+            r.source = on;
+            r.band = on.band().unwrap_or(r.band);
+            r.selected = true;
+            show(&mut r, &h.now);
+        }
+        None => r.source = before,
+    }
+    r
 }
 
 pub async fn run(hub: Arc<Hub>, cp: CpHandle) {
     let mut state = hub.watch();
-    let mut seen: Option<(Dab, Fm)> = None;
-    let mut on = RadioBand::Dab;
+    let mut seen: Option<Heard> = None;
+    let mut band = RadioBand::Dab;
+    let mut source = Source::Dab;
     loop {
         let now = {
             let s = state.borrow_and_update();
-            let same = seen
-                .as_ref()
-                .is_some_and(|(dab, fm)| *dab == s.dab && *fm == s.fm);
-            (!same).then(|| (s.dab.clone(), s.fm.clone()))
+            let same = seen.as_ref().is_some_and(|h| h.same(&s));
+            (!same).then(|| Heard::of(&s))
         };
         if let Some(now) = now {
-            let r = radio(&now.0, &now.1, on);
-            on = r.band;
+            let r = media(&now, band, source);
+            band = r.band;
+            source = r.source;
             cp.send(CpCmd::Radio(Box::new(r)));
             seen = Some(now);
         }
@@ -192,6 +275,7 @@ pub async fn run(hub: Arc<Hub>, cp: CpHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use livi_core_proto::state::{Cd, FmStation};
 
     fn station(id: u32, label: &str) -> DabStation {
         DabStation {
@@ -292,27 +376,142 @@ mod tests {
 
     #[test]
     fn radio_app_commands_become_radio_asks() {
+        let radio = |a| Some(Ask::Radio(a));
         assert_eq!(
             ask(RadioCommand::Tune(RadioBand::Dab, "d220".into())),
-            Some(RadioAsk::Play(Station::dab(0xd220)))
+            radio(RadioAsk::Play(Station::dab(0xd220)))
         );
         assert_eq!(ask(RadioCommand::Tune(RadioBand::Dab, "nope".into())), None);
         assert_eq!(
             ask(RadioCommand::Tune(RadioBand::Fm, "99100".into())),
-            Some(RadioAsk::Play(Station::fm(99_100)))
+            radio(RadioAsk::Play(Station::fm(99_100)))
         );
         assert_eq!(
             ask(RadioCommand::TuneFrequency(87_600)),
-            Some(RadioAsk::Play(Station::fm(87_600)))
+            radio(RadioAsk::Play(Station::fm(87_600)))
         );
         assert_eq!(
-            ask(RadioCommand::Source(RadioBand::Fm)),
-            Some(RadioAsk::Resume(Some(Band::Fm)))
+            ask(RadioCommand::Source(Source::Fm)),
+            radio(RadioAsk::Resume(Some(Band::Fm)))
         );
-        assert_eq!(ask(RadioCommand::Play), Some(RadioAsk::Resume(None)));
-        assert_eq!(ask(RadioCommand::Pause), Some(RadioAsk::Pause));
-        assert_eq!(ask(RadioCommand::Next), Some(RadioAsk::Step(1)));
-        assert_eq!(ask(RadioCommand::Previous), Some(RadioAsk::Step(-1)));
+        assert_eq!(
+            ask(RadioCommand::Play(Source::Dab)),
+            radio(RadioAsk::Resume(Some(Band::Dab)))
+        );
+        assert_eq!(ask(RadioCommand::Pause(Source::Fm)), radio(RadioAsk::Pause));
+        assert_eq!(
+            ask(RadioCommand::Next(Source::Dab)),
+            radio(RadioAsk::Step(1))
+        );
+        assert_eq!(
+            ask(RadioCommand::Previous(Source::Dab)),
+            radio(RadioAsk::Step(-1))
+        );
+    }
+
+    #[test]
+    fn cd_and_aux_commands_reach_their_players() {
+        assert_eq!(
+            ask(RadioCommand::Source(Source::Cd)),
+            Some(Ask::Cd(CdAsk::Resume))
+        );
+        assert_eq!(
+            ask(RadioCommand::Next(Source::Cd)),
+            Some(Ask::Cd(CdAsk::Next))
+        );
+        assert_eq!(
+            ask(RadioCommand::Pause(Source::Aux)),
+            Some(Ask::Line(LineAsk::Pause))
+        );
+        assert_eq!(ask(RadioCommand::Next(Source::Aux)), None);
+        assert_eq!(
+            ask(RadioCommand::Play(Source::Usb)),
+            Some(Ask::Files(FilesAsk::Resume))
+        );
+    }
+
+    #[test]
+    fn a_playing_cd_is_the_source_the_phone_shows() {
+        let mut s = State::default();
+        s.config.language = "en".into();
+        s.cd = Cd {
+            active: true,
+            playing: true,
+            track: 3,
+            tracks: 12,
+            ..Default::default()
+        };
+        let heard = |s: &State| Heard {
+            dab: Dab::default(),
+            fm: Fm::default(),
+            now: crate::cd::now(s).unwrap_or_default(),
+            on: On {
+                aux: true,
+                disc: true,
+                ..On::default()
+            },
+        };
+        let r = media(&heard(&s), RadioBand::Dab, Source::Dab);
+        assert_eq!(r.source, Source::Cd);
+        assert!(r.selected && r.playing && r.cd && r.aux);
+        assert_eq!(r.title, "Track 3");
+        s.cd.title = "Moan".into();
+        s.cd.album = "Chronicles".into();
+        let r = media(&heard(&s), RadioBand::Dab, Source::Dab);
+        assert_eq!(
+            (r.title.as_str(), r.artist.as_str()),
+            ("Moan", "Chronicles")
+        );
+        s.cd = Cd::default();
+        let r = media(&heard(&s), RadioBand::Dab, Source::Cd);
+        assert_eq!(r.source, Source::Cd, "a stopped cd stays the last source");
+        assert!(!r.selected);
+    }
+
+    #[test]
+    fn the_phone_is_no_source_for_the_phone() {
+        let h = Heard {
+            dab: Dab::default(),
+            fm: Fm::default(),
+            now: NowPlaying {
+                title: Some("Song".into()),
+                playing: Some(true),
+                player: Some(Player::Phone),
+                ..Default::default()
+            },
+            on: On::default(),
+        };
+        let r = media(&h, RadioBand::Dab, Source::Fm);
+        assert_eq!(r.source, Source::Fm);
+        assert!(!r.selected && !r.playing);
+        assert_ne!(r.title, "Song");
+    }
+
+    #[test]
+    fn a_file_on_a_stick_is_usb_before_the_player_knows() {
+        let mut s = State {
+            now_playing: NowPlaying {
+                player: Some(Player::Files),
+                item: Some("/media/stick/a.mp3".into()),
+                playing: Some(false),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            media(&Heard::of(&s), RadioBand::Dab, Source::Dab).source,
+            Source::Media
+        );
+        s.library.volumes.push(livi_core_proto::state::Volume {
+            kind: VolumeKind::Removable,
+            name: "stick".into(),
+            path: "/media/stick".into(),
+            tracks: 0,
+            waking: false,
+        });
+        let r = media(&Heard::of(&s), RadioBand::Dab, Source::Dab);
+        assert_eq!(r.source, Source::Usb);
+        assert!(r.selected && !r.playing);
     }
 
     fn fm(khz: u32, name: &str) -> FmStation {

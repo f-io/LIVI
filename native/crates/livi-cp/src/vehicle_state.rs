@@ -427,6 +427,7 @@ pub struct VehicleState {
     before_max_ac: Option<Vec<(i64, Value)>>,
     controls: Vec<(i64, Control)>,
     radio_commands: Vec<RadioCommand>,
+    last_source: Source,
     image_archive: Option<Vec<u8>>,
     images: BTreeSet<String>,
     history: Vec<HistoryEntry>,
@@ -479,6 +480,7 @@ impl VehicleState {
             before_max_ac: None,
             controls: radio_controls(),
             radio_commands: Vec::new(),
+            last_source: Source::default(),
             image_archive: None,
             images: BTreeSet::new(),
             history: Vec::new(),
@@ -910,8 +912,8 @@ impl VehicleState {
             .values
             .get(&NOW_PLAYING_SOURCE)
             .and_then(Value::as_str)
-            .and_then(RadioBand::named)
-            .unwrap_or_default();
+            .and_then(Source::named)
+            .unwrap_or(self.last_source);
         let mut answered = Vec::new();
         let mut refused = Vec::new();
         for (key, parameters) in commands {
@@ -938,16 +940,17 @@ impl VehicleState {
             }
             println!("[cpVehicle] phone pressed {name} {}", shown(parameters));
             let text = |k| parameters.get(k).and_then(Value::as_str);
-            let band = text("sourceIdentifier").map_or(Some(heard), RadioBand::named);
+            let source = text("sourceIdentifier").map_or(Some(heard), Source::named);
+            let band = source.and_then(Source::band);
             let khz = parameters
                 .get("frequency")
                 .and_then(Value::as_int)
                 .and_then(|n| u32::try_from(n).ok());
             let command = match name {
-                "play" => Some(RadioCommand::Play),
-                "pause" => Some(RadioCommand::Pause),
-                "nextItem" => Some(RadioCommand::Next),
-                "previousItem" => Some(RadioCommand::Previous),
+                "play" => source.map(RadioCommand::Play),
+                "pause" => source.map(RadioCommand::Pause),
+                "nextItem" => source.map(RadioCommand::Next),
+                "previousItem" => source.map(RadioCommand::Previous),
                 "tuneToIdentifier" => band
                     .zip(text("identifier"))
                     .map(|(b, id)| RadioCommand::Tune(b, id.to_string())),
@@ -955,7 +958,7 @@ impl VehicleState {
                     khz.map(RadioCommand::TuneFrequency)
                 }
                 "changeMediaSource" => text("identifier")
-                    .and_then(RadioBand::named)
+                    .and_then(Source::named)
                     .map(RadioCommand::Source),
                 _ => None,
             };
@@ -1011,6 +1014,7 @@ impl VehicleState {
         } else {
             PAUSED
         };
+        self.last_source = radio.source;
         let mut changed = Vec::new();
         self.car_sets(RADIO_DISABLED, Value::Bool(dab_off), &mut changed);
         self.car_sets(RADIO_ITEMS, items(&radio.dab, RadioBand::Dab), &mut changed);
@@ -1022,8 +1026,17 @@ impl VehicleState {
         if let Some(khz) = radio.frequency {
             self.car_sets(FM_FREQUENCY, Value::Int(i64::from(khz)), &mut changed);
         }
+        for (source, service, _, _) in PLAYER_SOURCES {
+            let on = match source {
+                Source::Cd => radio.cd,
+                Source::Aux => radio.aux,
+                Source::Usb => radio.usb,
+                _ => radio.media,
+            };
+            self.car_sets(service + SOURCE_DISABLED, Value::Bool(!on), &mut changed);
+        }
         let shown = |text: &str| Value::str(if radio.selected { text } else { "" });
-        self.car_sets(NOW_PLAYING_SOURCE, shown(radio.band.source()), &mut changed);
+        self.car_sets(NOW_PLAYING_SOURCE, shown(radio.source.id()), &mut changed);
         self.car_sets(NOW_PLAYING_TITLE, shown(&radio.title), &mut changed);
         self.car_sets(NOW_PLAYING_ARTIST, shown(&radio.artist), &mut changed);
         self.car_sets(NOW_PLAYING_ALBUM, shown(&radio.album), &mut changed);

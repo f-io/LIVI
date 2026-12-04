@@ -47,7 +47,14 @@ enum Target {
     PlayPause,
     Next,
     Progress,
-    Source(MediaSource),
+    Tile(usize),
+    SourceBack,
+    Eject,
+    Browse,
+    FolderUp,
+    File(usize),
+    Shuffle,
+    Repeat,
     Favorite,
     Station(usize),
     Choose(usize),
@@ -109,21 +116,30 @@ fn targets(ui: &AppWindow) -> Vec<Target> {
     match ui.get_page() {
         Page::Settings => settings_targets(&ui.global::<SettingsState>()),
         Page::Media => {
-            let mut out = Vec::new();
             let d = ui.global::<DabState>();
-            if d.get_receiver() || d.get_line_in() {
-                out.push(Target::Source(MediaSource::Phone));
+            if d.get_picking() {
+                return (0..d.get_sources().row_count()).map(Target::Tile).collect();
             }
-            if d.get_receiver() {
-                out.extend([
-                    Target::Source(MediaSource::Dab),
-                    Target::Source(MediaSource::Fm),
-                ]);
+            let mut out = Vec::new();
+            if d.get_can_pick() {
+                out.push(Target::SourceBack);
             }
-            if d.get_line_in() {
-                out.push(Target::Source(MediaSource::Line));
+            let view = d.get_view();
+            let track = matches!(view, MediaSource::Cd | MediaSource::Files);
+            if view == MediaSource::Cd {
+                out.push(Target::Eject);
             }
-            if d.get_receiver() && matches!(d.get_view(), MediaSource::Dab | MediaSource::Fm) {
+            if view == MediaSource::Files {
+                out.push(Target::Browse);
+                if d.get_files_browsing() {
+                    if d.get_folder_up() {
+                        out.push(Target::FolderUp);
+                    }
+                    out.extend((0..d.get_entries().row_count()).map(Target::File));
+                    return out;
+                }
+            }
+            if d.get_receiver() && matches!(view, MediaSource::Dab | MediaSource::Fm) {
                 if d.get_art_shown() {
                     out.extend([Target::Artwork, Target::Favorite]);
                 }
@@ -135,8 +151,23 @@ fn targets(ui: &AppWindow) -> Vec<Target> {
             if ui.global::<Focus>().get_media_art() {
                 out.push(Target::Artwork);
             }
-            out.extend([Target::Prev, Target::PlayPause, Target::Next]);
-            if ui.get_can_seek() {
+            if track {
+                out.extend([
+                    Target::Shuffle,
+                    Target::Prev,
+                    Target::PlayPause,
+                    Target::Next,
+                    Target::Repeat,
+                ]);
+            } else {
+                out.extend([Target::Prev, Target::PlayPause, Target::Next]);
+            }
+            let seek = if track {
+                d.get_track_active() && d.get_track_total_ms() > 0.0
+            } else {
+                ui.get_can_seek()
+            };
+            if seek {
                 out.push(Target::Progress);
             }
             out
@@ -272,10 +303,14 @@ fn activate(ui: &AppWindow, target: Target) {
         Target::Prev => ui.invoke_prev(),
         Target::PlayPause => ui.invoke_play_pause(),
         Target::Next => ui.invoke_next(),
-        Target::Source(MediaSource::Phone) => d.invoke_phone(),
-        Target::Source(MediaSource::Dab) => d.invoke_resume(),
-        Target::Source(MediaSource::Fm) => d.invoke_resume_fm(),
-        Target::Source(MediaSource::Line) => d.invoke_line(),
+        Target::Tile(i) => d.invoke_pick_source(i as i32),
+        Target::SourceBack => d.invoke_to_picker(),
+        Target::Eject => d.invoke_cd_eject(),
+        Target::Browse => d.invoke_files_browse(),
+        Target::FolderUp => d.invoke_files_up(),
+        Target::File(i) => d.invoke_files_open(i as i32),
+        Target::Shuffle => d.invoke_track_shuffle_toggle(),
+        Target::Repeat => d.invoke_track_repeat_cycle(),
         Target::Favorite => d.invoke_toggle_favorite(),
         Target::Station(i) => {
             if let Some(st) = d.get_stations().row_data(i) {
@@ -329,9 +364,14 @@ fn adjust(ui: &AppWindow, target: Target, delta: i32) {
             s.invoke_number_set(v);
         }
         Target::Progress => {
-            let total = ui.get_total_ms();
+            let m = ui.global::<DabState>();
+            let (total, elapsed) = if matches!(m.get_view(), MediaSource::Cd | MediaSource::Files) {
+                (m.get_track_total_ms(), m.get_track_elapsed_ms())
+            } else {
+                (ui.get_total_ms(), ui.get_elapsed_ms())
+            };
             if total > 0.0 {
-                let at = (ui.get_elapsed_ms() + d * SEEK_STEP_MS).clamp(0.0, total);
+                let at = (elapsed + d * SEEK_STEP_MS).clamp(0.0, total);
                 ui.invoke_seek(at / total);
             }
         }

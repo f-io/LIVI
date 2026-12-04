@@ -13,6 +13,7 @@ use livi_core_proto::apply;
 use livi_core_proto::config::Config;
 use livi_core_proto::frame::{Decoder, FrameError, encode};
 use livi_core_proto::message::{Action, FromCore, MediaControl, ToCore};
+use livi_core_proto::state::NowPlaying;
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::OwnedWriteHalf;
@@ -20,12 +21,14 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Mutex, Notify, broadcast, oneshot, watch};
 
 use crate::audio::spectrum::Viewer;
+use crate::cd::CdAsk;
 use crate::devices::Shared;
 use crate::dongle::LinkSpeedViewer;
 use crate::files::config_file::ConfigFile;
 use crate::files::status_file::Activity;
 use crate::hub::{Frame, Hub};
 use crate::line::LineAsk;
+use crate::local::FilesAsk;
 use crate::projection::{UiCommand, UiSenders};
 use crate::radio::{Band, RadioAsk, Station};
 use crate::update::UpdateAsk;
@@ -183,10 +186,12 @@ impl Core {
     }
 
     pub fn media(&self, control: MediaControl) {
-        if self.line_media(control) {
-            return;
-        }
-        if !self.radio_media(control) {
+        let routed = {
+            let state = self.hub.watch();
+            let s = state.borrow();
+            self.asks.router.media(control, &s, true)
+        };
+        if !routed {
             let _ = self.asks.commands.send(UiCommand::Media(control));
         }
     }
@@ -199,16 +204,13 @@ impl Core {
     }
 
     fn phone_resume(&self) {
-        let (radio_on, phone_playing) = {
+        let radio_on = {
             let state = self.hub.watch();
             let s = state.borrow();
-            (
-                s.dab.active || s.fm.active || s.line.active,
-                s.now_playing.playing == Some(true),
-            )
+            s.dab.active || s.fm.active || s.line.active || s.cd.active || s.files.active
         };
-        let _ = self.ask_radio(RadioAsk::Stop);
-        self.ask_line(LineAsk::Stop);
+        let phone_playing = self.asks.router.phone_plays();
+        self.asks.router.stop_locals();
         if radio_on && !phone_playing {
             let _ = self
                 .asks
@@ -217,25 +219,41 @@ impl Core {
         }
     }
 
-    fn ask_line(&self, ask: LineAsk) {
-        let _ = self.asks.line.send(ask);
-    }
-
-    fn line_media(&self, control: MediaControl) -> bool {
-        let ask = crate::line::media_ask(&self.hub.watch().borrow().line, control);
-        if let Some(Some(ask)) = ask {
-            self.ask_line(ask);
-        }
-        ask.is_some()
-    }
-
-    fn radio_media(&self, control: MediaControl) -> bool {
-        let ask = {
-            let state = self.hub.watch();
-            let s = state.borrow();
-            crate::radio::media_ask(&s.dab, &s.fm, s.sessions.active, control)
+    fn phone_media(&self, control: MediaControl) {
+        let play = matches!(control, MediaControl::Play | MediaControl::PlayPause);
+        let app = self.asks.router.phone_app().filter(|_| play);
+        let Some(url) = app.as_ref().and_then(music_url) else {
+            let _ = self.asks.commands.send(UiCommand::Media(control));
+            return;
         };
-        ask.is_some_and(|ask| self.ask_radio(ask).is_ok())
+        println!("[core] a car source played last, the phone opens {url}");
+        let _ = self.open_page.send("/projection".into());
+        self.open_app(url);
+    }
+
+    fn local_video(&self) -> bool {
+        self.hub.watch().borrow().files.video
+    }
+
+    fn ask_files(&self, ask: FilesAsk) -> Result<(), String> {
+        self.asks
+            .files
+            .send(ask)
+            .map_err(|_| "the file player is not available".to_string())
+    }
+
+    fn ask_cd(&self, ask: CdAsk) -> Result<(), String> {
+        self.asks
+            .cd
+            .send(ask)
+            .map_err(|_| "the cd player is not available".to_string())
+    }
+
+    fn ask_line(&self, ask: LineAsk) -> Result<(), String> {
+        self.asks
+            .line
+            .send(ask)
+            .map_err(|_| "the line input is not available".to_string())
     }
 
     pub fn goodbye(&self) -> oneshot::Receiver<()> {
@@ -247,15 +265,13 @@ impl Core {
     async fn act(&self, action: Action) -> Result<(), String> {
         if matches!(
             action,
-            Action::DabScan
-                | Action::FmScan
-                | Action::DabPlay { .. }
-                | Action::FmPlay { .. }
-                | Action::FmSeek { .. }
-                | Action::DabResume
-                | Action::FmResume
+            Action::DabPause
+                | Action::DabStop
+                | Action::LinePause
+                | Action::CdPause
+                | Action::FilesPause
         ) {
-            self.ask_line(LineAsk::Stop);
+            self.asks.router.let_go();
         }
         match action {
             Action::SetConfig { patch } => self.set_config(&patch).await,
@@ -278,7 +294,7 @@ impl Core {
                 Ok(())
             }
             Action::PhoneMedia { control } => {
-                let _ = self.asks.commands.send(UiCommand::Media(control));
+                self.phone_media(control);
                 Ok(())
             }
             Action::ImportMfi { file, path } => {
@@ -310,15 +326,22 @@ impl Core {
                 self.phone_resume();
                 Ok(())
             }
-            Action::LineResume => {
-                let _ = self.ask_radio(RadioAsk::Stop);
-                self.ask_line(LineAsk::Resume);
-                Ok(())
-            }
-            Action::LinePause => {
-                self.ask_line(LineAsk::Pause);
-                Ok(())
-            }
+            Action::LineResume => self.ask_line(LineAsk::Resume),
+            Action::LinePause => self.ask_line(LineAsk::Pause),
+            Action::CdResume => self.ask_cd(CdAsk::Resume),
+            Action::CdPause => self.ask_cd(CdAsk::Pause),
+            Action::CdTrack { track } => self.ask_cd(CdAsk::Track(track)),
+            Action::CdSeek { ms } => self.ask_cd(CdAsk::Seek(ms)),
+            Action::CdShuffle => self.ask_cd(CdAsk::Shuffle),
+            Action::CdRepeat => self.ask_cd(CdAsk::Repeat),
+            Action::CdEject => self.ask_cd(CdAsk::Eject),
+            Action::FilesOpen { path } => self.ask_files(FilesAsk::Open(path)),
+            Action::FilesPlay { path } => self.ask_files(FilesAsk::Play(path)),
+            Action::FilesResume => self.ask_files(FilesAsk::Resume),
+            Action::FilesPause => self.ask_files(FilesAsk::Pause),
+            Action::FilesSeek { ms } => self.ask_files(FilesAsk::Seek(ms)),
+            Action::FilesShuffle => self.ask_files(FilesAsk::Shuffle),
+            Action::FilesRepeat => self.ask_files(FilesAsk::Repeat),
             Action::DabFavorite {
                 service_id,
                 favorite,
@@ -350,6 +373,15 @@ impl Core {
                 let _ = self.asks.commands.send(UiCommand::Seek(position_ms));
                 Ok(())
             }
+            Action::VideoPlay { playing } if self.local_video() => self.ask_files(if playing {
+                FilesAsk::Resume
+            } else {
+                FilesAsk::Pause
+            }),
+            Action::VideoSeek { position_ms } if self.local_video() => {
+                self.ask_files(FilesAsk::Seek(position_ms))
+            }
+            Action::VideoClose if self.local_video() => self.ask_files(FilesAsk::Close),
             Action::VideoPlay { playing } => {
                 let _ = self.asks.commands.send(UiCommand::VideoPlay(playing));
                 Ok(())
@@ -558,6 +590,20 @@ async fn client(core: Arc<Core>, stream: UnixStream) -> io::Result<()> {
     Ok(())
 }
 
+fn music_url(app: &NowPlaying) -> Option<String> {
+    let apple = app
+        .app_bundle
+        .as_deref()
+        .and_then(|b| b.strip_prefix("com.apple."));
+    let name = apple.or(app.app.as_deref())?;
+    let scheme: String = name
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    (!scheme.is_empty()).then(|| format!("{scheme}:"))
+}
+
 #[cfg(test)]
 mod tests {
     use livi_core_proto::patch::PatchOp;
@@ -653,6 +699,9 @@ mod tests {
             dab: Default::default(),
             fm: Default::default(),
             line: Default::default(),
+            cd: Default::default(),
+            files: Default::default(),
+            library: Default::default(),
             interaction: None,
             cameras: Vec::new(),
             mfi: Default::default(),
@@ -675,6 +724,7 @@ mod tests {
 
         let dir = TempDir::new();
         let (core, path, mut asks, _dongle, _update) = start_with_asks(&dir);
+        let mut radio = asks.router.register(crate::media::Kind::Radio);
         let mut ui = Peer::hello(&path).await;
         core.hub.update(|s| s.dab.active = true);
         assert!(matches!(ui.recv().await, Some(FromCore::Patch { .. })));
@@ -687,12 +737,33 @@ mod tests {
             ui.recv().await,
             Some(FromCore::Reply { id: 1, error: None })
         );
-        let radio = asks.radio.as_mut().unwrap();
-        assert_eq!(radio.recv().await, Some(RadioAsk::Stop));
+        assert_eq!(radio.recv().await, Some(crate::media::Command::Stop));
         assert_eq!(
             asks.commands.recv().await,
             Some(UiCommand::Media(MediaControl::PlayPause))
         );
+    }
+
+    #[test]
+    fn the_phone_app_opens_by_the_name_the_phone_reports() {
+        let app = |name: &str, bundle: &str| NowPlaying {
+            app: Some(name.into()),
+            app_bundle: Some(bundle.into()),
+            ..NowPlaying::default()
+        };
+        assert_eq!(
+            music_url(&app("Spotify", "com.spotify.client")).as_deref(),
+            Some("spotify:")
+        );
+        assert_eq!(
+            music_url(&app("YouTube Music", "com.google.ios.youtubemusic")).as_deref(),
+            Some("youtubemusic:")
+        );
+        assert_eq!(
+            music_url(&app("Musik", "com.apple.Music")).as_deref(),
+            Some("music:")
+        );
+        assert_eq!(music_url(&NowPlaying::default()), None);
     }
 
     #[tokio::test]

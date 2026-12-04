@@ -3,6 +3,7 @@
 // Additional terms: see NOTICE
 
 use super::*;
+use livi_core_proto::state::{MediaCaps, Player};
 
 impl Projection {
     pub(super) fn upsert(&mut self, link: Link, transport: Transport, device: &Ids) -> u32 {
@@ -348,7 +349,8 @@ impl Projection {
         let sessions = Sessions {
             active,
             video,
-            held: video && active == Some(Protocol::Airplay) && !self.cp_telemetry.video_allowed(),
+            held: !self.cp_telemetry.video_allowed()
+                && (self.local_video.is_some() || video && active == Some(Protocol::Airplay)),
             position: position.map_or(0, |i| i as u32 + 1),
             total: self.sessions.len() as u32,
         };
@@ -365,9 +367,14 @@ impl Projection {
                 )
             })
             .unwrap_or_default();
+        let video_playback = self.local_video.or(video_playback);
         written_out(
             &mut navigation,
             nav_text::Language::of(&self.config_seen.language),
+        );
+        self.router.report(
+            crate::media::Kind::Phone,
+            active.map(|p| phone_now(now_playing, p)),
         );
         let (asked, video) = (self.wants.main, sessions.video);
         self.hub.update(|s| {
@@ -387,11 +394,25 @@ impl Projection {
             s.front.cluster = cluster;
             s.front.aux = aux;
             s.sessions = sessions;
-            s.now_playing = now_playing;
             s.video_playback = video_playback;
             s.navigation = navigation;
             s.devices = list;
             s.cluster = self.cluster.clone();
         });
+    }
+}
+
+fn phone_now(now: NowPlaying, on: Protocol) -> NowPlaying {
+    let seek = matches!(on, Protocol::Carplay | Protocol::Airplay);
+    NowPlaying {
+        player: Some(Player::Phone),
+        can: MediaCaps {
+            pause: true,
+            next: true,
+            previous: true,
+            seek,
+            ..Default::default()
+        },
+        ..now
     }
 }

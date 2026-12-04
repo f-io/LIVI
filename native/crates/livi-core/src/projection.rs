@@ -71,7 +71,6 @@ pub mod cp_radio;
 pub mod hands_free;
 mod input;
 pub mod nav_text;
-mod players;
 mod screens;
 mod sessions;
 mod state;
@@ -352,11 +351,15 @@ fn reversing(telemetry: &Map<String, Value>) -> Option<bool> {
     }
 }
 
-pub fn start_page(cfg: &Config, last: Option<&str>) -> String {
-    if cfg.start_page == "last" {
-        last.unwrap_or("/").to_string()
+pub fn start_page(cfg: &Config, last: Option<&str>, source: Option<&str>) -> String {
+    let page = if cfg.start_page == "last" {
+        last.unwrap_or("/")
     } else {
-        cfg.start_page.clone()
+        &cfg.start_page
+    };
+    match (page, source) {
+        ("/media", Some(source)) => source.to_string(),
+        _ => page.to_string(),
     }
 }
 
@@ -435,6 +438,7 @@ pub struct Projection {
     config_seen: Config,
     telemetry_seen: Map<String, Value>,
     reversing: bool,
+    local_video: Option<VideoPlayback>,
     camera_found: bool,
     cp_telemetry: CpTelemetry,
     aa_telemetry: AaTelemetry,
@@ -449,7 +453,9 @@ pub struct Projection {
     theme_ready: (mpsc::UnboundedSender<Theme>, mpsc::UnboundedReceiver<Theme>),
     radio: Option<mpsc::UnboundedSender<crate::radio::RadioAsk>>,
     line: Option<mpsc::UnboundedSender<crate::line::LineAsk>>,
-    players: players::Players,
+    cd: Option<mpsc::UnboundedSender<crate::cd::CdAsk>>,
+    files: Option<mpsc::UnboundedSender<crate::local::FilesAsk>>,
+    router: Arc<crate::media::Router>,
     ap_events: Option<mpsc::UnboundedReceiver<ApEvent>>,
     ap_peers: HashMap<u64, ap::ApPeer>,
     ap_audio: Option<Arc<crate::projection::airplay::ApAudio>>,
@@ -493,8 +499,13 @@ pub struct UiAsks {
     pub activity: watch::Sender<Activity>,
     pub radio: Option<crate::radio::RadioAsks>,
     pub line: Option<crate::line::LineAsks>,
+    pub cd: Option<crate::cd::CdAsks>,
+    pub files: Option<crate::local::FilesAsks>,
+    pub router: Arc<crate::media::Router>,
     pub radio_from_phone: mpsc::UnboundedSender<crate::radio::RadioAsk>,
     pub line_from_phone: mpsc::UnboundedSender<crate::line::LineAsk>,
+    pub cd_from_phone: mpsc::UnboundedSender<crate::cd::CdAsk>,
+    pub files_from_phone: mpsc::UnboundedSender<crate::local::FilesAsk>,
     pub input_from_compositor: mpsc::UnboundedSender<Input>,
     pub commands_back: mpsc::UnboundedSender<UiCommand>,
     pub ap_ready: watch::Receiver<bool>,
@@ -514,6 +525,9 @@ pub struct UiSenders {
     pub activity: watch::Receiver<Activity>,
     pub radio: mpsc::UnboundedSender<crate::radio::RadioAsk>,
     pub line: mpsc::UnboundedSender<crate::line::LineAsk>,
+    pub cd: mpsc::UnboundedSender<crate::cd::CdAsk>,
+    pub files: mpsc::UnboundedSender<crate::local::FilesAsk>,
+    pub router: Arc<crate::media::Router>,
     pub ap_ready: watch::Sender<bool>,
     pub ui_keys: broadcast::Sender<String>,
     pub blur: mpsc::UnboundedSender<livi_core_proto::message::Blur>,
@@ -537,6 +551,9 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
     let (activity_tx, activity_rx) = watch::channel(Activity::default());
     let (radio_tx, radio_rx) = mpsc::unbounded_channel();
     let (line_tx, line_rx) = mpsc::unbounded_channel();
+    let (cd_tx, cd_rx) = mpsc::unbounded_channel();
+    let (files_tx, files_rx) = mpsc::unbounded_channel();
+    let router = Arc::new(crate::media::Router::default());
     let (ap_ready_tx, ap_ready_rx) = watch::channel(true);
     let ui_keys = broadcast::channel(8).0;
     let (blur_tx, blur_rx) = mpsc::unbounded_channel();
@@ -554,6 +571,9 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
             activity: activity_rx,
             radio: radio_tx.clone(),
             line: line_tx.clone(),
+            cd: cd_tx.clone(),
+            files: files_tx.clone(),
+            router: router.clone(),
             ap_ready: ap_ready_tx,
             ui_keys: ui_keys.clone(),
             blur: blur_tx,
@@ -567,8 +587,13 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
             activity: activity_tx,
             radio: Some(radio_rx),
             line: Some(line_rx),
+            cd: Some(cd_rx),
+            files: Some(files_rx),
+            router,
             radio_from_phone: radio_tx,
             line_from_phone: line_tx,
+            cd_from_phone: cd_tx,
+            files_from_phone: files_tx,
             input_from_compositor: input_tx,
             commands_back: commands_tx,
             ap_ready: ap_ready_rx,
@@ -639,6 +664,7 @@ impl Projection {
             attention: None,
             bindings: cfg.bindings.clone(),
             telemetry_seen: hub.watch().borrow().telemetry.clone(),
+            local_video: None,
             reversing: false,
             camera_found: false,
             config_seen: cfg,
@@ -655,7 +681,9 @@ impl Projection {
             theme_ready: mpsc::unbounded_channel(),
             radio: None,
             line: None,
-            players: players::Players::default(),
+            cd: None,
+            files: None,
+            router: Arc::default(),
             ap_events: None,
             ap_peers: HashMap::new(),
             ap_audio: None,
@@ -697,6 +725,10 @@ impl Projection {
         self.activity = Some(asks.activity);
         self.radio = Some(asks.radio_from_phone);
         self.line = Some(asks.line_from_phone);
+        self.cd = Some(asks.cd_from_phone);
+        self.files = Some(asks.files_from_phone);
+        self.router = asks.router.clone();
+        let mut phone_cmds = self.router.register(crate::media::Kind::Phone);
         let mut keep = tokio::time::interval(hands_free::KEEP_EVERY);
         keep.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
@@ -706,6 +738,11 @@ impl Projection {
                     None => return,
                 },
                 Some(ev) = aa_events.recv() => self.on_aa(ev),
+                Some(cmd) = phone_cmds.recv() => {
+                    if let crate::media::Command::Media(control) = cmd {
+                        self.media(control);
+                    }
+                }
                 Some(ev) = ap_events.recv() => self.on_ap(ev),
                 Some(answer) = back.recv() => self.on_back(answer),
                 Some(theme) = themes.recv() => self.theme_fetched(theme),
@@ -766,17 +803,12 @@ impl Projection {
                     if changed.is_err() {
                         return;
                     }
-                    let (cfg, telemetry, phone, radio) = {
+                    let (cfg, telemetry, local) = {
                         let s = state.borrow_and_update();
-                        (
-                            s.config.clone(),
-                            s.telemetry.clone(),
-                            s.now_playing.playing == Some(true),
-                            s.dab.playing || s.fm.playing || s.line.playing,
-                        )
+                        (s.config.clone(), s.telemetry.clone(), state::local_video(&s.files))
                     };
                     self.on_state(cfg, telemetry);
-                    self.follow_players(phone, radio);
+                    self.on_local_video(local);
                 }
                 made = next_of(&mut created) => match made {
                     Ok(()) => self.keyframe(),

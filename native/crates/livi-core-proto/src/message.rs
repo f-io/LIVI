@@ -163,6 +163,30 @@ pub enum Action {
     PhoneResume,
     LineResume,
     LinePause,
+    CdResume,
+    CdPause,
+    CdTrack {
+        track: u32,
+    },
+    CdSeek {
+        ms: u32,
+    },
+    CdShuffle,
+    CdRepeat,
+    CdEject,
+    FilesOpen {
+        path: String,
+    },
+    FilesPlay {
+        path: String,
+    },
+    FilesResume,
+    FilesPause,
+    FilesSeek {
+        ms: u32,
+    },
+    FilesShuffle,
+    FilesRepeat,
     FmFavorite {
         khz: u32,
         favorite: bool,

@@ -16,6 +16,7 @@ use tokio::sync::Notify;
 mod app;
 mod audio;
 mod camera;
+mod cd;
 mod devices;
 mod dongle;
 mod files;
@@ -26,10 +27,14 @@ mod helper;
 #[cfg(feature = "net")]
 mod http;
 mod hub;
+mod library;
 mod line;
+mod local;
+mod media;
 mod mfi;
 mod pairing;
 mod projection;
+mod queue;
 mod radio;
 pub mod resources;
 mod server;
@@ -115,9 +120,14 @@ pub async fn run(
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    let saved = files::state_files::saved(&user_data);
-    let resume_radio = saved.radio;
-    let start = projection::start_page(&config, saved.ui_path.as_deref());
+    let mut saved = files::state_files::saved(&user_data);
+    let (resume_radio, resume_media) = (saved.radio, saved.media.take());
+    let last_source = saved.last_source.clone();
+    let start = projection::start_page(
+        &config,
+        saved.ui_path.as_deref(),
+        saved.last_source.as_deref(),
+    );
     let wants = projection::first_wants(&start);
     let livi = PerScreen {
         main: Front::Livi,
@@ -143,6 +153,9 @@ pub async fn run(
         dab: Default::default(),
         fm: Default::default(),
         line: Default::default(),
+        cd: Default::default(),
+        files: Default::default(),
+        library: Default::default(),
         interaction: None,
         cameras: Vec::new(),
         mfi: Default::default(),
@@ -197,7 +210,7 @@ pub async fn run(
     drop(update_asks);
     #[cfg(feature = "net")]
     tokio::spawn(fonts::follow(core.clone(), user_data.join("fonts")));
-    files::state_files::start(&core, core.activity(), &user_data);
+    files::state_files::start(&core, core.activity(), &user_data, last_source);
     tokio::spawn(audio::audio_devices::follow(
         core.hub.clone(),
         res.gstreamer.clone(),
@@ -246,6 +259,7 @@ pub async fn run(
         inside,
         settings,
         resume_radio,
+        resume_media,
     );
 
     tokio::select! {

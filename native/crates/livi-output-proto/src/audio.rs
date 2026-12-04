@@ -191,9 +191,81 @@ pub const fn audio_sink() -> (&'static str, &'static str) {
     }
 }
 
+pub fn file_body(from: f64, path: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + path.len());
+    out.extend_from_slice(&from.to_le_bytes());
+    out.extend_from_slice(path.as_bytes());
+    out
+}
+
+pub fn parse_file_body(rest: &[u8]) -> Option<(f64, String)> {
+    let (from, path) = rest.split_first_chunk::<8>()?;
+    let path = core::str::from_utf8(path).ok().filter(|p| !p.is_empty())?;
+    Some((f64::from_le_bytes(*from), path.to_owned()))
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileTags {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub image: Option<Vec<u8>>,
+}
+
+pub fn file_tags_body(t: &FileTags) -> Vec<u8> {
+    let mut out = Vec::new();
+    for text in [&t.title, &t.artist, &t.album] {
+        let text = text.as_deref().unwrap_or_default().as_bytes();
+        let len = text.len().min(usize::from(u16::MAX));
+        out.extend_from_slice(&(len as u16).to_le_bytes());
+        out.extend_from_slice(&text[..len]);
+    }
+    out.extend_from_slice(t.image.as_deref().unwrap_or_default());
+    out
+}
+
+pub fn parse_file_tags(mut rest: &[u8]) -> Option<FileTags> {
+    let mut text = || {
+        let (len, tail) = rest.split_first_chunk::<2>()?;
+        let len = usize::from(u16::from_le_bytes(*len));
+        let (text, tail) = tail.split_at_checked(len)?;
+        rest = tail;
+        Some(Some(String::from_utf8_lossy(text).into_owned()).filter(|t| !t.is_empty()))
+    };
+    let (title, artist, album) = (text()?, text()?, text()?);
+    Some(FileTags {
+        title,
+        artist,
+        album,
+        image: Some(rest.to_vec()).filter(|i| !i.is_empty()),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_tags_round_trip() {
+        let tags = FileTags {
+            title: Some("Moan".into()),
+            artist: None,
+            album: Some("Chronicles".into()),
+            image: Some(vec![1, 2, 3]),
+        };
+        assert_eq!(parse_file_tags(&file_tags_body(&tags)), Some(tags));
+        assert_eq!(parse_file_tags(&[5, 0, b'a']), None);
+    }
+
+    #[test]
+    fn file_open_round_trips() {
+        let wire = file_body(12.5, "/media/MUSIC/01 Song.flac");
+        assert_eq!(
+            parse_file_body(&wire),
+            Some((12.5, "/media/MUSIC/01 Song.flac".into()))
+        );
+        assert!(parse_file_body(&file_body(0.0, "")).is_none());
+    }
 
     #[test]
     fn audio_open_round_trips() {

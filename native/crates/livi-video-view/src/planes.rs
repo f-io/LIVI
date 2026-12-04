@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use livi_output_proto::audio::file_tags_body;
 use livi_output_proto::{
     Framer, UrlStatus, encode_reply, parse_camera_body, parse_plane_body, parse_url_body,
     ui_planes, url_status_body,
@@ -141,7 +142,14 @@ fn report_status(back: Back, id: u32, player: Option<Weak<UrlPlayer>>) {
     let _ = std::thread::Builder::new()
         .name("video-status".into())
         .spawn(move || {
-            while let Some(status) = player.upgrade().map(|p| p.status()) {
+            while let Some(player) = player.upgrade() {
+                if let Some(tags) = player.take_tags()
+                    && !send(&back, ui_planes::TAGS, id, &file_tags_body(&tags))
+                {
+                    return;
+                }
+                let status = player.status();
+                drop(player);
                 if !send(&back, ui_planes::STATUS, id, &url_status_body(&status)) {
                     return;
                 }

@@ -129,7 +129,7 @@ fn subscriptions() -> Vec<Vec<u8>> {
                 status: true,
                 elapsed_ms: true,
                 app_name: true,
-                app_bundle_id: false,
+                app_bundle_id: true,
             }),
         }
         .encode(),

@@ -139,6 +139,7 @@ impl Services {
         telemetry: mpsc::UnboundedSender<serde_json::Value>,
         settings: mpsc::UnboundedSender<serde_json::Value>,
         resume_radio: Option<crate::radio::Band>,
+        resume_media: Option<livi_core_proto::state::NowPlaying>,
     ) -> Self {
         let state = hub.watch();
         let cfg = state.borrow().config.clone();
@@ -246,6 +247,7 @@ impl Services {
         let plane = MainPlane::new(gst.clone(), ctrl.clone());
         let clusters = ClusterPlanes::new(gst.clone(), ctrl.clone());
         let airplay_plane = MainPlane::airplay(gst.clone(), ctrl.clone());
+        let video = VideoPlane::new(gst.clone(), ctrl.clone());
         let (airplay_events_tx, airplay_events) = mpsc::unbounded_channel();
         let airplay_audio = crate::projection::airplay::ApAudio::new(gst.clone());
         if let Some(receiver) = receiver {
@@ -303,23 +305,59 @@ impl Services {
         ));
         #[cfg(all(usb_host, feature = "sdr"))]
         if let Some(radio_asks) = asks.radio.take() {
+            asks.router
+                .adapt(crate::media::Kind::Radio, crate::radio::now);
             tokio::spawn(crate::radio::run(
                 hub.clone(),
                 gst.clone(),
                 radio_asks,
-                asks.activity.subscribe(),
+                asks.router.register(crate::media::Kind::Radio),
+                asks.router.clone(),
                 user_data.to_path_buf(),
                 resume_radio,
             ));
         }
         #[cfg(not(all(usb_host, feature = "sdr")))]
         let _ = (asks.radio.take(), resume_radio);
+        tokio::spawn(crate::library::run(hub.clone()));
+        asks.router.wait_for(resume_media.clone());
+        tokio::spawn(crate::media::run(
+            asks.router.clone(),
+            hub.clone(),
+            asks.activity.subscribe(),
+        ));
+        if let Some(cd_asks) = asks.cd.take() {
+            asks.router.adapt(crate::media::Kind::Cd, crate::cd::now);
+            tokio::spawn(crate::cd::run(
+                hub.clone(),
+                gst.clone(),
+                cd_asks,
+                asks.router.register(crate::media::Kind::Cd),
+                asks.router.clone(),
+                user_data.to_path_buf(),
+                resume_media.clone(),
+            ));
+        }
+        if let Some(files_asks) = asks.files.take() {
+            tokio::spawn(crate::local::run(
+                hub.clone(),
+                gst.clone(),
+                video.clone(),
+                files_asks,
+                asks.router.register(crate::media::Kind::Files),
+                asks.router.clone(),
+                resume_media,
+            ));
+        }
         if let Some(line_asks) = asks.line.take() {
+            asks.router
+                .adapt(crate::media::Kind::Line, crate::line::now);
             tokio::spawn(crate::line::run(
                 hub.clone(),
                 gst.clone(),
                 line_asks,
-                asks.activity.subscribe(),
+                asks.router.register(crate::media::Kind::Line),
+                asks.router.clone(),
                 paths.runtime.join("line.sock"),
             ));
         }
@@ -338,6 +376,7 @@ impl Services {
             helper_restart,
             telemetry,
             settings,
+            video: video.clone(),
         };
         tokio::spawn(follow_sounding(
             hub.clone(),
@@ -358,6 +397,7 @@ impl Services {
             ctrl,
             plane.clone(),
             airplay_plane.clone(),
+            video,
             clusters.clone(),
         ));
         tokio::spawn(follow_audio_output(state.clone(), gst.clone()));
@@ -402,6 +442,7 @@ fn carplay_listener() -> Option<TcpListener> {
 
 struct CarPlay {
     airplay_events: mpsc::UnboundedReceiver<crate::projection::ApEvent>,
+    video: Arc<VideoPlane>,
     airplay_audio: Arc<crate::projection::airplay::ApAudio>,
     listener: Option<TcpListener>,
     identity: livi_cp::identity::Identity,
@@ -456,7 +497,7 @@ impl CarPlay {
             identity: self.identity,
             pairings: Pairings::new(self.user_data.join("cp/pairings.json")),
             helper: HelperSock::new(&self.sockets.carplay),
-            media: GstMedia::new(gst.clone(), VideoPlane::new(gst.clone(), ctrl.clone())),
+            media: GstMedia::new(gst.clone(), self.video),
             config,
             refresh: Some(Arc::new(move || refreshing.refresh())),
             debug: self.debug,
@@ -624,7 +665,7 @@ fn changed_screens(last: Option<&Config>, now: &Config) -> Vec<ScreenWant> {
 struct Seen {
     config: Config,
     front: PerScreen<Front>,
-    shown: (bool, bool, bool),
+    shown: (bool, bool, bool, bool),
 }
 
 async fn follow_state(
@@ -632,6 +673,7 @@ async fn follow_state(
     ctrl: CompositorControl,
     plane: Arc<MainPlane>,
     airplay: Arc<MainPlane>,
+    video: Arc<VideoPlane>,
     clusters: Arc<ClusterPlanes>,
 ) {
     let shown = |s: &State| {
@@ -639,6 +681,7 @@ async fn follow_state(
             s.front.main == Front::Projection,
             s.sessions.active == Some(Protocol::Airplay),
             s.sessions.held,
+            s.files.video,
         )
     };
     let mut last: Option<Seen> = None;
@@ -701,9 +744,12 @@ async fn follow_state(
             }
         }
         if last.as_ref().is_none_or(|l| l.shown != now.shown) {
-            let (projection, mirrored, held) = now.shown;
+            let (projection, mirrored, held, local) = now.shown;
             plane.set_visible(projection && !mirrored);
             airplay.set_visible(projection && mirrored && !held);
+            if local {
+                video.set_shown(!held);
+            }
         }
         last = Some(now);
         if state.changed().await.is_err() {

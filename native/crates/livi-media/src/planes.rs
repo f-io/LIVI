@@ -239,20 +239,21 @@ impl VideoPlane {
         self.stops.load(Ordering::SeqCst)
     }
 
-    pub async fn play(&self, turn: u64, url: &str, audio_device: &str) -> bool {
-        if self.turn() != turn {
-            return false;
-        }
+    pub async fn play(&self, turn: u64, url: &str, audio_device: &str) -> Option<u64> {
+        let mine = turn + 1;
+        self.stops
+            .compare_exchange(turn, mine, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()?;
         self.comp
             .videocfg(VIDEO_TAG, SCREEN, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         self.comp
             .videoshow(VIDEO_TAG, self.shown.load(Ordering::SeqCst));
         self.comp.claim(VIDEO_TAG).await;
-        if self.turn() != turn {
-            return false;
+        if self.turn() != mine {
+            return None;
         }
         self.gst.play_url(PLANE_VIDEO, url, audio_device);
-        true
+        Some(mine)
     }
 
     pub fn set_rate(&self, rate: f64) {
@@ -701,6 +702,7 @@ mod tests {
             plane
                 .play(plane.turn(), "http://127.0.0.1:9/i.m3u8", "car")
                 .await
+                .is_some()
         );
         let (ctrl, _) = tokio::time::timeout(Duration::from_secs(5), comp_listener.accept())
             .await
@@ -745,7 +747,10 @@ mod tests {
         let turn = plane.turn();
         plane.stop();
         assert!(
-            !plane.play(turn, "http://127.0.0.1:9/i.m3u8", "car").await,
+            plane
+                .play(turn, "http://127.0.0.1:9/i.m3u8", "car")
+                .await
+                .is_none(),
             "stopped first"
         );
         let msg = next_msg(&mut host, &mut framer).await;
@@ -773,6 +778,7 @@ mod tests {
             plane
                 .play(plane.turn(), "http://127.0.0.1:9/i.m3u8", "")
                 .await
+                .is_some()
         );
         plane.set_shown(true);
         let mut seen = Vec::new();

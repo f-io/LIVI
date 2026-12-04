@@ -57,10 +57,29 @@ fn the_projection_start_page_shows_a_phone_before_the_ui_reports() {
 fn the_last_start_page_comes_from_the_saved_status() {
     let mut cfg = defaults();
     cfg.start_page = "last".into();
-    assert_eq!(start_page(&cfg, Some("/media/dabplus")), "/media/dabplus");
-    assert_eq!(start_page(&cfg, None), "/");
+    assert_eq!(
+        start_page(&cfg, Some("/media/dabplus"), None),
+        "/media/dabplus"
+    );
+    assert_eq!(start_page(&cfg, None, None), "/");
     cfg.start_page = "/settings".into();
-    assert_eq!(start_page(&cfg, Some("/media")), "/settings");
+    assert_eq!(
+        start_page(&cfg, Some("/media"), Some("/media/cd")),
+        "/settings"
+    );
+}
+
+#[test]
+fn the_media_start_page_opens_the_last_source() {
+    let mut cfg = defaults();
+    cfg.start_page = "/media".into();
+    assert_eq!(start_page(&cfg, None, Some("/media/cd")), "/media/cd");
+    assert_eq!(start_page(&cfg, None, None), "/media");
+    cfg.start_page = "last".into();
+    assert_eq!(
+        start_page(&cfg, Some("/media"), Some("/media/sources")),
+        "/media/sources"
+    );
 }
 
 impl Rig {
@@ -81,6 +100,9 @@ impl Rig {
             dab: Default::default(),
             fm: Default::default(),
             line: Default::default(),
+            cd: Default::default(),
+            files: Default::default(),
+            library: Default::default(),
             interaction: None,
             cameras: Vec::new(),
             mfi: Default::default(),
@@ -201,7 +223,10 @@ impl Rig {
     }
 
     fn now_playing(&self) -> NowPlaying {
-        self.hub.watch().borrow().now_playing.clone()
+        self.p
+            .router
+            .reported(crate::media::Kind::Phone)
+            .unwrap_or_default()
     }
 
     fn navigation(&self) -> Navigation {
@@ -526,33 +551,9 @@ async fn buttons_and_touch_go_to_the_active_phone() {
 }
 
 #[tokio::test]
-async fn the_player_started_last_stops_the_other() {
-    let mut rig = Rig::new();
-    let (tx, mut radio) = mpsc::unbounded_channel();
-    rig.p.radio = Some(tx);
-    rig.connect(1, true);
-    rig.drain();
-    while radio.try_recv().is_ok() {}
-
-    rig.p.follow_players(true, false);
-    rig.p.follow_players(true, true);
-    assert_eq!(
-        rig.drain(),
-        [stack(1, StackCmd::Media(media_button::PAUSE))]
-    );
-    assert!(radio.try_recv().is_err());
-
-    rig.p.follow_players(false, true);
-    rig.p.follow_players(true, true);
-    assert_eq!(radio.try_recv(), Ok(crate::radio::RadioAsk::Stop));
-    assert!(rig.drain().is_empty());
-}
-
-#[tokio::test]
 async fn the_phone_ducks_the_radio_too() {
     let mut rig = Rig::new();
-    let (tx, mut radio) = mpsc::unbounded_channel();
-    rig.p.radio = Some(tx);
+    let mut radio = rig.p.router.register(crate::media::Kind::Radio);
     rig.connect(1, true);
     while radio.try_recv().is_ok() {}
     rig.p.on_event(CpEvent::Duck {
@@ -562,7 +563,7 @@ async fn the_phone_ducks_the_radio_too() {
     });
     assert_eq!(
         radio.try_recv(),
-        Ok(crate::radio::RadioAsk::Duck {
+        Ok(crate::media::Command::Duck {
             level: 0.3,
             ramp_ms: 200
         })
@@ -578,8 +579,7 @@ async fn the_phone_ducks_the_radio_too() {
 #[tokio::test]
 async fn carplay_keeps_the_media_keys_while_the_radio_plays() {
     let mut rig = Rig::new();
-    let (tx, mut radio) = mpsc::unbounded_channel();
-    rig.p.radio = Some(tx);
+    let mut radio = rig.p.router.register(crate::media::Kind::Radio);
     rig.connect(1, true);
     rig.drain();
     while radio.try_recv().is_ok() {}
@@ -1050,6 +1050,15 @@ async fn now_playing_follows_the_phone_in_front() {
             elapsed_ms: Some(20.0),
             playing: Some(false),
             artwork: Some("AAAA".into()),
+            player: Some(livi_core_proto::state::Player::Phone),
+            can: livi_core_proto::state::MediaCaps {
+                pause: true,
+                next: true,
+                previous: true,
+                seek: true,
+                ..Default::default()
+            },
+            ..Default::default()
         }
     );
 
@@ -2245,4 +2254,28 @@ async fn carplay_folds_in_the_entry_airplay_started() {
         (list[0].id.as_str(), list[0].protocol),
         ("aa:bb:cc:dd:ee:01", Some(Protocol::Carplay))
     );
+}
+
+#[tokio::test]
+async fn a_local_video_waits_for_park_and_shows_its_playback() {
+    let mut rig = Rig::new();
+    let cfg = rig.p.config_seen.clone();
+    let car = |v: Value| v.as_object().cloned().unwrap();
+    let now = |rig: &Rig| {
+        let s = rig.hub.watch().borrow().clone();
+        (s.sessions.held, s.video_playback.map(|v| v.position_ms))
+    };
+    let local = Some(VideoPlayback {
+        playing: true,
+        position_ms: 4000.0,
+        duration_ms: Some(9000.0),
+    });
+    rig.p.on_state(cfg.clone(), car(json!({ "gear": "D" })));
+    assert_eq!(now(&rig), (false, None));
+    rig.p.on_local_video(local);
+    assert_eq!(now(&rig), (true, Some(4000.0)));
+    rig.p.on_state(cfg.clone(), car(json!({ "gear": "P" })));
+    assert_eq!(now(&rig), (false, Some(4000.0)));
+    rig.p.on_local_video(None);
+    assert_eq!(now(&rig), (false, None));
 }

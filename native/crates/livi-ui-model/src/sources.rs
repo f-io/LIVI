@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
+use livi_core_proto::state::{State, VolumeKind};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Phone,
+    Dab,
+    Fm,
+    Line,
+    Cd,
+    Usb,
+    Local,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    pub kind: Kind,
+    pub name: String,
+    pub tracks: u32,
+    pub root: String,
+    pub waking: bool,
+}
+
+impl Source {
+    fn of(kind: Kind) -> Self {
+        Self {
+            kind,
+            name: String::new(),
+            tracks: 0,
+            root: String::new(),
+            waking: false,
+        }
+    }
+
+    pub fn path(&self) -> String {
+        match self.kind {
+            Kind::Phone => "/media/phone".into(),
+            Kind::Dab => "/media/dabplus".into(),
+            Kind::Fm => "/media/fm".into(),
+            Kind::Line => "/media/line".into(),
+            Kind::Cd => "/media/cd".into(),
+            Kind::Local => "/media/local".into(),
+            Kind::Usb => format!("/media/usb/{}", self.name),
+        }
+    }
+}
+
+pub const PICKER: &str = "/media/sources";
+
+pub fn sources(s: &State) -> Vec<Source> {
+    let c = &s.config;
+    let receiver = s.dab.receiver.is_some();
+    let volumes = &s.library.volumes;
+    let mut out = Vec::new();
+    if c.source_phone {
+        out.push(Source::of(Kind::Phone));
+    }
+    if c.source_dab && receiver {
+        out.push(Source::of(Kind::Dab));
+    }
+    if c.source_fm && receiver {
+        out.push(Source::of(Kind::Fm));
+    }
+    if s.line.available {
+        out.push(Source::of(Kind::Line));
+    }
+    if c.source_cd
+        && let Some(cd) = volumes.iter().find(|v| v.kind == VolumeKind::Cd)
+    {
+        out.push(Source {
+            tracks: cd.tracks,
+            waking: cd.waking,
+            ..Source::of(Kind::Cd)
+        });
+    }
+    if c.source_usb {
+        out.extend(
+            volumes
+                .iter()
+                .filter(|v| v.kind == VolumeKind::Removable)
+                .map(|v| Source {
+                    name: v.name.clone(),
+                    root: v.path.clone(),
+                    ..Source::of(Kind::Usb)
+                }),
+        );
+    }
+    let locals: Vec<_> = volumes
+        .iter()
+        .filter(|v| v.kind == VolumeKind::Local)
+        .collect();
+    if c.source_local && !locals.is_empty() {
+        out.push(Source {
+            root: match locals.as_slice() {
+                [one] => one.path.clone(),
+                _ => String::new(),
+            },
+            ..Source::of(Kind::Local)
+        });
+    }
+    out
+}
+
+pub fn find(list: &[Source], path: &str) -> Option<usize> {
+    list.iter().position(|s| s.path() == path)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entry {
+    Picker,
+    Open(usize),
+}
+
+pub fn entry(list: &[Source], playing: Option<Kind>) -> Entry {
+    if let Some(i) = playing.and_then(|k| list.iter().position(|s| s.kind == k)) {
+        return Entry::Open(i);
+    }
+    match list {
+        [_] => Entry::Open(0),
+        _ => Entry::Picker,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use livi_core_proto::state::Volume;
+
+    fn volume(kind: VolumeKind, name: &str) -> Volume {
+        Volume {
+            kind,
+            name: name.into(),
+            path: format!("/v/{name}"),
+            tracks: 13,
+            waking: false,
+        }
+    }
+
+    fn state() -> State {
+        let mut s = State::default();
+        s.dab.receiver = Some("stick".into());
+        s.line.available = true;
+        s.library.volumes = vec![
+            volume(VolumeKind::Local, ""),
+            volume(VolumeKind::Local, ""),
+            volume(VolumeKind::Removable, "STICK"),
+            volume(VolumeKind::Cd, ""),
+        ];
+        s
+    }
+
+    fn kinds(list: &[Source]) -> Vec<Kind> {
+        list.iter().map(|s| s.kind).collect()
+    }
+
+    #[test]
+    fn every_present_source_gets_one_tile() {
+        let list = sources(&state());
+        assert_eq!(
+            kinds(&list),
+            [
+                Kind::Phone,
+                Kind::Dab,
+                Kind::Fm,
+                Kind::Line,
+                Kind::Cd,
+                Kind::Usb,
+                Kind::Local
+            ]
+        );
+        assert_eq!(list[4].tracks, 13);
+        assert_eq!(list[5].path(), "/media/usb/STICK");
+    }
+
+    #[test]
+    fn switched_off_sources_stay_hidden() {
+        let mut s = state();
+        s.config.source_dab = false;
+        s.config.source_fm = false;
+        s.config.source_usb = false;
+        s.config.source_local = false;
+        assert_eq!(kinds(&sources(&s)), [Kind::Phone, Kind::Line, Kind::Cd]);
+    }
+
+    #[test]
+    fn the_radio_needs_its_stick() {
+        let mut s = state();
+        s.dab.receiver = None;
+        assert!(!kinds(&sources(&s)).contains(&Kind::Dab));
+    }
+
+    #[test]
+    fn the_tab_opens_the_playing_or_only_source() {
+        let list = sources(&state());
+        assert_eq!(entry(&list, Some(Kind::Fm)), Entry::Open(2));
+        assert_eq!(entry(&list, None), Entry::Picker);
+        assert_eq!(entry(&list[..1], None), Entry::Open(0));
+        assert_eq!(entry(&[], None), Entry::Picker);
+        assert_eq!(find(&list, "/media/cd"), Some(4));
+    }
+}

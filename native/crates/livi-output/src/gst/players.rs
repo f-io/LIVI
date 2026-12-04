@@ -44,4 +44,8 @@ impl UrlPlay for UrlPlayer {
     fn status(&self) -> crate::UrlStatus {
         UrlPlayer::status(self)
     }
+
+    fn take_tags(&self) -> Option<livi_output_proto::audio::FileTags> {
+        UrlPlayer::take_tags(self)
+    }
 }

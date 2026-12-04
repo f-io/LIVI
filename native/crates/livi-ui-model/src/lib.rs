@@ -14,6 +14,7 @@ pub mod media;
 pub mod overlay;
 pub mod settings;
 pub mod shell;
+pub mod sources;
 pub mod touch;
 
 #[cfg(test)]

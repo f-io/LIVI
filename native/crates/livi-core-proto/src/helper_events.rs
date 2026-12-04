@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::state::{LaneGuidance, Maneuver, Navigation, NowPlaying};
+use crate::state::{LaneGuidance, Maneuver, Navigation, NowPlaying, Repeat};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -131,6 +131,8 @@ pub struct NowPlayingPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_bundle: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub elapsed_ms: Option<f64>,
@@ -138,6 +140,10 @@ pub struct NowPlayingPatch {
     pub playing: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artwork: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shuffle: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Repeat>,
 }
 
 impl NowPlayingPatch {
@@ -150,10 +156,13 @@ impl NowPlayingPatch {
         take(&mut np.artist, self.artist);
         take(&mut np.album, self.album);
         take(&mut np.app, self.app);
+        take(&mut np.app_bundle, self.app_bundle);
         take(&mut np.duration_ms, self.duration_ms);
         take(&mut np.elapsed_ms, self.elapsed_ms);
         take(&mut np.playing, self.playing);
         take(&mut np.artwork, self.artwork.filter(|a| !a.is_empty()));
+        take(&mut np.shuffle, self.shuffle);
+        take(&mut np.repeat, self.repeat);
     }
 }
 

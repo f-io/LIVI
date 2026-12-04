@@ -469,6 +469,27 @@ fn screen_settings() -> Node {
     .icon("screenSettings")
 }
 
+fn media_sources() -> Node {
+    Node::route(
+        "sources",
+        Label::new("settings.mediaSources", "Sources"),
+        vec![
+            Node::checkbox(Label::new("media.phoneSource", "Phone"), "sourcePhone")
+                .icon("wirelessCp"),
+            Node::checkbox(Label::new("media.dabSource", "DAB+"), "sourceDab").icon("dab"),
+            Node::checkbox(Label::new("media.fmSource", "FM"), "sourceFm").icon("dab"),
+            Node::checkbox(Label::new("media.lineSource", "AUX"), "lineIn")
+                .icon("audioInput")
+                .hidden(Condition::Matches(&[("lineInDevice", &[""])])),
+            Node::checkbox(Label::new("media.cdSource", "CD"), "sourceCd").icon("sourceCd"),
+            Node::checkbox(Label::new("media.usbSource", "USB"), "sourceUsb").icon("sourceUsb"),
+            Node::checkbox(Label::new("media.localMedia", "Local"), "sourceLocal")
+                .icon("sourceLocal"),
+        ],
+    )
+    .icon("mediaSources")
+}
+
 fn tab_settings() -> Node {
     Node::route(
         "tabSettings",
@@ -498,7 +519,11 @@ fn tab_settings() -> Node {
             Node::route(
                 "media",
                 Label::new("settings.media", "Media"),
-                screens("media.main", "media.cluster", "media.aux"),
+                [
+                    vec![media_sources()],
+                    screens("media.main", "media.cluster", "media.aux"),
+                ]
+                .concat(),
             )
             .icon("media"),
             Node::route(

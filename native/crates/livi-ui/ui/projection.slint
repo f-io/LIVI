@@ -4,7 +4,7 @@
 
 import { Theme } from "theme.slint";
 import { ViewArea, ViewAreaMask, MaskData } from "mask.slint";
-import { VideoControls } from "video_controls.slint";
+import { VideoControls, VideoHeld } from "video_controls.slint";
 
 export enum TouchPhase { down, move, up, cancel }
 
@@ -62,16 +62,7 @@ export component ProjectionPage inherits Rectangle {
         mask: root.mask;
     }
 
-    if root.streaming && root.held: Rectangle {
-        background: Theme.background;
-
-        Image {
-            source: @image-url("icons/TvOffOutlined.svg");
-            width: min(root.width, root.height) * 0.15;
-            height: self.width;
-            colorize: Theme.text-secondary;
-        }
-    }
+    if root.streaming && root.held: VideoHeld {}
 
     if root.streaming && (root.video-shown || root.mirrored): VideoControls {
         x: root.view-area.left * 1phx;

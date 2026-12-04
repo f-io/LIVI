@@ -220,6 +220,7 @@ fn vehicle_of(state: &State) -> Option<Value> {
 }
 
 fn media_of(state: &State) -> Option<Value> {
+    state.now_playing.player?;
     serde_json::to_value(&state.now_playing).ok()
 }
 
@@ -239,10 +240,20 @@ async fn follow(mut state: watch::Receiver<State>, mut writer: Writer, of: Paylo
     }
 }
 
-async fn status(core: Arc<Core>, mut activity: watch::Receiver<Activity>, mut writer: Writer) {
+async fn status(
+    core: Arc<Core>,
+    mut activity: watch::Receiver<Activity>,
+    mut writer: Writer,
+    last_source: Option<String>,
+) {
     let mut state = core.hub.watch();
     let mut path = core.ui_path.subscribe();
+    let mut last_source = last_source.unwrap_or_default();
     loop {
+        let now = path.borrow_and_update().clone();
+        if now.starts_with("/media/") {
+            last_source = now;
+        }
         let (active, radio) = {
             let s = state.borrow_and_update();
             let radio = if s.dab.active {
@@ -255,7 +266,8 @@ async fn status(core: Arc<Core>, mut activity: watch::Receiver<Activity>, mut wr
             (s.sessions.active, radio)
         };
         let payload = status_file::payload(
-            &path.borrow_and_update(),
+            &path.borrow(),
+            &last_source,
             active,
             *activity.borrow_and_update(),
             radio,
@@ -282,12 +294,18 @@ fn tidy(user_data: &Path) {
     }
 }
 
-pub fn start(core: &Arc<Core>, activity: watch::Receiver<Activity>, user_data: &Path) {
+pub fn start(
+    core: &Arc<Core>,
+    activity: watch::Receiver<Activity>,
+    user_data: &Path,
+    last_source: Option<String>,
+) {
     tidy(user_data);
     tokio::spawn(status(
         core.clone(),
         activity,
         Writer::new(user_data, &STATUS),
+        last_source,
     ));
     let files: [(&Kind, Payload); 5] = [
         (&CLIMATE_FILE, climate_of),
@@ -307,7 +325,9 @@ pub struct Saved {
     pub gps: Option<Map<String, Value>>,
     pub vehicle: Option<Map<String, Value>>,
     pub ui_path: Option<String>,
+    pub last_source: Option<String>,
     pub radio: Option<Band>,
+    pub media: Option<livi_core_proto::state::NowPlaying>,
 }
 
 fn payload_of(user_data: &Path, kind: &Kind) -> Option<Value> {
@@ -337,7 +357,12 @@ pub fn saved(user_data: &Path) -> Saved {
             .as_str()
             .filter(|p| !p.is_empty())
             .map(str::to_string),
+        last_source: status["ui"]["lastSource"]
+            .as_str()
+            .filter(|p| !p.is_empty())
+            .map(str::to_string),
         radio: status_file::band(status["media"]["source"].as_str().unwrap_or("")),
+        media: payload_of(user_data, &MEDIA).and_then(|m| serde_json::from_value(m).ok()),
     }
 }
 
@@ -369,6 +394,9 @@ mod tests {
             dab: Default::default(),
             fm: Default::default(),
             line: Default::default(),
+            cd: Default::default(),
+            files: Default::default(),
+            library: Default::default(),
             interaction: None,
             cameras: Vec::new(),
             mfi: Default::default(),
@@ -423,7 +451,7 @@ mod tests {
         let empty = state(json!({}));
         assert_eq!(climate_of(&empty), None);
         assert_eq!(gps_of(&empty), None);
-        assert_eq!(media_of(&empty).unwrap()["title"], Value::Null);
+        assert_eq!(media_of(&empty), None, "nothing played keeps the last one");
         assert_eq!(navigation_of(&empty).unwrap()["active"], Value::Null);
 
         let full = state(json!({
@@ -496,6 +524,26 @@ mod tests {
             &render(1, &old, UNIX_EPOCH),
         );
         assert_eq!(saved(&dir.0), Saved::default(), "the old shape is ignored");
+    }
+
+    #[test]
+    fn the_next_start_reads_where_the_disc_stopped() {
+        let dir = TempDir::new();
+        let now = State {
+            now_playing: livi_core_proto::state::NowPlaying {
+                player: Some(livi_core_proto::state::Player::Cd),
+                item: Some("disc-1".into()),
+                track: Some(3),
+                elapsed_ms: Some(61_000.0),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        write(
+            &dir.0.join(DIR).join("media.json"),
+            &render(MEDIA.version, &media_of(&now).unwrap(), UNIX_EPOCH),
+        );
+        assert_eq!(saved(&dir.0).media, Some(now.now_playing));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 import { Theme } from "theme.slint";
 import { Focus, FocusZone } from "focus.slint";
-import { MediaGeometry, MediaSource, MediaText, RoundButton, Spectrum, SourceTabs } from "media_parts.slint";
+import { MediaGeometry, MediaSource, MediaText, RoundButton, SourceData, Spectrum } from "media_parts.slint";
 
 export struct StationData {
     id: int,
@@ -16,6 +16,13 @@ export struct StationData {
     logo: image,
     initials: string,
     badge: color,
+}
+
+export struct FileEntry {
+    name: string,
+    folder: bool,
+    video: bool,
+    playing: bool,
 }
 
 /// The radio page, filled with the band in `view`.
@@ -44,12 +51,33 @@ export global DabState {
     in-out property <MediaSource> view;
     in property <bool> line-in;
     in property <bool> line-playing;
-    callback phone();
-    callback resume();
-    callback resume-fm();
-    callback line();
+    in property <[SourceData]> sources;
+    in property <bool> picking;
+    in property <bool> can-pick;
+    in property <image> source-icon;
+    in property <string> source-title;
+    in property <string> source-detail;
+    in property <bool> track-active;
+    in property <bool> track-playing;
+    in property <float> track-elapsed-ms;
+    in property <float> track-total-ms;
+    in property <bool> track-shuffle;
+    in property <int> track-repeat;
+    in property <image> track-art;
+    in property <bool> track-has-art;
     callback pick(int);
     callback toggle-favorite();
+    callback pick-source(int);
+    callback to-picker();
+    in property <bool> files-browsing;
+    in property <bool> folder-up;
+    in property <[FileEntry]> entries;
+    callback files-open(int);
+    callback files-up();
+    callback files-browse();
+    callback track-shuffle-toggle();
+    callback track-repeat-cycle();
+    callback cd-eject();
 }
 
 export component StationBadge inherits Rectangle {
@@ -180,17 +208,6 @@ component StationBand inherits Rectangle {
     }
     property <int> tuned: DabState.tuned-index;
     changed tuned => { root.show(root.tuned); }
-}
-
-export component MediaTabs inherits SourceTabs {
-    view: DabState.view;
-    focus-base: 0;
-    phone => { DabState.phone(); }
-    dab => { DabState.resume(); }
-    fm => { DabState.resume-fm(); }
-    radio: DabState.receiver;
-    line: DabState.line-in;
-    line-in => { DabState.line(); }
 }
 
 export component DabPage inherits Rectangle {

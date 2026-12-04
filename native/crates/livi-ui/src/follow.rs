@@ -4,8 +4,9 @@
 
 use std::collections::BTreeSet;
 
-use livi_core_proto::state::{Front, Line, Protocol, State, VideoPlayback};
+use livi_core_proto::state::{Cd, Files, Front, Line, Protocol, State, VideoPlayback};
 use livi_ui_model::shell::{Look, look};
+use livi_ui_model::sources::{Source, sources};
 
 use crate::PhoneState;
 use crate::dashboard_ui::{DashReader, DashView};
@@ -18,6 +19,9 @@ pub enum Update {
     Media(MediaView),
     Radio(Box<Radios>),
     Line(Line),
+    Cd(Cd),
+    Files(Box<Files>),
+    Sources(Vec<Source>),
     Dash(Box<DashView>),
     DashOn(livi_core_proto::state::Screen, Box<DashView>),
     Secondary(Vec<livi_ui_model::dashboard::screens::Secondary>),
@@ -55,6 +59,9 @@ pub struct Follow {
     front: Option<Front>,
     phone: Option<PhoneState>,
     line: Option<Line>,
+    cd: Option<Cd>,
+    files: Option<Files>,
+    sources: Option<Vec<Source>>,
     look: Option<Look>,
     kiosk: Option<bool>,
     silent: Option<bool>,
@@ -107,6 +114,21 @@ impl Follow {
         if hit("line") && self.line.as_ref() != Some(&state.line) {
             self.line = Some(state.line.clone());
             out.push(Update::Line(state.line.clone()));
+        }
+        if hit("cd") && self.cd.as_ref() != Some(&state.cd) {
+            self.cd = Some(state.cd.clone());
+            out.push(Update::Cd(state.cd.clone()));
+        }
+        if hit("files") && self.files.as_ref() != Some(&state.files) {
+            self.files = Some(state.files.clone());
+            out.push(Update::Files(Box::new(state.files.clone())));
+        }
+        if hit("library") || hit("config") || hit("dab") || hit("line") {
+            let now = sources(state);
+            if self.sources.as_ref() != Some(&now) {
+                self.sources = Some(now.clone());
+                out.push(Update::Sources(now));
+            }
         }
         if hit("sessions") {
             let phone = if state.sessions.active.is_none() {

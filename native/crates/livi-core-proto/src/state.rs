@@ -32,7 +32,13 @@ pub struct State {
     #[serde(default)]
     pub fm: Fm,
     #[serde(default)]
+    pub cd: Cd,
+    #[serde(default)]
+    pub files: Files,
+    #[serde(default)]
     pub line: Line,
+    #[serde(default)]
+    pub library: Library,
     #[serde(default)]
     pub interaction: Option<Interaction>,
     pub config: Config,
@@ -74,7 +80,10 @@ impl State {
             "cluster" => self.cluster = read(value)?,
             "dab" => self.dab = read(value)?,
             "fm" => self.fm = read(value)?,
+            "cd" => self.cd = read(value)?,
+            "files" => self.files = read(value)?,
             "line" => self.line = read(value)?,
+            "library" => self.library = read(value)?,
             "interaction" => self.interaction = read(value)?,
             "config" => self.config = read(value)?,
             _ => return Err(format!("unknown section {section}")),
@@ -139,12 +148,106 @@ pub struct DabStation {
     pub logo: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Repeat {
+    #[default]
+    Off,
+    One,
+    All,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cd {
+    pub active: bool,
+    pub playing: bool,
+    pub track: u32,
+    #[serde(default)]
+    pub disc: String,
+    pub title: String,
+    #[serde(default)]
+    pub artist: String,
+    pub album: String,
+    pub tracks: u32,
+    pub elapsed_ms: u32,
+    pub duration_ms: u32,
+    pub shuffle: bool,
+    pub repeat: Repeat,
+    #[serde(skip)]
+    pub artwork: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Line {
     pub available: bool,
     pub active: bool,
     pub playing: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Files {
+    pub active: bool,
+    pub playing: bool,
+    pub file: Option<String>,
+    pub track: u32,
+    pub tracks: u32,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub elapsed_ms: u32,
+    pub duration_ms: u32,
+    pub shuffle: bool,
+    pub repeat: Repeat,
+    pub removable: bool,
+    pub folder: Option<Folder>,
+    pub video: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Folder {
+    pub path: String,
+    pub name: String,
+    pub parent: Option<String>,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub name: String,
+    pub path: String,
+    pub folder: bool,
+    #[serde(default)]
+    pub video: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Library {
+    pub volumes: Vec<Volume>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Volume {
+    pub kind: VolumeKind,
+    pub name: String,
+    pub path: String,
+    #[serde(default)]
+    pub tracks: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waking: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VolumeKind {
+    Local,
+    Removable,
+    Cd,
 }
 
 /// The stick is the DAB+ one, so its `receiver` in [`Dab`] says whether FM can play too.
@@ -446,6 +549,57 @@ pub struct NowPlaying {
     pub elapsed_ms: Option<f64>,
     pub playing: Option<bool>,
     pub artwork: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player: Option<Player>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shuffle: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Repeat>,
+    #[serde(default, skip_serializing_if = "MediaCaps::is_none")]
+    pub can: MediaCaps,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_bundle: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Player {
+    Phone,
+    Cd,
+    Files,
+    Line,
+    Dab,
+    Fm,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaCaps {
+    pub pause: bool,
+    pub next: bool,
+    pub previous: bool,
+    pub seek: bool,
+    pub shuffle: bool,
+    pub repeat: bool,
+}
+
+impl MediaCaps {
+    pub const ALL: Self = Self {
+        pause: true,
+        next: true,
+        previous: true,
+        seek: true,
+        shuffle: true,
+        repeat: true,
+    };
+
+    pub fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

@@ -4,10 +4,13 @@
 
 import { Theme } from "theme.slint";
 import { Focus } from "focus.slint";
-import { MediaGeometry, MediaSource, MediaText, Press, Spectrum, Transport } from "media_parts.slint";
-import { DabPage, DabState, MediaTabs, StationData } from "dab.slint";
+import { MediaGeometry, MediaSource, MediaText, Press, SourceData, Spectrum, Transport } from "media_parts.slint";
+import { DabPage, DabState, StationData } from "dab.slint";
+import { SourcePicker, SourceHeader } from "sources.slint";
+import { FileBrowser } from "files.slint";
+import { Metrics } from "settings/metrics.slint";
 
-export { MediaSource, MediaText, Press, DabState, StationData }
+export { MediaSource, MediaText, Press, DabState, StationData, SourceData }
 
 
 export component Progress inherits Rectangle {
@@ -121,11 +124,16 @@ component PhonePlayer inherits Rectangle {
     in property <string> app;
     in property <image> artwork;
     in property <bool> has-artwork;
+    in property <image> placeholder;
+    in property <bool> has-placeholder;
     in property <bool> playing;
     in property <float> progress;
     in property <float> elapsed-ms;
     in property <float> total-ms;
     in property <bool> can-seek;
+    in property <bool> extras;
+    in property <bool> shuffle;
+    in property <int> repeat;
     in-out property <bool> show-spectrum;
     in property <[float]> bands;
     callback play-pause();
@@ -133,6 +141,8 @@ component PhonePlayer inherits Rectangle {
     callback next();
     callback seek(float);
     callback spectrum-changed(bool);
+    callback shuffle-toggle();
+    callback repeat-cycle();
 
     geo := MediaGeometry {
         w: root.width / 1px;
@@ -212,7 +222,13 @@ component PhonePlayer inherits Rectangle {
                             source: root.artwork;
                             image-fit: cover;
                         }
-                        if !root.show-spectrum && !root.has-artwork: Text {
+                        if !root.show-spectrum && !root.has-artwork && root.has-placeholder: Image {
+                            width: parent.width * 0.5;
+                            height: parent.height * 0.5;
+                            source: root.placeholder;
+                            colorize: Theme.text.with-alpha(0.35);
+                        }
+                        if !root.show-spectrum && !root.has-artwork && !root.has-placeholder: Text {
                             text: MediaText.no-artwork;
                             color: Theme.text.with-alpha(0.6);
                             font-size: 12px;
@@ -243,12 +259,17 @@ component PhonePlayer inherits Rectangle {
                 playing: root.playing;
                 size: geo.ctrl-size * 1px;
                 gap: geo.ctrl-gap * 1px;
+                extras: root.extras;
+                shuffle: root.shuffle;
+                repeat: root.repeat;
+                shuffle-toggle => { root.shuffle-toggle(); }
+                repeat-cycle => { root.repeat-cycle(); }
                 prev => { root.prev(); }
                 play-pause => { root.play-pause(); }
                 next => { root.next(); }
             }
             Progress {
-                focused: root.can-seek && Focus.main(root.off + 3);
+                focused: root.can-seek && Focus.main(root.off + (root.extras ? 5 : 3));
                 progress: root.progress;
                 can-seek: root.can-seek;
                 total-ms: root.total-ms;
@@ -280,11 +301,14 @@ export component MediaPage inherits Rectangle {
     callback seek(float);
     callback spectrum-changed(bool);
 
-    property <bool> tabs-shown: DabState.receiver || DabState.line-in;
-    property <int> base: root.tabs-shown ? 1 + (DabState.receiver ? 2 : 0) + (DabState.line-in ? 1 : 0) : 0;
+    property <int> base: (DabState.can-pick ? 1 : 0) + (header.can-eject || header.can-browse ? 1 : 0);
+    property <bool> browsing: root.files-shown && DabState.files-browsing;
     property <bool> dab-shown: DabState.receiver && (DabState.view == MediaSource.dab || DabState.view == MediaSource.fm);
     property <bool> line-shown: DabState.view == MediaSource.line;
-    property <length> tabs-h: root.tabs-shown ? tabs.height + (geo.tiny ? 4px : 8px) : 0;
+    property <bool> files-shown: DabState.view == MediaSource.files;
+    property <bool> cd-shown: DabState.view == MediaSource.cd;
+    property <bool> tracks-shown: root.cd-shown || root.files-shown;
+    property <length> tabs-h: max(0, header.y + header.height + (geo.tiny ? 4px : 8px) - (geo.page-pad + geo.art-inset) * 1px);
 
     geo := MediaGeometry {
         w: root.width / 1px;
@@ -293,22 +317,38 @@ export component MediaPage inherits Rectangle {
 
     background: Theme.background;
 
-    if !root.dab-shown: PhonePlayer {
+    if DabState.picking: SourcePicker {
+        width: parent.width;
+        height: parent.height;
+    }
+    if !DabState.picking && root.browsing: FileBrowser {
+        width: parent.width;
+        height: parent.height;
+        focus-base: root.base;
+    }
+    if !DabState.picking && !root.dab-shown && !root.browsing: PhonePlayer {
         width: parent.width;
         height: parent.height;
         focus-base: root.base;
         tabs-h: root.tabs-h;
-        track-title: root.line-shown ? MediaText.line-source : root.track-title;
-        artist: root.line-shown ? "" : root.artist;
-        album: root.line-shown ? "" : root.album;
-        app: root.line-shown ? "" : root.app;
-        artwork: root.artwork;
-        has-artwork: !root.line-shown && root.has-artwork;
-        playing: root.line-shown ? DabState.line-playing : root.playing;
-        progress: root.line-shown ? 0 : root.progress;
-        elapsed-ms: root.line-shown ? 0 : root.elapsed-ms;
-        total-ms: root.line-shown ? 0 : root.total-ms;
-        can-seek: !root.line-shown && root.can-seek;
+        track-title: root.line-shown ? MediaText.line-source : root.tracks-shown ? DabState.source-title : root.track-title;
+        artist: root.line-shown || root.tracks-shown ? DabState.source-detail : root.artist;
+        album: root.line-shown || root.tracks-shown ? "" : root.album;
+        app: root.line-shown || root.tracks-shown ? "" : root.app;
+        artwork: root.tracks-shown ? DabState.track-art : root.artwork;
+        has-artwork: root.tracks-shown ? DabState.track-has-art : !root.line-shown && root.has-artwork;
+        placeholder: DabState.source-icon;
+        has-placeholder: root.tracks-shown;
+        playing: root.line-shown ? DabState.line-playing : root.tracks-shown ? DabState.track-playing : root.playing;
+        progress: root.tracks-shown ? (DabState.track-total-ms > 0 ? DabState.track-elapsed-ms / DabState.track-total-ms : 0) : root.line-shown ? 0 : root.progress;
+        elapsed-ms: root.tracks-shown ? DabState.track-elapsed-ms : root.line-shown ? 0 : root.elapsed-ms;
+        total-ms: root.tracks-shown ? DabState.track-total-ms : root.line-shown ? 0 : root.total-ms;
+        can-seek: root.tracks-shown ? DabState.track-active && DabState.track-total-ms > 0 : !root.line-shown && root.can-seek;
+        extras: root.tracks-shown;
+        shuffle: DabState.track-shuffle;
+        repeat: DabState.track-repeat;
+        shuffle-toggle => { DabState.track-shuffle-toggle(); }
+        repeat-cycle => { DabState.track-repeat-cycle(); }
         show-spectrum <=> root.show-spectrum;
         bands: root.bands;
         play-pause => { root.play-pause(); }
@@ -317,7 +357,7 @@ export component MediaPage inherits Rectangle {
         seek(f) => { root.seek(f); }
         spectrum-changed(on) => { root.spectrum-changed(on); }
     }
-    if root.dab-shown: DabPage {
+    if !DabState.picking && root.dab-shown: DabPage {
         width: parent.width;
         height: parent.height;
         focus-base: root.base;
@@ -326,10 +366,9 @@ export component MediaPage inherits Rectangle {
         bands: root.bands;
         spectrum-changed(on) => { root.spectrum-changed(on); }
     }
-    tabs := MediaTabs {
-        visible: root.tabs-shown;
-        room: geo.left-w * 1px;
-        x: geo.page-pad * 1px + max(0, geo.left-w * 1px - self.width) / 2;
-        y: (geo.page-pad + geo.art-inset) * 1px;
+    header := SourceHeader {
+        visible: !DabState.picking;
+        x: Metrics.pad-x + 0.5rem;
+        y: Metrics.pad-top + (Metrics.header-h - self.height) / 2;
     }
 }

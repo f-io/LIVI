@@ -68,8 +68,11 @@ struct Media {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Ui {
     path: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    last_source: String,
 }
 
 #[derive(Serialize)]
@@ -95,7 +98,13 @@ pub fn band(source: &str) -> Option<Band> {
     }
 }
 
-pub fn payload(path: &str, active: Option<Protocol>, a: Activity, radio: Option<Band>) -> Payload {
+pub fn payload(
+    path: &str,
+    last_source: &str,
+    active: Option<Protocol>,
+    a: Activity,
+    radio: Option<Band>,
+) -> Payload {
     let (protocol, phone_type) = match active {
         Some(Protocol::Carplay) => (Some("cp"), Some("CarPlay")),
         Some(Protocol::Androidauto) => (Some("aa"), Some("AndroidAuto")),
@@ -105,6 +114,7 @@ pub fn payload(path: &str, active: Option<Protocol>, a: Activity, radio: Option<
     Payload {
         ui: Ui {
             path: path.to_string(),
+            last_source: last_source.to_string(),
         },
         projection: Projection {
             active: protocol,
@@ -146,6 +156,7 @@ mod tests {
         a.stream(AudioKind::Call, true);
         let text = serde_json::to_string_pretty(&payload(
             "/media",
+            "",
             Some(Protocol::Carplay),
             a,
             Some(Band::Dab),
@@ -189,7 +200,13 @@ mod tests {
 
     #[test]
     fn android_auto_reads_as_aa() {
-        let aa = payload("", Some(Protocol::Androidauto), Activity::default(), None);
+        let aa = payload(
+            "",
+            "",
+            Some(Protocol::Androidauto),
+            Activity::default(),
+            None,
+        );
         assert_eq!(
             (aa.projection.active, aa.projection.phone_type),
             (Some("aa"), Some("AndroidAuto"))
@@ -199,11 +216,13 @@ mod tests {
     #[test]
     fn the_radio_band_is_the_media_source() {
         for b in [Band::Dab, Band::Fm] {
-            let p = payload("", None, Activity::default(), Some(b));
+            let p = payload("", "", None, Activity::default(), Some(b));
             assert_eq!(band(p.media.source), Some(b));
         }
         assert_eq!(
-            payload("", None, Activity::default(), None).media.source,
+            payload("", "", None, Activity::default(), None)
+                .media
+                .source,
             "phone"
         );
         assert_eq!(band("phone"), None);

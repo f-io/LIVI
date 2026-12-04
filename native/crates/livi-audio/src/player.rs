@@ -289,10 +289,20 @@ impl Player {
             }
         };
 
-        if let Some(device) = &cfg.device {
+        if let Some(device) = cfg.device.as_deref().filter(|d| !d.is_empty()) {
             let (_, device_property) = audio_sink();
             let sink = pipeline.by_name(SINK_NAME)?;
-            sink.set_property(device_property, device.as_str());
+            let default = sink.property_value(device_property);
+            sink.set_property(device_property, device);
+            let there = sink.set_state(gst::State::Ready).is_ok();
+            let _ = sink.set_state(gst::State::Null);
+            if !there {
+                eprintln!(
+                    "[cp_audio:{}] {device} is not there, the default output plays",
+                    cfg.label
+                );
+                sink.set_property_from_value(device_property, &default);
+            }
         }
 
         let appsrc = pipeline

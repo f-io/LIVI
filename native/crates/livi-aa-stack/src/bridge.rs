@@ -25,6 +25,9 @@ pub struct NowPlaying {
     pub elapsed_ms: Option<u64>,
     pub playing: Option<bool>,
     pub artwork: Option<Vec<u8>>,
+    pub shuffle: Option<bool>,
+    pub repeat: Option<bool>,
+    pub repeat_one: Option<bool>,
 }
 
 impl NowPlaying {
@@ -389,6 +392,9 @@ impl Bridge {
                 playing: Some(s.state == MediaPlaybackState::Playing),
                 app: s.media_source,
                 elapsed_ms: s.playback_seconds.map(|p| u64::from(p) * 1000),
+                shuffle: s.shuffle,
+                repeat: s.repeat,
+                repeat_one: s.repeat_one,
                 ..Default::default()
             }),
         );

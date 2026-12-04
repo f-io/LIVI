@@ -82,19 +82,6 @@ impl Projection {
         }
     }
 
-    pub(super) fn line_media_ask(
-        &self,
-        control: MediaControl,
-    ) -> Option<Option<crate::line::LineAsk>> {
-        crate::line::media_ask(&self.hub.watch().borrow().line, control)
-    }
-
-    pub(super) fn radio_media_ask(&self, control: MediaControl) -> Option<crate::radio::RadioAsk> {
-        let state = self.hub.watch();
-        let s = state.borrow();
-        crate::radio::media_ask(&s.dab, &s.fm, s.sessions.active, control)
-    }
-
     pub(super) fn key(&mut self, code: &str, down: bool) {
         if let Some(key) = bound(&self.bindings, code) {
             self.press(key, down);
@@ -124,20 +111,9 @@ impl Projection {
             }
             return;
         }
-        if let (Some(control), Some(line)) = (key.media_control(), &self.line)
-            && let Some(ask) = self.line_media_ask(control)
+        if let Some(control) = key.media_control()
+            && self.router.media(control, &self.hub.watch().borrow(), down)
         {
-            if let (true, Some(ask)) = (down, ask) {
-                let _ = line.send(ask);
-            }
-            return;
-        }
-        if let (Some(control), Some(radio)) = (key.media_control(), &self.radio)
-            && let Some(ask) = self.radio_media_ask(control)
-        {
-            if down {
-                let _ = radio.send(ask);
-            }
             return;
         }
         if self.front_main() != Front::Projection && !key.works_behind() {

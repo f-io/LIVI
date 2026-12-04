@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
+import { Theme } from "theme.slint";
+import { Focus } from "focus.slint";
+import { DabState } from "dab.slint";
+import { MediaText } from "media_parts.slint";
+import { Metrics } from "settings/metrics.slint";
+import { RowFrame, Chevron } from "settings/row.slint";
+
+export component FileBrowser inherits Rectangle {
+    in property <int> focus-base;
+    property <int> up: DabState.folder-up ? 1 : 0;
+    background: Theme.background;
+    VerticalLayout {
+        padding-left: Metrics.pad-x;
+        padding-right: Metrics.pad-x;
+        padding-top: Metrics.pad-top;
+        padding-bottom: Metrics.pad-bottom;
+        Flickable {
+            vertical-stretch: 1;
+            content-height: body.preferred-height;
+            body := VerticalLayout {
+                width: parent.width;
+                Rectangle { height: Metrics.header-h; }
+                Rectangle { height: Metrics.header-mb; }
+                VerticalLayout {
+                    padding-left: 0.5rem;
+                    padding-right: 0.5rem;
+                    if DabState.folder-up: RowFrame {
+                        icon: @image-url("icons/ArrowUpwardOutlined.svg");
+                        has-icon: true;
+                        label: "..";
+                        first: true;
+                        last: DabState.entries.length == 0;
+                        clickable: true;
+                        focused: Focus.main(root.focus-base);
+                        clicked => { DabState.files-up(); }
+                    }
+                    for e[i] in DabState.entries: row := RowFrame {
+                        icon: e.folder ? @image-url("icons/FolderOutlined.svg") : e.video ? @image-url("icons/TvOutlined.svg") : @image-url("icons/MusicNoteOutlined.svg");
+                        has-icon: true;
+                        label: e.name;
+                        first: i == 0 && !DabState.folder-up;
+                        last: i == DabState.entries.length - 1;
+                        clickable: true;
+                        focused: Focus.main(root.focus-base + root.up + i);
+                        icon-tint: e.playing ? Theme.primary : Theme.icon-dim;
+                        clicked => { DabState.files-open(i); }
+                        if e.folder: Chevron { active: row.active; }
+                    }
+                    if DabState.entries.length == 0 && !DabState.folder-up: RowFrame {
+                        label: MediaText.no-files;
+                        first: true;
+                        last: true;
+                        dimmed: true;
+                    }
+                }
+            }
+        }
+    }
+}

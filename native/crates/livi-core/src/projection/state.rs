@@ -70,6 +70,13 @@ impl Projection {
         }
     }
 
+    pub(super) fn on_local_video(&mut self, local: Option<VideoPlayback>) {
+        if self.local_video != local {
+            self.local_video = local;
+            self.publish();
+        }
+    }
+
     pub(super) fn on_state(&mut self, cfg: Config, telemetry: Map<String, Value>) {
         let camera = self.reverse_camera();
         if cfg != self.config_seen {
@@ -127,4 +134,12 @@ impl Projection {
         self.bindings = cfg.bindings.clone();
         self.stream_volumes_to_phone();
     }
+}
+
+pub(super) fn local_video(files: &livi_core_proto::state::Files) -> Option<VideoPlayback> {
+    files.video.then(|| VideoPlayback {
+        playing: files.playing,
+        position_ms: f64::from(files.elapsed_ms),
+        duration_ms: (files.duration_ms > 0).then(|| f64::from(files.duration_ms)),
+    })
 }

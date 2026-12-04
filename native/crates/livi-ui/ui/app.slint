@@ -9,8 +9,9 @@ import "fonts/Roboto-700.ttf";
 import { Theme, Ui } from "theme.slint";
 import { Focus, FocusZone } from "focus.slint";
 import { Nav, Page, PhoneState, TabData } from "nav.slint";
-import { MediaPage, MediaSource, MediaText, Press, DabState, StationData } from "media.slint";
+import { MediaPage, MediaSource, MediaText, Press, DabState, StationData, SourceData } from "media.slint";
 import { ProjectionPage, TouchPhase } from "projection.slint";
+import { VideoControls, VideoHeld } from "video_controls.slint";
 import { SettingsView, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData } from "settings/view.slint";
 import { Band, Dashboard, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData } from "dashboard.slint";
 import { LevelOverlay, PhoneOverlay, OverlayState } from "overlays.slint";
@@ -19,7 +20,7 @@ import { TouchCalibration, TouchCalibrationState } from "touch_calibration.slint
 import { Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow } from "keyboard.slint";
 import { InteractionPage, InteractionState, InteractionChoice } from "interaction.slint";
 
-export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, MediaSource, MediaText, Press, DabState, StationData, Band, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice }
+export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, MediaSource, MediaText, Press, DabState, StationData, SourceData, Band, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice }
 
 export component AppWindow inherits Window {
     in-out property <Page> page: Page.media;
@@ -37,6 +38,7 @@ export component AppWindow inherits Window {
     in property <float> video-elapsed-ms;
     in property <float> video-total-ms;
     in property <bool> mirrored;
+    in property <bool> local-video;
     in property <bool> held;
     in-out property <bool> mirror-shown: true;
     in-out property <int> mirror-idle;
@@ -69,7 +71,7 @@ export component AppWindow inherits Window {
     callback seek(float);
     callback spectrum-changed(bool);
 
-    property <bool> nav-hidden: root.page == Page.projection && root.phone == PhoneState.streaming;
+    property <bool> nav-hidden: (root.page == Page.projection && root.phone == PhoneState.streaming) || (root.page == Page.media && root.local-video);
     property <bool> nav-asleep;
 
     public function wake-nav() {
@@ -191,7 +193,25 @@ export component AppWindow inherits Window {
                 mirror-idle <=> root.mirror-idle;
                 mirror-leave => { root.mirror-leave(); }
             }
-            if root.page == Page.media: MediaPage {
+            if root.page == Page.media && root.local-video: Rectangle {
+                if root.held: VideoHeld {}
+                VideoControls {
+                    x: root.view-area.left * 1phx;
+                    y: root.view-area.top * 1phx;
+                    width: max(1px, parent.width - (root.view-area.left + root.view-area.right) * 1phx);
+                    height: max(1px, parent.height - (root.view-area.top + root.view-area.bottom) * 1phx);
+                    playing: root.video-playing;
+                    elapsed-ms: root.video-elapsed-ms;
+                    total-ms: root.video-total-ms;
+                    can-seek: root.video-total-ms > 0;
+                    shown <=> root.mirror-shown;
+                    idle <=> root.mirror-idle;
+                    play-pause => { root.video-play-pause(); }
+                    seek(f) => { root.video-seek(f); }
+                    close => { root.video-close(); }
+                }
+            }
+            if root.page == Page.media && !root.local-video: MediaPage {
                 width: parent.width;
                 height: parent.height;
                 track-title: root.track-title;

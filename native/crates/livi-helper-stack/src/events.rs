@@ -223,6 +223,7 @@ fn now_playing(frame: &[u8]) -> Option<HelperKind> {
         patch.playing = pb.status.map(|s| s == PlaybackStatus::Playing);
         patch.elapsed_ms = pb.elapsed_ms.map(|v| v as f64);
         patch.app = pb.app_name;
+        patch.app_bundle = pb.app_bundle_id;
     }
     (!patch.is_empty()).then_some(HelperKind::NowPlaying(patch))
 }

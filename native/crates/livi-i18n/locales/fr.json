@@ -135,6 +135,7 @@
     "uiZoom": "Zoom de l'UI",
     "audio": "Audio",
     "media": "Médias",
+    "mediaSources": "Sources",
     "huVolume": "Autoradio",
     "huVolumeLinkSystem": "Lier l'autoradio au volume du système",
     "music": "Musique",
@@ -404,13 +405,19 @@
     "dabSource": "DAB+",
     "fmSource": "FM",
     "lineSource": "AUX",
+    "cdSource": "CD",
+    "usbSource": "USB",
+    "localMedia": "Local",
+    "cdTrack": "Piste {{n}}",
+    "cdTracks": "{{count}} pistes",
     "noFmStations": "Aucune station, lancez la recherche dans Réglages > Général > FM",
     "stationList": "Liste des stations",
     "favorite": "Favori",
     "noStations": "Aucune station, lancez la recherche dans Réglages > Général > DAB+",
     "hideStation": "Masquer la station",
     "showStation": "Afficher la station",
-    "noArtwork": "Pas de pochette"
+    "noArtwork": "Pas de pochette",
+    "noFiles": "Pas de musique ici"
   },
   "camera": {
     "noCamera": "Aucune caméra trouvée"

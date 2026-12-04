@@ -49,6 +49,10 @@ pub enum OutputEvent {
     Cameras {
         list: Vec<livi_output_proto::CameraSeen>,
     },
+    FileTags {
+        stream: u32,
+        tags: livi_output_proto::audio::FileTags,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -438,6 +442,14 @@ impl Output {
                 let list = livi_output_proto::parse_cameras_body(rest);
                 let _ = self.inner.events.send(OutputEvent::Cameras { list });
             }
+            REPLY_FILE_TAGS => {
+                if let Some(tags) = livi_output_proto::audio::parse_file_tags(rest) {
+                    let _ = self
+                        .inner
+                        .events
+                        .send(OutputEvent::FileTags { stream: id, tags });
+                }
+            }
             REPLY_URL_STATUS => {
                 if let Some(status) = livi_output_proto::parse_url_status(rest) {
                     let _ = self
@@ -539,6 +551,11 @@ impl Output {
 
     pub fn push_audio(&self, stream: u32, samples: &[u8]) {
         self.send(frame(OP_AUDIO_DATA, stream, samples));
+    }
+
+    pub fn play_file(&self, stream: u32, path: &str, from: f64) {
+        let rest = livi_output_proto::audio::file_body(from, path);
+        self.send(frame(OP_FILE_OPEN, stream, &rest));
     }
 
     pub fn set_visualizer_tap(&self, on: bool) {

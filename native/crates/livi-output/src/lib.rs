@@ -99,12 +99,26 @@ pub trait UrlPlay: 'static {
     fn seek(&self, seconds: f64);
     fn set_muted(&self, muted: bool);
     fn status(&self) -> UrlStatus;
+    fn take_tags(&self) -> Option<livi_output_proto::audio::FileTags>;
+}
+
+pub trait FilePlay: 'static {
+    fn status(&self) -> UrlStatus;
+    fn take_tags(&self) -> Option<livi_output_proto::audio::FileTags>;
 }
 
 pub trait Outside: 'static {
     type Plane: Plane;
     type UrlPlayer: UrlPlay;
+    type FilePlayer: FilePlay;
     type Ears;
+
+    fn open_file(
+        &self,
+        path: &str,
+        from: f64,
+        push: livi_audio::file::Push,
+    ) -> Option<Self::FilePlayer>;
 
     type Speaker: Speaker;
     type AudioEars;
@@ -375,6 +389,7 @@ pub struct Host<O: Outside> {
     uplinks: HashMap<u32, O::Uplink>,
     taps: HashMap<u32, O::Tap>,
     url_players: HashMap<u32, O::UrlPlayer>,
+    files: HashMap<u32, O::FilePlayer>,
     /// Players core muted itself, they stay muted when the master mute lifts.
     url_muted: HashSet<u32>,
     muted: bool,
@@ -403,6 +418,7 @@ impl<O: Outside> Host<O> {
             uplinks: HashMap::new(),
             taps: HashMap::new(),
             url_players: HashMap::new(),
+            files: HashMap::new(),
             url_muted: HashSet::new(),
             muted: false,
             eq: None,
@@ -453,6 +469,7 @@ impl<O: Outside> Host<O> {
                 }
             }
             OP_PLAY_URL => self.play_url(id, rest),
+            OP_FILE_OPEN => self.open_file(id, rest),
             OP_CAMERA_OPEN => self.open_camera(id, rest),
             OP_CAMERAS_WATCH => self.watch_cameras(),
             OP_PLAY_RATE => {
@@ -504,6 +521,7 @@ impl<O: Outside> Host<O> {
             OP_AUDIO_MUTE => self.set_muted(rest.first().is_some_and(|b| b & 1 != 0)),
             OP_AUDIO_EQ => self.set_eq(rest),
             OP_AUDIO_STOP => {
+                self.files.remove(&id);
                 self.audio.borrow_mut().remove(&id);
             }
             OP_MIC_OPEN => self.open_uplink(id, rest),

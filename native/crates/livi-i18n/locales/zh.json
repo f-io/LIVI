@@ -135,6 +135,7 @@
     "uiZoom": "界面缩放",
     "audio": "音频",
     "media": "媒体",
+    "mediaSources": "音源",
     "huVolume": "主机音量",
     "huVolumeLinkSystem": "主机音量跟随系统音量",
     "music": "音乐",
@@ -404,13 +405,19 @@
     "dabSource": "DAB+",
     "fmSource": "FM",
     "lineSource": "AUX",
+    "cdSource": "CD",
+    "usbSource": "USB",
+    "localMedia": "本地",
+    "cdTrack": "曲目 {{n}}",
+    "cdTracks": "{{count}} 首曲目",
     "noFmStations": "暂无电台，请在 设置 > 通用 > FM 中扫描",
     "stationList": "电台列表",
     "favorite": "收藏",
     "noStations": "暂无电台，请在 设置 > 通用 > DAB+ 中扫描",
     "hideStation": "隐藏电台",
     "showStation": "显示电台",
-    "noArtwork": "暂无封面"
+    "noArtwork": "暂无封面",
+    "noFiles": "这里没有音乐"
   },
   "camera": {
     "noCamera": "未找到摄像头"

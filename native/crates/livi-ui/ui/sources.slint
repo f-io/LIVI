@@ -1,0 +1,111 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
+import { Theme } from "theme.slint";
+import { Focus } from "focus.slint";
+import { DabState } from "dab.slint";
+import { MediaSource, MediaText } from "media_parts.slint";
+import { Metrics } from "settings/metrics.slint";
+import { RowFrame, Chevron } from "settings/row.slint";
+import { SettingsHeader } from "settings/header.slint";
+
+component HeaderButton inherits Rectangle {
+    in property <length> size;
+    in property <image> icon;
+    in property <bool> focused;
+    in property <bool> on;
+    callback clicked();
+    width: root.size + 12px;
+    height: root.size + 12px;
+    border-radius: self.height / 2;
+    border-width: root.focused ? 3px : 0;
+    border-color: Theme.primary;
+    background: root.on ? Theme.button-active : transparent;
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    Image {
+        width: root.size * 0.8;
+        height: root.size * 0.8;
+        source: root.icon;
+        colorize: touch.has-hover || touch.pressed ? Theme.primary : Theme.text;
+    }
+}
+
+export component SourceHeader inherits Rectangle {
+    in property <length> size: 28px;
+    out property <bool> can-eject: DabState.view == MediaSource.cd;
+    out property <bool> can-browse: DabState.view == MediaSource.files;
+    width: row.preferred-width;
+    height: root.size + 12px;
+    row := HorizontalLayout {
+        spacing: 8px;
+        if DabState.can-pick: HeaderButton {
+            size: root.size;
+            icon: @image-url("icons/ArrowBackIosOutlined.svg");
+            focused: Focus.main(0);
+            clicked => { DabState.to-picker(); }
+        }
+        Rectangle {
+            width: root.size + 12px;
+            height: root.size + 12px;
+            Image {
+                width: root.size;
+                height: root.size;
+                source: DabState.source-icon;
+                colorize: Theme.text.with-alpha(0.65);
+            }
+        }
+        if root.can-browse: HeaderButton {
+            size: root.size;
+            icon: @image-url("icons/FolderOutlined.svg");
+            focused: Focus.main(DabState.can-pick ? 1 : 0);
+            on: DabState.files-browsing;
+            clicked => { DabState.files-browse(); }
+        }
+        if root.can-eject: HeaderButton {
+            size: root.size;
+            icon: @image-url("icons/Eject.svg");
+            focused: Focus.main(DabState.can-pick ? 1 : 0);
+            clicked => { DabState.cd-eject(); }
+        }
+    }
+}
+
+export component SourcePicker inherits Rectangle {
+    background: Theme.background;
+    VerticalLayout {
+        padding-left: Metrics.pad-x;
+        padding-right: Metrics.pad-x;
+        padding-top: Metrics.pad-top;
+        padding-bottom: Metrics.pad-bottom;
+        flick := Flickable {
+            vertical-stretch: 1;
+            content-height: body.preferred-height;
+            body := VerticalLayout {
+                width: parent.width;
+                SettingsHeader {
+                    title: MediaText.sources-title;
+                }
+                Rectangle { height: Metrics.header-mb; }
+                VerticalLayout {
+                    padding-left: 0.5rem;
+                    padding-right: 0.5rem;
+                    for s[i] in DabState.sources: row := RowFrame {
+                        icon: s.icon;
+                        has-icon: true;
+                        label: s.label;
+                        first: i == 0;
+                        last: i == DabState.sources.length - 1;
+                        clickable: true;
+                        focused: Focus.main(i);
+                        icon-tint: s.on-air ? Theme.primary : Theme.icon-dim;
+                        clicked => { DabState.pick-source(i); }
+                        Chevron { active: row.active; }
+                    }
+                }
+            }
+        }
+    }
+}

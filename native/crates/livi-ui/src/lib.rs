@@ -217,6 +217,9 @@ fn apply(ui: &AppWindow, update: Update) {
         Update::Media(m) => CLIENT.with_borrow(|c| media_ui::apply_media(ui, c.as_ref(), m)),
         Update::Radio(r) => media_ui::apply_radio(ui, *r),
         Update::Line(l) => media_ui::apply_line(ui, l),
+        Update::Cd(c) => media_ui::apply_cd(ui, c),
+        Update::Files(f) => media_ui::apply_files(ui, *f),
+        Update::Sources(list) => media_ui::apply_sources(ui, list),
         Update::Dash(d) => {
             let before = dashboard_ui::map_shown(ui);
             dashboard_ui::apply(ui, *d);
@@ -340,12 +343,8 @@ fn open_path(ui: &AppWindow, path: &str) {
             return;
         }
     };
-    match (page, parts.get(1).copied()) {
-        (Page::Media, Some("dabplus")) => media_ui::show(ui, MediaSource::Dab),
-        (Page::Media, Some("fm")) => media_ui::show(ui, MediaSource::Fm),
-        (Page::Media, Some("phone")) => media_ui::show(ui, MediaSource::Phone),
-        (Page::Media, Some("line")) => media_ui::show(ui, MediaSource::Line),
-        _ => {}
+    if page == Page::Media {
+        media_ui::open_path(ui, &format!("/{}", parts.join("/")));
     }
     choose(ui, page);
     if page == Page::Settings {
@@ -368,12 +367,14 @@ pub(crate) fn choose(ui: &AppWindow, page: Page) {
 
 fn reported(ui: &AppWindow, client: &Client, page: Page) {
     let (front, path) = match page {
-        Page::Projection => (Front::Projection, Some("/")),
-        Page::Telemetry if dashboard_ui::map_shown(ui) => (Front::Cluster, Some("/telemetry")),
-        Page::Telemetry => (Front::Livi, Some("/telemetry")),
+        Page::Projection => (Front::Projection, Some("/".into())),
+        Page::Telemetry if dashboard_ui::map_shown(ui) => {
+            (Front::Cluster, Some("/telemetry".into()))
+        }
+        Page::Telemetry => (Front::Livi, Some("/telemetry".into())),
         Page::Media => (Front::Livi, Some(media_ui::path(ui))),
-        Page::Camera => (Front::Camera, Some("/camera")),
-        Page::Settings => (Front::Livi, Some("/settings")),
+        Page::Camera => (Front::Camera, Some("/camera".into())),
+        Page::Settings => (Front::Livi, Some("/settings".into())),
         Page::Interaction => (Front::Livi, None),
     };
     if page != Page::Interaction {
@@ -381,7 +382,7 @@ fn reported(ui: &AppWindow, client: &Client, page: Page) {
     }
     client.show(Screen::Main, front);
     if let Some(path) = path {
-        client.path(path);
+        client.path(&path);
     }
     client.spectrum(page == Page::Media && ui.get_show_spectrum());
     media_ui::follow(ui);
@@ -511,6 +512,9 @@ fn wire(ui: &AppWindow, client: &Client) {
         let c = client.clone();
         move |page| {
             if let Some(ui) = weak.upgrade() {
+                if page == Page::Media {
+                    media_ui::chosen(&ui);
+                }
                 reported(&ui, &c, page);
                 if page == Page::Settings {
                     settings_ui::reset_to_root(&ui, &c);
