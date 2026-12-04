@@ -335,7 +335,7 @@ pub struct CameraPlayer {
 }
 
 impl CameraPlayer {
-    pub fn new(order: &CameraOrder, window: usize, say: Say) -> Option<Self> {
+    pub fn new(plane: u32, order: &CameraOrder, window: usize, say: Say) -> Option<Self> {
         crate::ensure_init();
         let (src, caps) = source(&order.device, &say)?;
         let sink = crate::url_player::video_sink(&say)?;
@@ -364,7 +364,7 @@ impl CameraPlayer {
         gst::Element::link_many([&src, shape.upcast_ref(), &sink])
             .inspect_err(|e| say(&format!("[camera] cannot link: {e}")))
             .ok()?;
-        crate::log_bus_messages(&pipeline);
+        crate::log_bus_messages(&pipeline, plane);
         crate::force_sinks_realtime(&pipeline);
         for element in pipeline.iterate_recurse().into_iter().flatten() {
             if element.is::<gstreamer_base::BaseSink>() {

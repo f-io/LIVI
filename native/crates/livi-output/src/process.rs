@@ -37,7 +37,7 @@ impl Wire for SocketWire {
 }
 
 pub fn run(sock_path: &str, crash_log: &str) {
-    glib::set_prgname(Some("livi-video"));
+    glib::set_prgname(Some(livi_output_proto::VIDEO_APP_ID));
     livi_video_player::ensure_init();
     arm_crash_handler(crash_log);
 

@@ -120,23 +120,23 @@ fn classify_on_initial_commit(state: &mut LiviState, idx: usize) {
             (attrs.app_id.clone(), attrs.title.clone())
         });
 
-    let is_video = app_id.as_deref() == Some("livi-video");
-    if is_video {
+    let video = app_id
+        .as_deref()
+        .filter(|a| a.starts_with(livi_output_proto::VIDEO_APP_ID))
+        .map(|a| {
+            livi_output_proto::video_tag(a)
+                .unwrap_or_default()
+                .to_string()
+        });
+    if let Some(tag) = video {
         state.toplevels[idx].kind = Kind::Video;
-        if let Some(tag) = state.pending_video_tags.pop_front() {
-            state.toplevels[idx].tag = tag.clone();
-            log::info!(
-                "bound '{tag}' (pending left: {:?})",
-                state.pending_video_tags
-            );
-            crate::ctrl::send(state, &format!("bound {tag}\n"));
-            drop_stale_planes(state, idx, &tag);
-        }
         state.toplevels[idx].screen_idx = 0;
-        if state.toplevels[idx].tag.is_empty() {
+        if tag.is_empty() {
             state.toplevels[idx].visible = false;
-            state.toplevels[idx].awaiting_claim = true;
-            log::warn!("video plane arrived before its claim, waiting for one");
+            log::warn!("video plane {app_id:?} names no plane");
+        } else {
+            drop_stale_planes(state, idx, &tag);
+            state.toplevels[idx].tag = tag;
         }
         stack_video(state, idx);
         let tag = state.toplevels[idx].tag.clone();
@@ -226,27 +226,6 @@ fn drop_stale_planes(state: &mut LiviState, keep: usize, tag: &str) {
     }
 }
 
-pub fn bind_waiting_plane(state: &mut LiviState, tag: &str) -> bool {
-    let Some(idx) = state
-        .toplevels
-        .iter()
-        .rposition(|t| t.kind == Kind::Video && t.awaiting_claim)
-    else {
-        return false;
-    };
-
-    state.toplevels[idx].tag = tag.to_string();
-    state.toplevels[idx].awaiting_claim = false;
-    drop_stale_planes(state, idx, tag);
-
-    state.video_order.retain(|&i| i != idx);
-    stack_video(state, idx);
-
-    crate::ctrl::send(state, &format!("bound {tag}\n"));
-    crate::layout::apply_cfg_to_video(state, tag, idx);
-    true
-}
-
 impl LiviState {
     pub fn center_dialog_by_surface(&mut self, surface: &WlSurface) {
         if let Some(idx) = self
@@ -284,7 +263,6 @@ impl XdgShellHandler for LiviState {
             kind: Kind::Pending,
             screen_idx: 0,
             tag: String::new(),
-            awaiting_claim: false,
             visible: true,
             has_crop: false,
             crop_l: 0.0,

@@ -34,8 +34,6 @@ pub enum Command {
         role: String,
         on: bool,
     },
-    Claim(String),
-    Unclaim(String),
     Place {
         tag: String,
         screen: String,
@@ -93,8 +91,6 @@ impl fmt::Display for Command {
                 }
             }
             Self::Fullscreen { role, on } => write!(f, "fullscreen {role} {}", u8::from(*on)),
-            Self::Claim(tag) => write!(f, "claim {tag}"),
-            Self::Unclaim(tag) => write!(f, "unclaim {tag}"),
             Self::Place {
                 tag,
                 screen,
@@ -185,8 +181,6 @@ impl Command {
                 role: word(&mut words)?,
                 on: flag(words.next()?)?,
             },
-            "claim" => Self::Claim(word(&mut words)?),
-            "unclaim" => Self::Unclaim(word(&mut words)?),
             "videocfg" => {
                 let tag = word(&mut words)?;
                 let screen = word(&mut words)?;
@@ -292,8 +286,6 @@ mod tests {
             role: "main".into(),
             on: true,
         });
-        round_trip(Command::Claim("cluster-cluster".into()));
-        round_trip(Command::Unclaim("main".into()));
         round_trip(Command::Place {
             tag: "main".into(),
             screen: "main".into(),
@@ -405,7 +397,6 @@ mod tests {
     fn a_broken_line_is_refused_whole() {
         for line in [
             "",
-            "claim",
             "screen cluster 2",
             "screen cluster 1 800",
             "videocfg main main 1 2 3",

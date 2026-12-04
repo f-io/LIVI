@@ -345,7 +345,7 @@ impl Player {
         };
         self.router.started(Kind::Files);
         if crate::library::watchable(&file) {
-            return self.watch(&file, s).await;
+            return self.watch(&file, s);
         }
         self.leave_plane();
         if self.audio.stream.is_none() {
@@ -359,14 +359,11 @@ impl Player {
         self.started();
     }
 
-    async fn watch(&mut self, file: &Path, s: &State) {
+    fn watch(&mut self, file: &Path, s: &State) {
         self.audio.close(&self.gst);
         let device = s.config.audio_output_device.clone().unwrap_or_default();
         let from = self.pos_ms;
-        self.video = self
-            .plane
-            .play(self.plane.turn(), &file_url(file), &device)
-            .await;
+        self.video = self.plane.play(self.plane.turn(), &file_url(file), &device);
         if self.video.is_none() {
             return;
         }

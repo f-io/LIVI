@@ -68,7 +68,7 @@ impl Hold {
 }
 
 impl UrlPlayer {
-    pub fn new(url: &str, audio_device: &str, window: usize, say: Say) -> Option<Self> {
+    pub fn new(plane: u32, url: &str, audio_device: &str, window: usize, say: Say) -> Option<Self> {
         crate::ensure_init();
         prefer_our_decoders();
         let playbin = gst::ElementFactory::make("playbin3")
@@ -92,7 +92,7 @@ impl UrlPlayer {
             }
             None
         });
-        watch_bus(&playbin, heard.clone(), say.clone());
+        watch_bus(&playbin, plane, heard.clone(), say.clone());
         say(&format!("[gst_video] playbin3 plays {url}"));
         Some(Self {
             playbin,
@@ -355,11 +355,12 @@ fn watch_decoder(element: &gst::Element, say: &Say) {
     }
 }
 
-fn watch_bus(playbin: &gst::Element, heard: Arc<Mutex<Heard>>, say: Say) {
+fn watch_bus(playbin: &gst::Element, plane: u32, heard: Arc<Mutex<Heard>>, say: Say) {
     let Some(bus) = playbin.bus() else { return };
     let player = playbin.downgrade();
     let own_name = playbin.name().to_string();
     bus.set_sync_handler(move |_, msg| {
+        crate::name_window(msg, plane);
         let src = msg.src().map(|s| s.name().to_string()).unwrap_or_default();
         let mut heard = heard.lock().unwrap_or_else(|e| e.into_inner());
         match msg.view() {

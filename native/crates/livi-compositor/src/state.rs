@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::time::Instant;
 
@@ -60,7 +59,6 @@ pub struct TopLevel {
     pub kind: Kind,
     pub screen_idx: usize,
     pub tag: String,
-    pub awaiting_claim: bool,
     pub visible: bool,
     pub has_crop: bool,
     pub crop_l: f64,
@@ -128,7 +126,6 @@ pub struct LiviState {
     pub screens: Vec<Screen>,
     pub toplevels: Vec<TopLevel>,
     pub video_order: Vec<usize>,
-    pub pending_video_tags: VecDeque<String>,
     pub video_cfgs: Vec<VideoCfg>,
 
     pub cal: CalState,
@@ -258,7 +255,6 @@ impl LiviState {
             screens,
             toplevels: Vec::new(),
             video_order: Vec::new(),
-            pending_video_tags: VecDeque::new(),
             video_cfgs: Vec::new(),
             cal: CalState {
                 in_lut: false,

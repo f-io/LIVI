@@ -15,10 +15,9 @@ use livi_core_proto::state::{Display, Screen};
 use livi_output_proto::ctrl::{Command, Region, TouchCal};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
-use tokio::sync::{broadcast, mpsc, oneshot, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 
 const TITLEBAR_H: u32 = 32;
-const CLAIM_TIMEOUT: Duration = Duration::from_secs(3);
 const RECONNECT_EVERY: Duration = Duration::from_millis(500);
 const TOUCH_BACKLOG: usize = 64;
 
@@ -240,8 +239,6 @@ pub struct Ui {
 }
 
 enum Cmd {
-    Claim(String, oneshot::Sender<()>),
-    Release(String),
     State(String, String),
 }
 
@@ -302,16 +299,6 @@ impl CompositorControl {
 
     pub fn fullscreen_changes(&self) -> broadcast::Receiver<(Screen, bool)> {
         self.fullscreen.subscribe()
-    }
-
-    pub async fn claim(&self, tag: &str) {
-        let (done, wait) = oneshot::channel();
-        let _ = self.tx.send(Cmd::Claim(tag.to_string(), done));
-        let _ = wait.await;
-    }
-
-    pub fn release(&self, tag: &str) {
-        let _ = self.tx.send(Cmd::Release(tag.to_string()));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -453,11 +440,7 @@ pub fn backdrop_hex(cfg: &Config) -> String {
 struct Actor {
     path: PathBuf,
     writer: Option<tokio::net::unix::OwnedWriteHalf>,
-    outbox: Vec<String>,
     state: Vec<(String, String)>,
-    queue: Vec<(String, oneshot::Sender<()>)>,
-    in_flight: Option<String>,
-    claim_deadline: Option<tokio::time::Instant>,
     panels: watch::Sender<HashMap<String, Panel>>,
     ui: watch::Sender<Option<Ui>>,
     displays: watch::Sender<Option<Vec<Display>>>,
@@ -487,11 +470,7 @@ impl Actor {
         Self {
             path,
             writer: None,
-            outbox: Vec::new(),
             state: Vec::new(),
-            queue: Vec::new(),
-            in_flight: None,
-            claim_deadline: None,
             panels,
             ui,
             displays,
@@ -506,7 +485,6 @@ impl Actor {
         let (lines_tx, mut lines) = mpsc::unbounded_channel::<Option<String>>();
         let mut retry = tokio::time::interval(RECONNECT_EVERY);
         loop {
-            let deadline = self.claim_deadline;
             tokio::select! {
                 cmd = rx.recv() => match cmd {
                     Some(cmd) => self.on_cmd(cmd).await,
@@ -516,9 +494,6 @@ impl Actor {
                     Some(line) => self.on_line(&line).await,
                     None => self.writer = None,
                 },
-                _ = async { tokio::time::sleep_until(deadline.unwrap()).await }, if deadline.is_some() => {
-                    self.abort_in_flight().await;
-                }
                 _ = retry.tick(), if self.writer.is_none() => {
                     self.try_connect(&lines_tx).await;
                 }
@@ -544,51 +519,12 @@ impl Actor {
     }
 
     async fn on_cmd(&mut self, cmd: Cmd) {
-        match cmd {
-            Cmd::Claim(tag, done) => {
-                self.queue.push((tag, done));
-                self.pump().await;
-            }
-            Cmd::Release(tag) => {
-                self.queue.retain(|(t, _)| *t != tag);
-                if self.in_flight.as_deref() == Some(&tag) {
-                    self.abort_in_flight().await;
-                }
-            }
-            Cmd::State(key, line) => {
-                match self.state.iter_mut().find(|(k, _)| *k == key) {
-                    Some(slot) => slot.1 = line,
-                    None => self.state.push((key, line)),
-                }
-                self.flush().await;
-            }
+        let Cmd::State(key, line) = cmd;
+        match self.state.iter_mut().find(|(k, _)| *k == key) {
+            Some(slot) => slot.1 = line,
+            None => self.state.push((key, line)),
         }
-    }
-
-    async fn pump(&mut self) {
-        if self.in_flight.is_some() || self.queue.is_empty() {
-            return;
-        }
-        let (tag, done) = self.queue.remove(0);
-        self.outbox.push(ctrl_line(Command::Claim(tag.clone())));
         self.flush().await;
-        self.in_flight = Some(tag);
-        self.claim_deadline = Some(tokio::time::Instant::now() + CLAIM_TIMEOUT);
-        let _ = done.send(());
-    }
-
-    async fn abort_in_flight(&mut self) {
-        if let Some(tag) = self.in_flight.take() {
-            self.outbox.push(ctrl_line(Command::Unclaim(tag.clone())));
-            self.flush().await;
-        }
-        self.end_claim().await;
-    }
-
-    async fn end_claim(&mut self) {
-        self.in_flight = None;
-        self.claim_deadline = None;
-        self.pump().await;
     }
 
     async fn on_line(&mut self, line: &str) {
@@ -614,12 +550,6 @@ impl Actor {
                     None => self.state.push((key, line)),
                 }
                 let _ = self.fullscreen.send((screen, on));
-            }
-            Some("bound") => {
-                let tag = &line["bound ".len()..];
-                if self.in_flight.as_deref() == Some(tag) {
-                    self.end_claim().await;
-                }
             }
             Some("panel") => {
                 let parts: Vec<&str> = words.collect();
@@ -720,13 +650,8 @@ impl Actor {
         let Some(writer) = self.writer.as_mut() else {
             return;
         };
-        let mut out = self.outbox.concat();
-        for (_, line) in &self.state {
-            out.push_str(line);
-        }
-        if writer.write_all(out.as_bytes()).await.is_ok() {
-            self.outbox.clear();
-        } else {
+        let out: String = self.state.iter().map(|(_, line)| line.as_str()).collect();
+        if writer.write_all(out.as_bytes()).await.is_err() {
             self.writer = None;
         }
     }
@@ -804,29 +729,6 @@ mod tests {
         let (mut rd, _wr) = comp.accept().await;
         assert_eq!(line(&mut rd).await, "videoshow main 1\n");
         assert_eq!(line(&mut rd).await, "backdrop 16 32 48\n");
-    }
-
-    #[tokio::test]
-    async fn claims_go_one_at_a_time_until_bound() {
-        let dir = TempDir::new();
-        let (comp, ctrl) = setup(&dir);
-        ctrl.claim("main").await;
-        let (mut rd, mut wr) = comp.accept().await;
-        assert_eq!(line(&mut rd).await, "claim main\n");
-        let second = tokio::spawn({
-            let ctrl = ctrl.clone();
-            async move { ctrl.claim("cluster-cluster").await }
-        });
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        assert!(!second.is_finished());
-        wr.write_all(b"bound main\n").await.unwrap();
-        tokio::time::timeout(Duration::from_secs(5), second)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(line(&mut rd).await, "claim cluster-cluster\n");
-        ctrl.release("cluster-cluster");
-        assert_eq!(line(&mut rd).await, "unclaim cluster-cluster\n");
     }
 
     #[tokio::test]

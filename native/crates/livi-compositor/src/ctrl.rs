@@ -232,24 +232,6 @@ fn handle_line(state: &mut LiviState, line: &str) {
                 crate::layout::set_fullscreen(state, idx, on);
             }
         }
-        Command::Claim(tag) => {
-            if crate::shell::bind_waiting_plane(state, &tag) {
-                log::info!("ctrl < claim {tag} (took the plane already waiting)");
-            } else if state.pending_video_tags.len() < 16 {
-                state.pending_video_tags.push_back(tag.clone());
-                log::info!(
-                    "ctrl < claim {tag} (pending: {:?})",
-                    state.pending_video_tags
-                );
-            }
-        }
-        Command::Unclaim(tag) => {
-            state.pending_video_tags.retain(|t| *t != tag);
-            log::info!(
-                "ctrl < unclaim {tag} (pending: {:?})",
-                state.pending_video_tags
-            );
-        }
         Command::Place {
             tag,
             screen,

@@ -118,9 +118,18 @@ pub const MAIN_TAG: &str = "main";
 pub const VIDEO_TAG: &str = "video";
 pub const CAMERA_TAG: &str = "camera";
 pub const AIRPLAY_TAG: &str = "airplay";
+pub const VIDEO_APP_ID: &str = "livi-video";
 
 pub fn cluster_tag(screen: &str) -> String {
     format!("cluster-{screen}")
+}
+
+pub fn video_app_id(tag: &str) -> String {
+    format!("{VIDEO_APP_ID}:{tag}")
+}
+
+pub fn video_tag(app_id: &str) -> Option<&str> {
+    app_id.strip_prefix(VIDEO_APP_ID)?.strip_prefix(':')
 }
 
 pub fn plane_place(id: u32) -> Option<(String, &'static str)> {
@@ -480,6 +489,14 @@ mod tests {
         );
         assert_eq!(plane_place(PLANE_CLUSTER_RECV), None);
         assert_eq!(plane_place(CLUSTER_PLANE_MAX + 1), None);
+    }
+
+    #[test]
+    fn a_video_window_names_its_plane() {
+        assert_eq!(video_app_id("cluster-main"), "livi-video:cluster-main");
+        assert_eq!(video_tag("livi-video:cluster-main"), Some("cluster-main"));
+        assert_eq!(video_tag("livi-video"), None);
+        assert_eq!(video_tag("livi-videos:main"), None);
     }
 
     #[test]

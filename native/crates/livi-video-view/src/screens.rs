@@ -182,7 +182,6 @@ fn paint(window: usize, [r, g, b]: [u8; 3]) {
 
 pub fn apply(cmd: Command) -> Option<String> {
     match cmd {
-        Command::Claim(tag) => return Some(format!("bound {tag}\n")),
         Command::Place { tag, region, .. } => on_main(|| {
             let mut s = screens();
             s.placements.entry(tag.clone()).or_default().region = region;
@@ -235,17 +234,19 @@ pub fn create(
     codec: livi_output_proto::VideoCodec,
     codec_data: &[u8],
 ) -> Option<Arc<Player>> {
-    let player = draw(id, |window| Player::new(codec, window, codec_data))?;
+    let player = draw(id, |window| Player::new(id, codec, window, codec_data))?;
     eprintln!("[video] plane 0x{id:x} plays as player {}", player.id());
     Some(player)
 }
 
 pub fn play(id: u32, url: &str, audio_device: &str, say: Say) -> Option<Arc<UrlPlayer>> {
-    draw(id, |window| UrlPlayer::new(url, audio_device, window, say))
+    draw(id, |window| {
+        UrlPlayer::new(id, url, audio_device, window, say)
+    })
 }
 
 pub fn camera(id: u32, order: CameraOrder, say: Say) -> Option<Arc<CameraPlayer>> {
-    draw(id, move |window| CameraPlayer::new(&order, window, say))
+    draw(id, move |window| CameraPlayer::new(id, &order, window, say))
 }
 
 fn draw<V: View + 'static>(

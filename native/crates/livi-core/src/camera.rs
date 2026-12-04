@@ -95,8 +95,7 @@ pub async fn run(
                 "[core] camera {} on, rotation {} mirror {}",
                 order.device, order.rotation, order.mirror
             );
-            let (plane, turn) = (plane.clone(), plane.turn());
-            tokio::spawn(async move { plane.open(turn, &order).await });
+            plane.open(&order);
         }
         shown = next;
     }

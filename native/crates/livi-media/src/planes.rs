@@ -66,10 +66,8 @@ struct State {
     started: bool,
     give_way: bool,
     gave_way: bool,
-    claiming: bool,
     codec: Option<VideoCodec>,
     codec_data: Vec<u8>,
-    generation: u64,
 }
 
 pub struct MainPlane {
@@ -114,40 +112,26 @@ impl MainPlane {
         self.gst.subscribe()
     }
 
-    pub fn prepare(self: &Arc<Self>, codec: VideoCodec, atom: Vec<u8>) {
-        let generation = {
+    pub fn prepare(&self, codec: VideoCodec, atom: Vec<u8>) {
+        let data = {
             let st = self.state();
-            if (st.started || st.claiming) && same_stream(st.codec, &st.codec_data, codec, &atom) {
+            if st.started && same_stream(st.codec, &st.codec_data, codec, &atom) {
                 return;
             }
             drop(st);
             self.dispose();
             let mut st = self.state();
-            st.claiming = true;
+            st.started = true;
             st.codec = Some(codec);
             st.codec_data = atom;
-            st.generation
+            if single_decoder() && st.give_way {
+                st.gave_way = true;
+                return;
+            }
+            st.codec_data.clone()
         };
-        let plane = self.clone();
-        tokio::spawn(async move {
-            plane.comp.claim(plane.tag).await;
-            let data = {
-                let mut st = plane.state();
-                if st.generation != generation {
-                    return;
-                }
-                st.claiming = false;
-                st.started = true;
-                st.codec = Some(codec);
-                if single_decoder() && st.give_way {
-                    st.gave_way = true;
-                    return;
-                }
-                st.codec_data.clone()
-            };
-            plane.gst.create_player(plane.id, codec, &data);
-            let _ = plane.created.send(());
-        });
+        self.gst.create_player(self.id, codec, &data);
+        let _ = self.created.send(());
     }
 
     pub fn set_crop(&self, crop: Option<Crop>) {
@@ -194,13 +178,10 @@ impl MainPlane {
     pub fn dispose(&self) {
         let started = {
             let mut st = self.state();
-            st.claiming = false;
-            st.generation += 1;
             st.codec = None;
             st.gave_way = false;
             std::mem::take(&mut st.started)
         };
-        self.comp.release(self.tag);
         if started {
             self.gst.stop(self.id);
         }
@@ -239,7 +220,7 @@ impl VideoPlane {
         self.stops.load(Ordering::SeqCst)
     }
 
-    pub async fn play(&self, turn: u64, url: &str, audio_device: &str) -> Option<u64> {
+    pub fn play(&self, turn: u64, url: &str, audio_device: &str) -> Option<u64> {
         let mine = turn + 1;
         self.stops
             .compare_exchange(turn, mine, Ordering::SeqCst, Ordering::SeqCst)
@@ -248,10 +229,6 @@ impl VideoPlane {
             .videocfg(VIDEO_TAG, SCREEN, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         self.comp
             .videoshow(VIDEO_TAG, self.shown.load(Ordering::SeqCst));
-        self.comp.claim(VIDEO_TAG).await;
-        if self.turn() != mine {
-            return None;
-        }
         self.gst.play_url(PLANE_VIDEO, url, audio_device);
         Some(mine)
     }
@@ -275,7 +252,6 @@ impl VideoPlane {
 
     pub fn stop(&self) {
         self.stops.fetch_add(1, Ordering::SeqCst);
-        self.comp.release(VIDEO_TAG);
         self.comp.videoshow(VIDEO_TAG, false);
         self.gst.stop(PLANE_VIDEO);
     }
@@ -284,40 +260,21 @@ impl VideoPlane {
 pub struct CameraPlane {
     gst: Output,
     comp: CompositorControl,
-    stops: AtomicU64,
 }
 
 impl CameraPlane {
     pub fn new(gst: Output, comp: CompositorControl) -> Arc<Self> {
-        Arc::new(Self {
-            gst,
-            comp,
-            stops: AtomicU64::new(0),
-        })
+        Arc::new(Self { gst, comp })
     }
 
-    pub fn turn(&self) -> u64 {
-        self.stops.load(Ordering::SeqCst)
-    }
-
-    pub async fn open(&self, turn: u64, order: &CameraOrder) -> bool {
-        if self.turn() != turn {
-            return false;
-        }
+    pub fn open(&self, order: &CameraOrder) {
         self.comp
             .videocfg(CAMERA_TAG, SCREEN, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         self.comp.videoshow(CAMERA_TAG, true);
-        self.comp.claim(CAMERA_TAG).await;
-        if self.turn() != turn {
-            return false;
-        }
         self.gst.open_camera(PLANE_CAMERA, order);
-        true
     }
 
     pub fn close(&self) {
-        self.stops.fetch_add(1, Ordering::SeqCst);
-        self.comp.release(CAMERA_TAG);
         self.comp.videoshow(CAMERA_TAG, false);
         self.gst.stop(PLANE_CAMERA);
     }
@@ -337,8 +294,6 @@ fn cluster_plane(i: usize) -> u32 {
 struct Slot {
     shown: bool,
     started: bool,
-    claiming: bool,
-    generation: u64,
 }
 
 #[derive(Default)]
@@ -375,7 +330,7 @@ impl ClusterPlanes {
         self.created.subscribe()
     }
 
-    pub fn prepare(self: &Arc<Self>, codec: VideoCodec, atom: Vec<u8>) {
+    pub fn prepare(&self, codec: VideoCodec, atom: Vec<u8>) {
         let restart = {
             let mut st = self.state();
             let same = same_stream(st.codec, &st.codec_data, codec, &atom);
@@ -391,7 +346,7 @@ impl ClusterPlanes {
         }
     }
 
-    pub fn show_on(self: &Arc<Self>, shown: [bool; 3]) {
+    pub fn show_on(&self, shown: [bool; 3]) {
         for (i, on) in shown.into_iter().enumerate() {
             let was = std::mem::replace(&mut self.state().slots[i].shown, on);
             if on && !was {
@@ -442,51 +397,27 @@ impl ClusterPlanes {
         let _ = self.created.send(());
     }
 
-    fn start(self: &Arc<Self>, i: usize) {
-        let generation = {
+    fn start(&self, i: usize) {
+        let (codec, data, crop) = {
             let mut st = self.state();
-            let known = st.codec.is_some();
+            let Some(codec) = st.codec else { return };
             let slot = &mut st.slots[i];
-            if !known || !slot.shown || slot.started || slot.claiming {
+            if !slot.shown || slot.started {
                 return;
             }
-            slot.claiming = true;
-            slot.generation
+            slot.started = true;
+            (codec, st.codec_data.clone(), st.crop)
         };
-        let planes = self.clone();
-        tokio::spawn(async move {
-            let tag = cluster_tag(i);
-            planes.comp.claim(&tag).await;
-            let (codec, data, crop) = {
-                let mut st = planes.state();
-                let Some(codec) = st.codec else { return };
-                let slot = &mut st.slots[i];
-                if slot.generation != generation {
-                    return;
-                }
-                slot.claiming = false;
-                slot.started = true;
-                (codec, st.codec_data.clone(), st.crop)
-            };
-            planes.place(i, crop);
-            planes.comp.videoshow(&tag, true);
-            planes.gst.create_player(cluster_plane(i), codec, &data);
-            let _ = planes.created.send(());
-        });
+        self.place(i, crop);
+        self.comp.videoshow(&cluster_tag(i), true);
+        self.gst.create_player(cluster_plane(i), codec, &data);
+        let _ = self.created.send(());
     }
 
     fn stop(&self, i: usize) {
-        let started = {
-            let mut st = self.state();
-            let slot = &mut st.slots[i];
-            slot.claiming = false;
-            slot.generation += 1;
-            std::mem::take(&mut slot.started)
-        };
-        let tag = cluster_tag(i);
-        self.comp.release(&tag);
+        let started = std::mem::take(&mut self.state().slots[i].started);
         if started {
-            self.comp.videoshow(&tag, false);
+            self.comp.videoshow(&cluster_tag(i), false);
             self.gst.stop(cluster_plane(i));
         }
     }
@@ -572,7 +503,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_player_is_created_after_the_claim_and_only_once() {
+    async fn the_player_is_created_only_once() {
         let dir = TempDir::new();
         let comp_listener = UnixListener::bind(dir.0.join("ctrl")).unwrap();
         let gst = Output::new(dir.0.join("gst.sock"));
@@ -592,18 +523,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let mut lines = BufReader::new(ctrl).lines();
-        let mut seen = Vec::new();
-        while seen.len() < 2 {
-            seen.push(
-                tokio::time::timeout(Duration::from_secs(5), lines.next_line())
-                    .await
-                    .unwrap()
-                    .unwrap()
-                    .unwrap(),
-            );
-        }
-        assert!(seen.contains(&"claim main".to_string()));
-        assert!(seen.contains(&"videoshow main 1".to_string()));
+        assert_eq!(next_line(&mut lines).await, "videoshow main 1");
 
         let mut host = UnixStream::connect(dir.0.join("gst.sock")).await.unwrap();
         let mut buf = vec![0u8; 64];
@@ -667,10 +587,9 @@ mod tests {
             .unwrap();
         let mut lines = BufReader::new(ctrl).lines();
         let mut seen = Vec::new();
-        for _ in 0..3 {
+        for _ in 0..2 {
             seen.push(next_line(&mut lines).await);
         }
-        assert!(seen.contains(&"claim cluster-cluster".to_string()));
         assert!(seen.contains(&"videocfg cluster-cluster cluster 0 0 0 0 0 0".to_string()));
         assert!(seen.contains(&"videoshow cluster-cluster 1".to_string()));
 
@@ -684,7 +603,6 @@ mod tests {
         while !after.contains(&"videoshow cluster-cluster 0".to_string()) {
             after.push(next_line(&mut lines).await);
         }
-        assert!(after.contains(&"unclaim cluster-cluster".to_string()));
         let msg = next_msg(&mut host, &mut framer).await;
         assert_eq!(msg.id, CLUSTER_PLANE_MIN + 1);
         assert_ne!(msg.op, 1);
@@ -701,7 +619,6 @@ mod tests {
         assert!(
             plane
                 .play(plane.turn(), "http://127.0.0.1:9/i.m3u8", "car")
-                .await
                 .is_some()
         );
         let (ctrl, _) = tokio::time::timeout(Duration::from_secs(5), comp_listener.accept())
@@ -710,12 +627,11 @@ mod tests {
             .unwrap();
         let mut lines = BufReader::new(ctrl).lines();
         let mut seen = Vec::new();
-        for _ in 0..3 {
+        for _ in 0..2 {
             seen.push(next_line(&mut lines).await);
         }
         assert!(seen.contains(&"videocfg video main 0 0 0 0 0 0".to_string()));
         assert!(seen.contains(&"videoshow video 1".to_string()));
-        assert!(seen.contains(&"claim video".to_string()));
 
         let mut host = UnixStream::connect(dir.0.join("gst.sock")).await.unwrap();
         let mut framer = livi_output_proto::Framer::new();
@@ -749,7 +665,6 @@ mod tests {
         assert!(
             plane
                 .play(turn, "http://127.0.0.1:9/i.m3u8", "car")
-                .await
                 .is_none(),
             "stopped first"
         );
@@ -777,7 +692,6 @@ mod tests {
         assert!(
             plane
                 .play(plane.turn(), "http://127.0.0.1:9/i.m3u8", "")
-                .await
                 .is_some()
         );
         plane.set_shown(true);
@@ -793,6 +707,5 @@ mod tests {
         let (last, before) = shows.split_last().unwrap();
         assert_eq!(*last, "videoshow video 1");
         assert!(!before.is_empty() && before.iter().all(|l| *l == "videoshow video 0"));
-        assert!(seen.contains(&"claim video".to_string()));
     }
 }

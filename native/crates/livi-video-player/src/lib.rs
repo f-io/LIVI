@@ -9,7 +9,8 @@ use gstreamer_base as gst_base;
 use livi_output_proto::VideoCodec;
 use livi_video::nal::{CpCodec, CpNalKind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, Once};
+use std::sync::{Arc, Condvar, Mutex, Once};
+use std::time::Duration;
 
 mod camera;
 #[cfg(in_process)]
@@ -64,9 +65,62 @@ pub fn ensure_init() {
     });
 }
 
-pub fn log_bus_messages(pipeline: &gst::Pipeline) {
+static NAMING: Mutex<bool> = Mutex::new(false);
+static NAMED: Condvar = Condvar::new();
+const NAMING_WAIT: Duration = Duration::from_secs(1);
+
+struct Naming;
+
+impl Naming {
+    fn take() -> Self {
+        let busy = locked(&NAMING);
+        let (mut busy, _) = NAMED
+            .wait_timeout_while(busy, NAMING_WAIT, |busy| *busy)
+            .unwrap_or_else(|e| e.into_inner());
+        *busy = true;
+        Self
+    }
+}
+
+impl Drop for Naming {
+    fn drop(&mut self) {
+        gst::glib::set_prgname(Some(livi_output_proto::VIDEO_APP_ID));
+        *locked(&NAMING) = false;
+        NAMED.notify_one();
+    }
+}
+
+pub(crate) fn name_window(msg: &gst::MessageRef, plane: u32) {
+    if msg
+        .structure()
+        .is_none_or(|s| s.name() != "prepare-window-handle")
+    {
+        return;
+    }
+    let Some((tag, _)) = livi_output_proto::plane_place(plane) else {
+        return;
+    };
+    let Some(feeder) = msg
+        .src()
+        .and_then(|s| s.downcast_ref::<gst::Element>())
+        .filter(|sink| sink.factory().is_some_and(|f| f.name() == "waylandsink"))
+        .and_then(|sink| sink.static_pad("sink"))
+        .and_then(|pad| pad.peer())
+    else {
+        return;
+    };
+    let naming = Naming::take();
+    gst::glib::set_prgname(Some(&livi_output_proto::video_app_id(&tag)));
+    feeder.add_probe(gst::PadProbeType::IDLE, move |_, _| {
+        let _ = &naming;
+        gst::PadProbeReturn::Remove
+    });
+}
+
+pub fn log_bus_messages(pipeline: &gst::Pipeline, plane: u32) {
     let Some(bus) = pipeline.bus() else { return };
-    bus.set_sync_handler(|_, msg| {
+    bus.set_sync_handler(move |_, msg| {
+        name_window(msg, plane);
         let src = msg.src().map(|s| s.name().to_string()).unwrap_or_default();
         match msg.view() {
             gst::MessageView::Error(e) => {
@@ -231,6 +285,7 @@ const RANK_CAMERA: i32 = 2;
 
 pub struct Player {
     id: usize,
+    plane: u32,
     codec: VideoCodec,
     decoder: String,
     handle: usize,
@@ -307,7 +362,7 @@ impl Drop for Pooled {
 }
 
 impl Player {
-    pub fn new(codec: VideoCodec, handle: usize, codec_data: &[u8]) -> Option<Self> {
+    pub fn new(plane: u32, codec: VideoCodec, handle: usize, codec_data: &[u8]) -> Option<Self> {
         ensure_init();
 
         let sw_only = std::env::var_os("LIVI_GST_SWDEC").is_some();
@@ -327,6 +382,7 @@ impl Player {
 
         let player = Self {
             id: PLAYERS.fetch_add(1, Ordering::Relaxed),
+            plane,
             codec,
             decoder,
             handle,
@@ -478,7 +534,7 @@ impl Player {
             }
             install_decoder_probes(&dec, &self.decoder, &to_stderr());
         }
-        log_bus_messages(&d.pipeline);
+        log_bus_messages(&d.pipeline, self.plane);
         Some(d)
     }
 

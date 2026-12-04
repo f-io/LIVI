@@ -183,16 +183,13 @@ impl Media for GstMedia {
 
     fn play_video(&self, url: String, audio_device: String, muted: bool) {
         self.forget_video_status();
-        let plane = self.video.clone();
-        let turn = plane.turn();
-        tokio::spawn(async move {
-            if plane.play(turn, &url, &audio_device).await.is_some() {
-                if muted {
-                    plane.set_muted(true);
-                }
-                println!("[core] video {url} on its own plane");
+        let plane = &self.video;
+        if plane.play(plane.turn(), &url, &audio_device).is_some() {
+            if muted {
+                plane.set_muted(true);
             }
-        });
+            println!("[core] video {url} on its own plane");
+        }
     }
 
     fn set_video_rate(&self, rate: f64) {
