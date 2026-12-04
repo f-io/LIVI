@@ -308,7 +308,7 @@ pub fn schema() -> Node {
                     OptionValue::Text(""),
                 )],
             )
-            .icon("audioInput")
+            .icon("lineInDevice")
             .label_path("lineInDeviceLabel")
             .display_value()
             .options_from(OptionSource::AudioSources)
