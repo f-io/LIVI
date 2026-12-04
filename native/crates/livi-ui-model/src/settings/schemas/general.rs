@@ -482,6 +482,7 @@ fn media_sources() -> Node {
                 .icon("audioInput")
                 .hidden(Condition::Matches(&[("lineInDevice", &[""])])),
             Node::checkbox(Label::new("media.cdSource", "CD"), "sourceCd").icon("sourceCd"),
+            Node::checkbox(Label::new("media.cdOnline", "CD info online"), "cdOnline").icon("wifi"),
             Node::checkbox(Label::new("media.usbSource", "USB"), "sourceUsb").icon("sourceUsb"),
             Node::checkbox(Label::new("media.localMedia", "Local"), "sourceLocal")
                 .icon("sourceLocal"),

@@ -3,6 +3,8 @@
 // Additional terms: see NOTICE
 
 mod disc;
+#[cfg(feature = "net")]
+mod musicbrainz;
 mod names;
 
 use std::path::{Path, PathBuf};
@@ -211,6 +213,7 @@ struct Player {
     active: bool,
     names: Option<Names>,
     asked: Option<Instant>,
+    asking: Option<tokio::task::AbortHandle>,
     known: PathBuf,
     named: mpsc::UnboundedSender<Found>,
     cover: Option<String>,
@@ -352,7 +355,7 @@ impl Player {
         if self.audio.stream.is_none() {
             self.audio.open(&self.gst, s, FORMAT).await;
         }
-        self.ask_names(&disc);
+        self.ask_names(&disc, s.config.cd_online);
         self.feed = Feed::new(disc, track, self.pos);
         if self.feed.is_none() {
             self.audio.close(&self.gst);
@@ -417,8 +420,13 @@ impl Player {
         }
     }
 
-    fn ask_names(&mut self, disc: &Disc) {
-        let Some(id) = disc.id.clone() else { return };
+    fn ask_names(&mut self, disc: &Disc, online: bool) {
+        let Some(id) = disc.id.clone().filter(|_| online) else {
+            return;
+        };
+        if self.asking.as_ref().is_some_and(|a| !a.is_finished()) {
+            return;
+        }
         let pictured =
             self.cover.is_some() || self.names.as_ref().is_some_and(|n| n.release.is_empty());
         if (self.names.is_some() && pictured) || self.asked.is_some_and(|t| t.elapsed() < ASK_AGAIN)
@@ -426,7 +434,7 @@ impl Player {
             return;
         }
         self.asked = Some(Instant::now());
-        lookup(
+        self.asking = lookup(
             id,
             disc.tracks.len(),
             self.known.clone(),
@@ -450,6 +458,9 @@ impl Player {
         self.disc = None;
         self.names = None;
         self.asked = None;
+        if let Some(asking) = self.asking.take() {
+            asking.abort();
+        }
         self.cover = None;
         self.queue.clear();
         self.pos = 0;
@@ -529,46 +540,50 @@ fn lookup(
     known: PathBuf,
     had: Option<Names>,
     to: mpsc::UnboundedSender<Found>,
-) {
-    tokio::spawn(async move {
+) -> Option<tokio::task::AbortHandle> {
+    let task = tokio::spawn(async move {
         let n = match had {
             Some(n) => n,
-            None => match names::fetch(&id, count).await {
-                Ok(n) => {
-                    println!(
-                        "[cd] {id}: {}",
-                        if n.tracks.is_empty() {
-                            "unknown to musicbrainz"
-                        } else {
-                            &n.album
-                        }
-                    );
-                    names::keep(&known, &id, &n);
-                    n
-                }
-                Err(e) => return println!("[cd] {id}: no names yet ({e})"),
-            },
+            None => {
+                let Some(n) =
+                    musicbrainz::patiently(&id, "names", || musicbrainz::fetch(&id, count)).await
+                else {
+                    return;
+                };
+                println!(
+                    "[cd] {id}: {}",
+                    if n.tracks.is_empty() {
+                        "unknown to musicbrainz"
+                    } else {
+                        &n.album
+                    }
+                );
+                musicbrainz::keep(&known, &id, &n);
+                n
+            }
         };
         let cover = if n.release.is_empty() {
             None
         } else {
-            match names::fetch_cover(&n.release).await {
-                Ok(c) => {
-                    names::keep_cover(&known, &id, &c);
-                    Some(c)
-                }
-                Err(e) => {
-                    println!("[cd] {id}: no cover yet ({e})");
-                    None
-                }
-            }
+            musicbrainz::patiently(&id, "cover", || musicbrainz::fetch_cover(&n.release))
+                .await
+                .inspect(|c| musicbrainz::keep_cover(&known, &id, c))
         };
         let _ = to.send((id, n, cover));
     });
+    Some(task.abort_handle())
 }
 
 #[cfg(not(feature = "net"))]
-fn lookup(_: String, _: usize, _: PathBuf, _: Option<Names>, _: mpsc::UnboundedSender<Found>) {}
+fn lookup(
+    _: String,
+    _: usize,
+    _: PathBuf,
+    _: Option<Names>,
+    _: mpsc::UnboundedSender<Found>,
+) -> Option<tokio::task::AbortHandle> {
+    None
+}
 
 pub async fn run(
     hub: Arc<Hub>,
@@ -597,6 +612,7 @@ pub async fn run(
         active: false,
         names: None,
         asked: None,
+        asking: None,
         known: user_data.join("cd"),
         named,
         cover: None,

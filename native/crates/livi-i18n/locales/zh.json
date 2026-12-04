@@ -409,6 +409,7 @@
     "usbSource": "USB",
     "localMedia": "本地",
     "cdTrack": "曲目 {{n}}",
+    "cdOnline": "在线获取 CD 信息",
     "cdTracks": "{{count}} 首曲目",
     "noFmStations": "暂无电台，请在 设置 > 通用 > FM 中扫描",
     "stationList": "电台列表",

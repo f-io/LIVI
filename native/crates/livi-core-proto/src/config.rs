@@ -135,6 +135,7 @@ pub struct Config {
     pub source_cd: bool,
     pub source_usb: bool,
     pub source_local: bool,
+    pub cd_online: bool,
     pub visual_audio_delay_ms: u32,
 
     pub dab_gain_auto: bool,
@@ -804,6 +805,7 @@ pub fn defaults() -> Config {
         source_cd: true,
         source_usb: true,
         source_local: true,
+        cd_online: true,
         visual_audio_delay_ms: 0,
         dab_gain_auto: true,
         dab_gain_db: 19.7,

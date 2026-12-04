@@ -409,6 +409,7 @@
     "usbSource": "USB",
     "localMedia": "Local",
     "cdTrack": "Track {{n}}",
+    "cdOnline": "CD info online",
     "cdTracks": "{{count}} tracks",
     "noFmStations": "No stations yet, scan under Settings > General > FM",
     "stationList": "Station list",

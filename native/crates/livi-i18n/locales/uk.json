@@ -409,6 +409,7 @@
     "usbSource": "USB",
     "localMedia": "Локально",
     "cdTrack": "Трек {{n}}",
+    "cdOnline": "Дані CD онлайн",
     "cdTracks": "Треків: {{count}}",
     "noFmStations": "Станцій ще немає, шукайте в Налаштування > Загальні > FM",
     "stationList": "Список станцій",

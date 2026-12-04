@@ -409,6 +409,7 @@
     "usbSource": "USB",
     "localMedia": "Lokal",
     "cdTrack": "Titel {{n}}",
+    "cdOnline": "CD-Infos online",
     "cdTracks": "{{count}} Titel",
     "noFmStations": "Noch keine Sender, Suche unter Einstellungen > Allgemein > FM",
     "stationList": "Senderliste",
