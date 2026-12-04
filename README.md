@@ -27,8 +27,8 @@ LIVI also comes as a fully embedded system on mainline Linux: [LIVI OS](LIVI-OS.
 ## Media Sources
 
 - **Phone**: carplay, android auto and AirPlay
-- **DAB+** and **FM** via USB RTL-SDR, see [DAB+ and FM](#dab-and-fm)
-- **CD**: audio CDs from a USB drive, track names and covers from MusicBrainz when online (Linux)
+- **DAB+** and **FM** via USB RTL-SDR
+- **CD**: audio CDs from a USB drive, track names and covers optional via online database
 - **USB**: music and video from USB drives
 - **Local**: music and video from the user's Music and Videos folders
 - **Line in**: any audio input, e.g. a USB sound card
