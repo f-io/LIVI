@@ -30,7 +30,7 @@ struct Band<'a> {
 
 pub fn receiver(d: &Dab, t: &Strings) -> Vec<Row> {
     band_receiver(
-        d,
+        &d.receiver,
         Band {
             scan: &d.scan,
             stations: d.stations.len(),
@@ -41,9 +41,9 @@ pub fn receiver(d: &Dab, t: &Strings) -> Vec<Row> {
     )
 }
 
-pub fn fm_receiver(d: &Dab, f: &Fm, t: &Strings) -> Vec<Row> {
+pub fn fm_receiver(f: &Fm, t: &Strings) -> Vec<Row> {
     band_receiver(
-        d,
+        &f.receiver,
         Band {
             scan: &f.scan,
             stations: f.stations.len(),
@@ -54,11 +54,11 @@ pub fn fm_receiver(d: &Dab, f: &Fm, t: &Strings) -> Vec<Row> {
     )
 }
 
-fn band_receiver(d: &Dab, band: Band, t: &Strings) -> Vec<Row> {
+fn band_receiver(receiver: &Option<String>, band: Band, t: &Strings) -> Vec<Row> {
     let mut out = vec![info(
         t.t("settings.dabReceiver", "Receiver"),
         Some("dabReceiver"),
-        d.receiver
+        receiver
             .clone()
             .unwrap_or_else(|| t.t("settings.dabNoReceiver", "No stick plugged in")),
     )];
@@ -106,7 +106,7 @@ fn band_receiver(d: &Dab, band: Band, t: &Strings) -> Vec<Row> {
             icon: settings_icon("dabStations"),
             button: t.t("settings.dabScan", "Scan"),
             action: Some(band.scan_action),
-            enabled: d.receiver.is_some(),
+            enabled: receiver.is_some(),
             ..Row::default()
         }),
     }
@@ -362,7 +362,7 @@ mod tests {
         let state = json!({
             "dab": { "receiver": "RTL2838", "stations": [], "active": false, "playing": false,
                 "signal": { "locked": false, "quality": 0 }, "gainsDb": [] },
-            "fm": { "stations": [
+            "fm": { "receiver": "RTL2838", "stations": [
                 { "khz": 98100, "name": "NDR 2", "favorite": true },
                 { "khz": 104000, "name": "" }
             ], "active": false, "playing": false,

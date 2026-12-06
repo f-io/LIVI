@@ -1,0 +1,14 @@
+[package]
+name = "livi-raon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+nusb.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+nusb-android.workspace = true
+
+[lints]
+workspace = true

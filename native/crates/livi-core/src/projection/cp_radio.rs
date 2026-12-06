@@ -95,9 +95,9 @@ fn radio(dab: &Dab, fm: &Fm, before: RadioBand) -> Radio {
     };
     let fm_khz = fm.station.or(fm.last_station);
     let mut r = Radio {
-        available: dab.receiver.is_some(),
-        selected: dab.receiver.is_some() && (dab.active || fm.active),
+        selected: (dab.receiver.is_some() && dab.active) || (fm.receiver.is_some() && fm.active),
         dab: RadioSource {
+            available: dab.receiver.is_some(),
             stations: dab
                 .stations
                 .iter()
@@ -114,6 +114,7 @@ fn radio(dab: &Dab, fm: &Fm, before: RadioBand) -> Radio {
             current: dab.station.or(dab.last_station).map(station_id),
         },
         fm: RadioSource {
+            available: fm.receiver.is_some(),
             stations: fm
                 .stations
                 .iter()
@@ -310,7 +311,7 @@ mod tests {
             ..Default::default()
         };
         let r = radio(&dab, &Fm::default(), RadioBand::Dab);
-        assert!(r.available);
+        assert!(r.dab.available && !r.fm.available);
         assert_eq!(r.dab.current.as_deref(), Some("d220"));
         assert_eq!(
             (r.title.as_str(), r.artist.as_str()),
@@ -370,7 +371,7 @@ mod tests {
         };
         let r = radio(&dab, &Fm::default(), RadioBand::Dab);
         assert_eq!((r.title.as_str(), r.artist.as_str()), ("Dlf", ""));
-        assert!(!r.available);
+        assert!(!r.dab.available);
         assert!(r.artwork.is_empty());
     }
 
@@ -532,6 +533,7 @@ mod tests {
             ..Default::default()
         };
         let fm = Fm {
+            receiver: Some("stick".into()),
             stations: vec![
                 fm(99_100, "NDR 2"),
                 fm(103_200, " "),

@@ -11,7 +11,9 @@ pub mod msc;
 pub mod ofdm;
 pub mod pad;
 mod rs;
+pub mod sls;
 pub mod spi;
+pub mod stream;
 pub mod tables;
 
 use rustfft::num_complex::Complex32;
@@ -21,9 +23,10 @@ use fic::FicDecoder;
 use msc::SubchannelDecoder;
 use ofdm::Demodulator;
 use pad::PadDecoder;
+use stream::Framer;
 
 pub use dabplus::AudioFormat;
-pub use fic::{Ensemble, Service, Subchannel};
+pub use fic::{Ensemble, FIB_BYTES, Service, Subchannel};
 
 pub const CHANNELS: [(&str, u32); 41] = [
     ("5A", 174_928_000),
@@ -87,6 +90,7 @@ pub enum Event {
     Audio(Vec<Vec<u8>>),
     Label(String),
     Logo(spi::Logo),
+    Slide(sls::Slide),
 }
 
 struct SpiPath {
@@ -96,12 +100,36 @@ struct SpiPath {
     carousel: spi::Carousel,
 }
 
-struct AudioPath {
-    service: u32,
-    msc: SubchannelDecoder,
+enum Input {
+    Cif(SubchannelDecoder),
+    Stream { framer: Framer, unsynced: usize },
+}
+
+impl Input {
+    fn new(sub: &Subchannel, stream: bool) -> Option<Self> {
+        if stream {
+            let frame = msc::eep_puncturing(sub)?.info_bits() / 8;
+            Some(Self::Stream {
+                framer: Framer::new(frame),
+                unsynced: 0,
+            })
+        } else {
+            SubchannelDecoder::new(*sub).map(Self::Cif)
+        }
+    }
+}
+
+struct Audio {
     superframes: SuperframeDecoder,
     pad: PadDecoder,
     format: Option<AudioFormat>,
+}
+
+struct AudioPath {
+    service: u32,
+    sub: Subchannel,
+    input: Input,
+    audio: Audio,
 }
 
 pub struct Receiver {
@@ -113,6 +141,7 @@ pub struct Receiver {
     spi: Option<SpiPath>,
     frames: u64,
     fibs: (u64, u64),
+    chip_locked: bool,
     iq: Vec<Complex32>,
 }
 
@@ -135,6 +164,7 @@ impl Receiver {
             spi: None,
             frames: 0,
             fibs: (0, 0),
+            chip_locked: false,
             iq: Vec::new(),
         }
     }
@@ -155,7 +185,7 @@ impl Receiver {
     }
 
     pub fn locked(&self) -> bool {
-        self.demod.locked()
+        self.demod.locked() || self.chip_locked
     }
 
     pub fn push_u8(&mut self, iq: &[u8]) -> Vec<Event> {
@@ -171,26 +201,72 @@ impl Receiver {
         events
     }
 
+    pub fn push_fibs(&mut self, fibs: &[[u8; FIB_BYTES]], locked: bool) {
+        self.chip_locked = locked;
+        for fib in fibs {
+            self.fic.fib(fib);
+        }
+        self.follow_service(true);
+    }
+
+    pub fn push_stream(&mut self, data: &[u8]) -> Vec<Event> {
+        let mut events = Vec::new();
+        let Some(path) = self.audio.as_mut() else {
+            return events;
+        };
+        let Input::Stream { framer, unsynced } = &mut path.input else {
+            return events;
+        };
+        for logical in framer.push(data) {
+            if path.audio.logical(logical, &mut events) {
+                *unsynced = 0;
+                continue;
+            }
+            *unsynced += 1;
+            if *unsynced > RESYNC_FRAMES {
+                resync(framer, unsynced, &mut path.audio);
+            }
+        }
+        events
+    }
+
+    pub fn stream_gap(&mut self) {
+        if let Some(path) = self.audio.as_mut()
+            && let Input::Stream { framer, unsynced } = &mut path.input
+        {
+            resync(framer, unsynced, &mut path.audio);
+        }
+    }
+
+    pub fn audio_subchannel(&self) -> Option<u8> {
+        self.audio.as_ref().map(|a| a.sub.id)
+    }
+
+    pub fn report(&mut self) -> Vec<Event> {
+        let mut events = Vec::new();
+        let ok = self.fic.fibs_ok - self.fibs.0;
+        let bad = self.fic.fibs_bad - self.fibs.1;
+        self.fibs = (self.fic.fibs_ok, self.fic.fibs_bad);
+        events.push(Event::Sync {
+            locked: self.locked(),
+            fic_ok: (ok * 100 / (ok + bad).max(1)) as u8,
+        });
+        if self.published.as_ref() != Some(&self.fic.ensemble) {
+            self.published = Some(self.fic.ensemble.clone());
+            events.push(Event::Ensemble(self.fic.ensemble.clone()));
+        }
+        events
+    }
+
     fn frame(&mut self, frame: ofdm::Frame, events: &mut Vec<Event>) {
         self.frames += 1;
         self.fic.process(&frame.fic);
 
         if self.frames.is_multiple_of(FRAMES_PER_SECOND) {
-            let ok = self.fic.fibs_ok - self.fibs.0;
-            let bad = self.fic.fibs_bad - self.fibs.1;
-            self.fibs = (self.fic.fibs_ok, self.fic.fibs_bad);
-            let fic_ok = (ok * 100 / (ok + bad).max(1)) as u8;
-            events.push(Event::Sync {
-                locked: self.demod.locked(),
-                fic_ok,
-            });
-            if self.published.as_ref() != Some(&self.fic.ensemble) {
-                self.published = Some(self.fic.ensemble.clone());
-                events.push(Event::Ensemble(self.fic.ensemble.clone()));
-            }
+            events.extend(self.report());
         }
 
-        self.follow_service();
+        self.follow_service(false);
         self.follow_spi();
         for cif in frame.msc.as_chunks::<{ tables::CIF_BITS }>().0 {
             if let Some(spi) = self.spi.as_mut()
@@ -200,33 +276,11 @@ impl Receiver {
                     events.extend(spi.carousel.data_group(&group).into_iter().map(Event::Logo));
                 }
             }
-            let Some(audio) = self.audio.as_mut() else {
-                continue;
-            };
-            let Some(logical) = audio.msc.process_cif(cif) else {
-                continue;
-            };
-            let Some(sf) = audio.superframes.push(logical) else {
-                continue;
-            };
-            if let Some(format) = sf.format
-                && !sf.units.is_empty()
-                && audio.format != Some(format)
+            if let Some(path) = self.audio.as_mut()
+                && let Input::Cif(msc) = &mut path.input
+                && let Some(logical) = msc.process_cif(cif)
             {
-                audio.format = Some(format);
-                events.push(Event::Format {
-                    format,
-                    asc: format.audio_specific_config(),
-                });
-            }
-            for unit in &sf.units {
-                let Some(pad) = pad::pad_of_unit(unit) else {
-                    continue;
-                };
-                events.extend(audio.pad.process(pad).into_iter().map(Event::Label));
-            }
-            if !sf.units.is_empty() {
-                events.push(Event::Audio(sf.units));
+                path.audio.logical(logical, events);
             }
         }
     }
@@ -253,7 +307,7 @@ impl Receiver {
         });
     }
 
-    fn follow_service(&mut self) {
+    fn follow_service(&mut self, stream: bool) {
         let Some(want) = self.wanted else { return };
         let ensemble = &self.fic.ensemble;
         let Some(sub) = ensemble
@@ -266,16 +320,56 @@ impl Receiver {
         };
         if let Some(a) = &self.audio
             && a.service == want
-            && a.msc.subchannel() == sub
+            && a.sub == *sub
+            && matches!(a.input, Input::Stream { .. }) == stream
         {
             return;
         }
-        self.audio = SubchannelDecoder::new(*sub).map(|msc| AudioPath {
+        self.audio = Input::new(sub, stream).map(|input| AudioPath {
             service: want,
-            msc,
-            superframes: SuperframeDecoder::new(),
-            pad: PadDecoder::new(),
-            format: None,
+            sub: *sub,
+            input,
+            audio: Audio {
+                superframes: SuperframeDecoder::new(),
+                pad: PadDecoder::new(),
+                format: None,
+            },
         });
+    }
+}
+
+const RESYNC_FRAMES: usize = 10;
+
+fn resync(framer: &mut Framer, unsynced: &mut usize, audio: &mut Audio) {
+    framer.resync();
+    audio.superframes = SuperframeDecoder::new();
+    *unsynced = 0;
+}
+
+impl Audio {
+    fn logical(&mut self, logical: Vec<u8>, events: &mut Vec<Event>) -> bool {
+        let Some(sf) = self.superframes.push(logical) else {
+            return false;
+        };
+        if let Some(format) = sf.format
+            && !sf.units.is_empty()
+            && self.format != Some(format)
+        {
+            self.format = Some(format);
+            events.push(Event::Format {
+                format,
+                asc: format.audio_specific_config(),
+            });
+        }
+        for unit in &sf.units {
+            let Some(pad) = pad::pad_of_unit(unit) else {
+                continue;
+            };
+            events.extend(self.pad.process(pad));
+        }
+        if !sf.units.is_empty() {
+            events.push(Event::Audio(sf.units));
+        }
+        true
     }
 }

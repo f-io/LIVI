@@ -13,6 +13,7 @@ use livi_rtlsdr::RtlSdr;
 use tokio::sync::mpsc;
 
 use super::audio::Format;
+use super::chip::Chip;
 use super::{Band, dab, fm};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -45,7 +46,10 @@ pub enum Cmd {
 
 #[derive(Debug)]
 pub enum Radio {
-    Receiver(Option<String>),
+    Receiver {
+        dab: Option<String>,
+        fm: Option<String>,
+    },
     Progress(Band, DabScan),
     DabFound(Vec<DabStation>),
     FmFound {
@@ -60,6 +64,7 @@ pub enum Radio {
     Format(Band, Format),
     Audio(Vec<Vec<u8>>),
     DabText(String),
+    Slide(Vec<u8>),
     Rds(Rds),
     Logo {
         service: u32,
@@ -167,6 +172,9 @@ fn sample_rate(band: Band) -> u32 {
 struct Thread {
     events: mpsc::UnboundedSender<Radio>,
     sdr: Option<RtlSdr>,
+    sdr_name: Option<String>,
+    chip: Option<Chip>,
+    checked: Option<Instant>,
     band: Band,
     dab: Receiver,
     fm: livi_fm::Receiver,
@@ -182,6 +190,9 @@ pub fn run(cmds: std_mpsc::Receiver<Cmd>, events: mpsc::UnboundedSender<Radio>, 
     let mut t = Thread {
         events,
         sdr: None,
+        sdr_name: None,
+        chip: None,
+        checked: None,
         band: Band::Dab,
         dab: Receiver::new(),
         fm: livi_fm::Receiver::new(tuning.deemphasis_us),
@@ -209,23 +220,23 @@ pub fn run(cmds: std_mpsc::Receiver<Cmd>, events: mpsc::UnboundedSender<Radio>, 
             Err(std_mpsc::RecvTimeoutError::Disconnected) => return,
             Err(std_mpsc::RecvTimeoutError::Timeout) => {}
         }
-        if t.sdr.is_none() {
-            stream = None;
+        let idle = matches!(t.mode, Mode::Idle);
+        if idle || (t.sdr.is_none() && t.chip.is_none()) {
             t.look_for_stick();
-            if t.sdr.is_none() {
-                if !matches!(t.mode, Mode::Idle) {
-                    std::thread::sleep(Duration::from_millis(500));
-                }
-                continue;
-            }
-            if let Err(e) = t.retune() {
-                t.lost(e);
-                continue;
-            }
         }
         if matches!(t.mode, Mode::Idle) {
             stream = None;
             t.check_stick();
+            continue;
+        }
+        if t.band == Band::Dab && t.chip.is_some() {
+            stream = None;
+            t.chip_step();
+            continue;
+        }
+        if t.sdr.is_none() {
+            stream = None;
+            std::thread::sleep(Duration::from_millis(500));
             continue;
         }
         if stream.is_none() {
@@ -291,40 +302,106 @@ impl Thread {
             return;
         }
         self.looked = Some(Instant::now());
-        let Ok(list) = livi_rtlsdr::devices() else {
-            return;
-        };
-        let Some(info) = list.first() else { return };
-        let name = info.product_string().unwrap_or("RTL2832U").to_string();
-        match RtlSdr::open(info) {
-            Ok(sdr) => {
-                println!("[radio] receiver {name} ready");
-                self.sdr = Some(sdr);
-                self.send(Radio::Receiver(Some(name)));
+        if self.chip.is_none()
+            && let Some(chip) = Chip::find()
+        {
+            self.chip = Some(chip);
+            self.announce();
+            if self.band == Band::Dab {
+                self.resume_mode();
             }
-            Err(e) => eprintln!("[radio] cannot open {name}: {e}"),
         }
+        if self.sdr.is_none()
+            && let Ok(list) = livi_rtlsdr::devices()
+            && let Some(info) = list.first()
+        {
+            let name = info.product_string().unwrap_or("RTL2832U").to_string();
+            match RtlSdr::open(info) {
+                Ok(sdr) => {
+                    println!("[radio] receiver {name} ready");
+                    self.sdr = Some(sdr);
+                    self.sdr_name = Some(name);
+                    self.announce();
+                    if let Err(e) = self.apply_tuning() {
+                        self.lost(e.to_string());
+                    } else if self.band == Band::Fm || self.chip.is_none() {
+                        self.resume_mode();
+                    }
+                }
+                Err(e) => eprintln!("[radio] cannot open {name}: {e}"),
+            }
+        }
+    }
+
+    fn announce(&self) {
+        let fm = self.sdr.as_ref().and(self.sdr_name.clone());
+        let dab = match &self.chip {
+            Some(chip) => Some(chip.name.clone()),
+            None => fm.clone(),
+        };
+        self.send(Radio::Receiver { dab, fm });
     }
 
     /// The core stops everything on a lost stick, so nothing resumes on its own.
     fn lost(&mut self, why: String) {
         if self.sdr.take().is_some() {
             println!("[radio] receiver gone: {why}");
-            self.send(Radio::Receiver(None));
+            self.sdr_name = None;
+            self.announce();
         }
-        self.mode = Mode::Idle;
-        self.dab.select(None);
+        if self.band == Band::Fm || self.chip.is_none() {
+            self.mode = Mode::Idle;
+            self.dab.select(None);
+        }
+        self.looked = None;
+    }
+
+    fn chip_lost(&mut self, why: String) {
+        if self.chip.take().is_some() {
+            println!("[radio] DAB receiver gone: {why}");
+            self.announce();
+        }
+        if self.band == Band::Dab {
+            if self.sdr.is_some() {
+                self.resume_mode();
+            } else {
+                self.mode = Mode::Idle;
+                self.dab.select(None);
+            }
+        }
         self.looked = None;
     }
 
     /// Only transfers notice a pulled stick, and an idle one makes none.
     fn check_stick(&mut self) {
-        if self.looked.is_some_and(|at| at.elapsed() < LOOK_FOR_STICK) {
+        if self.checked.is_some_and(|at| at.elapsed() < LOOK_FOR_STICK) {
             return;
         }
-        self.looked = Some(Instant::now());
+        self.checked = Some(Instant::now());
         if let Some(Err(e)) = self.sdr.as_ref().map(RtlSdr::check) {
             self.lost(e.to_string());
+        }
+        if let Some(Err(e)) = self.chip.as_mut().map(Chip::check) {
+            self.chip_lost(e.to_string());
+        }
+    }
+
+    fn chip_step(&mut self) {
+        let playing = matches!(self.mode, Mode::Play { .. });
+        let Some(chip) = self.chip.as_mut() else {
+            return;
+        };
+        match chip.poll(&mut self.dab, playing) {
+            Ok(events) => {
+                self.dab_step(events);
+            }
+            Err(e) => self.chip_lost(e.to_string()),
+        }
+    }
+
+    fn close_chip(&mut self) {
+        if let Some(Err(e)) = self.chip.as_mut().map(Chip::close) {
+            self.chip_lost(e.to_string());
         }
     }
 
@@ -369,6 +446,7 @@ impl Thread {
             Cmd::Stop => {
                 self.mode = Mode::Idle;
                 self.dab.select(None);
+                self.close_chip();
                 true
             }
             Cmd::Tuning(tuning) => {
@@ -438,6 +516,10 @@ impl Thread {
                 FM_SETTLE_BLOCKS
             }
         };
+        if self.band == Band::Dab && self.chip.is_some() {
+            self.tune_chip(frequency);
+            return;
+        }
         if let Some(sdr) = self.sdr.as_mut()
             && let Err(e) = sdr.set_center_freq(frequency)
         {
@@ -445,8 +527,17 @@ impl Thread {
         }
     }
 
-    fn retune(&mut self) -> Result<(), String> {
-        self.apply_tuning().map_err(|e| e.to_string())?;
+    fn tune_chip(&mut self, frequency: u32) {
+        let Some(index) = CHANNELS.iter().position(|&(_, f)| f == frequency) else {
+            self.send(Radio::Error(format!("no DAB channel at {frequency} Hz")));
+            return;
+        };
+        if let Some(Err(e)) = self.chip.as_mut().map(|c| c.tune(index)) {
+            self.chip_lost(e.to_string());
+        }
+    }
+
+    fn resume_mode(&mut self) {
         match self.mode {
             Mode::Scan { .. } => self.start_channel(),
             Mode::Play { service, frequency } => {
@@ -458,7 +549,6 @@ impl Thread {
             Mode::FmPlay { khz } => self.tune(khz * 1000),
             Mode::Idle => {}
         }
-        Ok(())
     }
 
     fn start_channel(&mut self) {
@@ -530,6 +620,7 @@ impl Thread {
                 )),
                 Event::Audio(units) => self.send(Radio::Audio(units)),
                 Event::Label(t) => self.send(Radio::DabText(t)),
+                Event::Slide(s) => self.send(Radio::Slide(s.data)),
                 Event::Logo(l) => self.send(Radio::Logo {
                     service: l.service,
                     mime: l.mime,

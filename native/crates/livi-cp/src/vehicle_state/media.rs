@@ -6,7 +6,6 @@ use super::*;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Radio {
-    pub available: bool,
     pub selected: bool,
     pub dab: RadioSource,
     pub fm: RadioSource,
@@ -26,6 +25,7 @@ pub struct Radio {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RadioSource {
+    pub available: bool,
     pub stations: Vec<RadioStation>,
     pub current: Option<String>,
 }

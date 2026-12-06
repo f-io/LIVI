@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use crate::charset;
 use crate::fec::crc16_ok;
 
+pub const DG_HEADER: u8 = 3;
 pub const DG_BODY: u8 = 4;
 pub const DG_DIRECTORY: u8 = 6;
 

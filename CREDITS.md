@@ -71,3 +71,12 @@ This application bundles icons from Google's **Material Icons**.
 Material Icons are licensed under the **Apache License 2.0**.
 
 https://github.com/google/material-design-icons
+
+### Raontech DAB stick register sequences
+
+The chip register sequences in `livi-raon` (the "DAB USB Dongle", USB 16C0:05DC) come from **omri-usb** by IRT GmbH, as ported to Rust in **dabstick**.
+
+Both are licensed under the **GNU Lesser General Public License, version 2.1 or later** and are used here under the GPL, as section 3 of that license allows.
+
+https://github.com/hradio/omri-usb
+https://github.com/Delorean12DMC/dabstick

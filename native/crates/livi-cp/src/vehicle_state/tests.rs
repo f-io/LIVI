@@ -1767,9 +1767,9 @@ fn the_radio_reaches_the_phone_as_updates() {
     let iids = followed.iter().map(|i| Value::Int(*i)).collect();
     state.handle(Lane::High, &command("registerRequest", Value::Array(iids)));
     let radio = Radio {
-        available: true,
         selected: true,
         dab: RadioSource {
+            available: true,
             stations: vec![
                 RadioStation {
                     id: "d220".into(),
@@ -1791,6 +1791,7 @@ fn the_radio_reaches_the_phone_as_updates() {
             current: Some("d220".into()),
         },
         fm: RadioSource {
+            available: true,
             stations: vec![RadioStation {
                 id: "99100".into(),
                 name: "NDR 2".into(),

@@ -45,6 +45,7 @@ pub struct RadioView {
     pub radio: Radio,
     pub logos: Vec<Option<Pixels>>,
     pub tuned_logo: Option<Pixels>,
+    pub slide: Option<Pixels>,
 }
 
 #[derive(Clone)]
@@ -61,6 +62,7 @@ pub struct MediaReader {
     logos: HashMap<String, Option<Pixels>>,
     last_radio: Option<(Radio, Radio)>,
     shown_logos: [ShownLogos; 2],
+    slide: Option<(String, Option<Pixels>)>,
 }
 
 #[derive(Default)]
@@ -126,6 +128,7 @@ impl MediaReader {
             radio,
             logos: Vec::new(),
             tuned_logo: None,
+            slide: None,
         };
         Some(Radios {
             dab: view(next.0),
@@ -137,6 +140,7 @@ impl MediaReader {
         for (band, view) in [&mut r.dab, &mut r.fm].into_iter().enumerate() {
             view.logos = self.station_logos(band, &view.radio.stations);
             view.tuned_logo = self.logo(&view.radio.tuned_logo);
+            view.slide = self.slide(&view.radio.slide);
         }
     }
 
@@ -153,6 +157,18 @@ impl MediaReader {
             pixels: pixels.clone(),
         };
         pixels
+    }
+
+    fn slide(&mut self, b64: &Option<String>) -> Option<Pixels> {
+        let s = b64.as_ref()?;
+        if let Some((key, px)) = &self.slide
+            && key == s
+        {
+            return px.clone();
+        }
+        let px = decode(s);
+        self.slide = Some((s.clone(), px.clone()));
+        px
     }
 
     fn logo(&mut self, b64: &Option<String>) -> Option<Pixels> {

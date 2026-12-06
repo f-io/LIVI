@@ -1008,7 +1008,7 @@ impl VehicleState {
         );
         let current =
             |source: &RadioSource| Value::String(source.current.clone().unwrap_or_default());
-        let dab_off = !radio.available || radio.dab.stations.is_empty();
+        let dab_off = !radio.dab.available || radio.dab.stations.is_empty();
         let state = if radio.selected && radio.playing {
             PLAYING
         } else {
@@ -1020,7 +1020,7 @@ impl VehicleState {
         self.car_sets(RADIO_ITEMS, items(&radio.dab, RadioBand::Dab), &mut changed);
         self.car_sets(RADIO_ITEM_IMAGES, images, &mut changed);
         self.car_sets(RADIO_CURRENT_ITEM, current(&radio.dab), &mut changed);
-        self.car_sets(FM_DISABLED, Value::Bool(!radio.available), &mut changed);
+        self.car_sets(FM_DISABLED, Value::Bool(!radio.fm.available), &mut changed);
         self.car_sets(FM_ITEMS, items(&radio.fm, RadioBand::Fm), &mut changed);
         self.car_sets(FM_CURRENT_ITEM, current(&radio.fm), &mut changed);
         if let Some(khz) = radio.frequency {

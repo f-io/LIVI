@@ -4297,6 +4297,7 @@ dependencies = [
  "livi-media",
  "livi-net",
  "livi-output-proto",
+ "livi-raon",
  "livi-rtlsdr",
  "livi-session-io",
  "livi-ui-model",
@@ -4603,6 +4604,14 @@ name = "livi-output-proto"
 version = "10.7.0"
 dependencies = [
  "livi-base",
+]
+
+[[package]]
+name = "livi-raon"
+version = "10.7.0"
+dependencies = [
+ "nusb 0.2.9 (registry+https://github.com/rust-lang/crates.io-index)",
+ "nusb 0.2.9 (git+https://github.com/f-io/nusb?rev=10895e1a7c762498324cb1c36a4b67cf60083235)",
 ]
 
 [[package]]

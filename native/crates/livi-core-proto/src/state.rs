@@ -127,6 +127,7 @@ pub struct Dab {
     pub signal: DabSignal,
     pub error: Option<String>,
     pub gains_db: Vec<f64>,
+    pub slide: Option<String>,
     /// Last, so comparing two states stops at a changed small field before the logos.
     pub stations: Vec<DabStation>,
 }
@@ -250,10 +251,11 @@ pub enum VolumeKind {
     Cd,
 }
 
-/// The stick is the DAB+ one, so its `receiver` in [`Dab`] says whether FM can play too.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Fm {
+    #[serde(default)]
+    pub receiver: Option<String>,
     pub last_station: Option<u32>,
     pub scan: Option<DabScan>,
     pub active: bool,

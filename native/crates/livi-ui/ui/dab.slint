@@ -41,6 +41,8 @@ export global DabState {
     in property <bool> favorite;
     in property <bool> has-logo;
     in property <image> logo;
+    in property <bool> has-slide;
+    in property <image> slide;
     in property <string> initials;
     in property <color> badge;
     in property <[StationData]> stations;
@@ -348,7 +350,13 @@ export component DabPage inherits Rectangle {
         height: root.logo;
         border-radius: round(root.logo * 0.18 / 1px) * 1px;
         clip: true;
-        if !root.show-spectrum: StationBadge {
+        if !root.show-spectrum && DabState.has-slide: Image {
+            width: parent.width;
+            height: parent.height;
+            source: DabState.slide;
+            image-fit: contain;
+        }
+        if !root.show-spectrum && !DabState.has-slide: StationBadge {
             size: root.logo;
             has-logo: DabState.has-logo;
             logo: DabState.logo;

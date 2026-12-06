@@ -8,7 +8,7 @@ use crate::charset;
 use crate::fec::{Puncturing, crc16_ok, descramble, pack, viterbi};
 
 const FIC_BLOCK_BITS: usize = 2304;
-const FIB_BYTES: usize = 32;
+pub const FIB_BYTES: usize = 32;
 pub const ASCTY_DAB_PLUS: u8 = 63;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,13 +127,17 @@ impl FicDecoder {
             let mut bits = viterbi(&self.puncturing.depuncture(block));
             descramble(&mut bits);
             for fib in pack(&bits).as_chunks::<FIB_BYTES>().0 {
-                if crc16_ok(fib) {
-                    self.fibs_ok += 1;
-                    parse_fib(&mut self.ensemble, &fib[..30]);
-                } else {
-                    self.fibs_bad += 1;
-                }
+                self.fib(fib);
             }
+        }
+    }
+
+    pub fn fib(&mut self, fib: &[u8; FIB_BYTES]) {
+        if crc16_ok(fib) {
+            self.fibs_ok += 1;
+            parse_fib(&mut self.ensemble, &fib[..30]);
+        } else {
+            self.fibs_bad += 1;
         }
     }
 }

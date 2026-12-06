@@ -4,6 +4,8 @@
 
 pub(crate) mod audio;
 #[cfg(all(usb_host, feature = "sdr"))]
+mod chip;
+#[cfg(all(usb_host, feature = "sdr"))]
 mod dab;
 #[cfg(all(usb_host, feature = "sdr"))]
 mod fm;
@@ -82,7 +84,7 @@ pub enum RadioAsk {
 pub type RadioAsks = mpsc::UnboundedReceiver<RadioAsk>;
 
 pub fn takes_keys(dab: &Dab, fm: &Fm, phone: Option<Protocol>) -> bool {
-    if dab.receiver.is_none() {
+    if dab.receiver.is_none() && fm.receiver.is_none() {
         return false;
     }
     let stations = !dab.stations.is_empty() || !fm.stations.is_empty();
@@ -140,7 +142,11 @@ pub fn dab_now(dab: &Dab) -> NowPlaying {
         title,
         artist,
         album: tuned.and_then(|s| some(s.ensemble.clone())),
-        artwork: tuned.and_then(|s| s.logo.clone()),
+        artwork: dab
+            .slide
+            .clone()
+            .filter(|_| dab.playing)
+            .or_else(|| tuned.and_then(|s| s.logo.clone())),
         playing: Some(dab.playing),
         player: Some(Player::Dab),
         can: STEPS,
@@ -167,5 +173,35 @@ pub fn fm_now(fm: &Fm) -> NowPlaying {
         player: Some(Player::Fm),
         can: STEPS,
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use livi_core_proto::state::DabStation;
+
+    #[test]
+    fn a_slide_shows_while_playing_and_the_logo_otherwise() {
+        let mut dab = Dab {
+            station: Some(1),
+            slide: Some("slide".into()),
+            stations: vec![DabStation {
+                service_id: 1,
+                label: "Dlf".into(),
+                short_label: "Dlf".into(),
+                ensemble: "DR Deutschland".into(),
+                channel: "5C".into(),
+                frequency_hz: 178_352_000,
+                favorite: false,
+                hidden: false,
+                logo: Some("logo".into()),
+            }],
+            playing: true,
+            ..Dab::default()
+        };
+        assert_eq!(dab_now(&dab).artwork.as_deref(), Some("slide"));
+        dab.playing = false;
+        assert_eq!(dab_now(&dab).artwork.as_deref(), Some("logo"));
     }
 }

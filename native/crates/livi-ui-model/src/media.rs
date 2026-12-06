@@ -198,6 +198,7 @@ pub struct Radio {
     pub tuned: Option<u32>,
     pub tuned_favorite: bool,
     pub tuned_logo: Option<String>,
+    pub slide: Option<String>,
     pub tuned_initials: String,
     pub tuned_badge: [u8; 3],
     pub stations: Vec<Station>,
@@ -275,6 +276,7 @@ pub fn dab(state: &State) -> Radio {
         active: d.active,
         playing: d.playing,
         text: d.text.clone().unwrap_or_default(),
+        slide: d.slide.clone().filter(|_| d.playing),
         tuned,
         ..Radio::default()
     };
@@ -325,7 +327,7 @@ pub fn fm(state: &State) -> Radio {
     let f = &state.fm;
     let tuned = f.station;
     let mut out = Radio {
-        receiver: state.dab.receiver.is_some(),
+        receiver: f.receiver.is_some(),
         active: f.active,
         playing: f.playing,
         text: f.text.clone().unwrap_or_default(),
@@ -491,9 +493,8 @@ mod tests {
     #[test]
     fn fm_view_from_state() {
         let state = state(json!({
-            "dab": { "receiver": "rtl-sdr" },
             "fm": {
-                "active": true, "station": 98100, "playing": true, "name": "NDR 2",
+                "receiver": "rtl-sdr", "active": true, "station": 98100, "playing": true, "name": "NDR 2",
                 "text": "Moin", "signal": { "quality": 90, "stereo": true, "rds": true },
                 "stations": [
                     { "khz": 89000, "name": "", "hidden": false },

@@ -134,7 +134,7 @@ impl SuperframeDecoder {
     }
 }
 
-fn fire_code_ok(frame: &[u8]) -> bool {
+pub(crate) fn fire_code_ok(frame: &[u8]) -> bool {
     if frame.len() < 11 {
         return false;
     }

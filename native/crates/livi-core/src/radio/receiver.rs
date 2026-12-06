@@ -169,15 +169,31 @@ pub async fn run(
             ev = events.recv() => {
                 let Some(ev) = ev else { return };
                 match ev {
-                    Radio::Receiver(None) => {
-                        audio.close(&gst);
-                        found = Found::default();
-                        let _ = cmd_tx.send(Cmd::Stop);
-                        hub.update(|s| stick_gone(&mut s.dab, &mut s.fm));
-                    }
-                    Radio::Receiver(name) => {
-                        hub.update(|s| s.dab.receiver = name);
-                        if std::mem::take(&mut resume) {
+                    Radio::Receiver { dab, fm } => {
+                        let lost = {
+                            let s = state.borrow();
+                            match band {
+                                Band::Dab => dab.is_none() && s.dab.receiver.is_some(),
+                                Band::Fm => fm.is_none() && s.fm.receiver.is_some(),
+                            }
+                        };
+                        if lost {
+                            audio.close(&gst);
+                            found = Found::default();
+                            let _ = cmd_tx.send(Cmd::Stop);
+                        }
+                        let any = dab.is_some() || fm.is_some();
+                        hub.update(|s| {
+                            match dab.clone() {
+                                Some(name) => s.dab.receiver = Some(name),
+                                None => dab_gone(&mut s.dab),
+                            }
+                            match fm.clone() {
+                                Some(name) => s.fm.receiver = Some(name),
+                                None => fm_gone(&mut s.fm),
+                            }
+                        });
+                        if any && std::mem::take(&mut resume) {
                             router.started(Kind::Radio);
                             let s = state.borrow().clone();
                             out.resume(&mut audio, &s, band);
@@ -246,6 +262,10 @@ pub async fn run(
                     }
                     Radio::Audio(units) => audio.push(&gst, &units),
                     Radio::DabText(t) => hub.update(|s| if s.dab.active { s.dab.text = Some(t) }),
+                    Radio::Slide(data) => {
+                        let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                        hub.update(|s| if s.dab.active { s.dab.slide = Some(b64) });
+                    }
                     Radio::Rds(r) => {
                         if let Rds::Name(name) = &r {
                             let tuned = {
@@ -322,6 +342,7 @@ fn quiet_dab(dab: &mut Dab) {
     dab.station = None;
     dab.playing = false;
     dab.text = None;
+    dab.slide = None;
 }
 
 fn quiet_fm(fm: &mut Fm) {
@@ -339,13 +360,16 @@ fn quiet(dab: &mut Dab, fm: &mut Fm) {
     quiet_fm(fm);
 }
 
-fn stick_gone(dab: &mut Dab, fm: &mut Fm) {
+fn dab_gone(dab: &mut Dab) {
     *dab = Dab {
         stations: std::mem::take(&mut dab.stations),
         last_station: dab.last_station,
         gains_db: std::mem::take(&mut dab.gains_db),
         ..Dab::default()
     };
+}
+
+fn fm_gone(fm: &mut Fm) {
     *fm = Fm {
         stations: std::mem::take(&mut fm.stations),
         last_station: fm.last_station,
@@ -771,7 +795,8 @@ mod tests {
             name: Some("NDR 2".into()),
             ..Fm::default()
         };
-        stick_gone(&mut dab, &mut fm);
+        dab_gone(&mut dab);
+        fm_gone(&mut fm);
         assert!(!dab.active && !dab.playing && dab.receiver.is_none());
         assert_eq!((dab.station, dab.text), (None, None));
         assert_eq!(dab.stations.len(), 1, "the list stays");

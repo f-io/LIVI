@@ -90,6 +90,7 @@ livi-media = { path = "crates/livi-media" }
 livi-net = { path = "crates/livi-net" }
 livi-output = { path = "crates/livi-output" }
 livi-output-proto = { path = "crates/livi-output-proto" }
+livi-raon = { path = "crates/livi-raon" }
 livi-rtlsdr = { path = "crates/livi-rtlsdr" }
 livi-screen-stream = { path = "crates/livi-screen-stream" }
 livi-session-io = { path = "crates/livi-session-io" }

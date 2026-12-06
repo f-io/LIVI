@@ -4,12 +4,18 @@
 
 use std::collections::BTreeMap;
 
+use crate::Event;
 use crate::charset;
 use crate::fec::crc16_ok;
+use crate::mot;
+use crate::sls::Slideshow;
 
 const SUBFIELD_LEN: [usize; 8] = [4, 6, 8, 12, 16, 24, 32, 48];
 const APP_DLS_START: u8 = 2;
 const APP_DLS_CONT: u8 = 3;
+const APP_DGLI: u8 = 1;
+const APP_MOT_START: u8 = 12;
+const APP_MOT_CONT: u8 = 13;
 
 pub fn pad_of_unit(au: &[u8]) -> Option<&[u8]> {
     if au.len() < 2 || au[0] >> 5 != 4 {
@@ -30,6 +36,10 @@ pub struct PadDecoder {
     dls_charset: u8,
     dls_toggle: Option<bool>,
     label: Option<String>,
+    group_len: Option<usize>,
+    mot: Vec<u8>,
+    mot_len: usize,
+    slides: Slideshow,
 }
 
 impl PadDecoder {
@@ -37,7 +47,7 @@ impl PadDecoder {
         Self::default()
     }
 
-    pub fn process(&mut self, pad: &[u8]) -> Vec<String> {
+    pub fn process(&mut self, pad: &[u8]) -> Vec<Event> {
         let mut events = Vec::new();
         if pad.len() < 2 {
             return events;
@@ -83,7 +93,7 @@ impl PadDecoder {
         events
     }
 
-    fn subfield(&mut self, app: u8, data: &[u8], events: &mut Vec<String>) {
+    fn subfield(&mut self, app: u8, data: &[u8], events: &mut Vec<Event>) {
         self.last_app = app;
         match app {
             APP_DLS_START => {
@@ -94,11 +104,41 @@ impl PadDecoder {
                 self.dls.extend_from_slice(data);
                 self.try_dls(events);
             }
+            APP_DGLI => {
+                self.group_len = data
+                    .get(..4)
+                    .filter(|d| crc16_ok(d))
+                    .map(|d| (((d[0] & 0x3f) as usize) << 8) | d[1] as usize);
+            }
+            APP_MOT_START => {
+                self.mot.clear();
+                if let Some(len) = self.group_len.take() {
+                    self.mot_len = len;
+                    self.mot.extend_from_slice(data);
+                    self.try_mot(events);
+                }
+            }
+            APP_MOT_CONT if !self.mot.is_empty() => {
+                self.mot.extend_from_slice(data);
+                self.try_mot(events);
+            }
             _ => {}
         }
     }
 
-    fn try_dls(&mut self, events: &mut Vec<String>) {
+    fn try_mot(&mut self, events: &mut Vec<Event>) {
+        if self.mot.len() < self.mot_len {
+            return;
+        }
+        let group = std::mem::take(&mut self.mot);
+        if let Some(slide) =
+            mot::data_group(&group[..self.mot_len]).and_then(|dg| self.slides.data_group(&dg))
+        {
+            events.push(Event::Slide(slide));
+        }
+    }
+
+    fn try_dls(&mut self, events: &mut Vec<Event>) {
         let b = &self.dls;
         if b.len() < 2 {
             return;
@@ -158,16 +198,16 @@ impl PadDecoder {
         let text = charset::decode(self.dls_charset, &bytes);
         if !text.is_empty() && self.label.as_deref() != Some(text.as_str()) {
             self.label = Some(text.clone());
-            events.push(text);
+            events.push(Event::Label(text));
         }
     }
 }
 
 fn continuation(app: u8) -> u8 {
-    if app == APP_DLS_START {
-        APP_DLS_CONT
-    } else {
-        app
+    match app {
+        APP_DLS_START => APP_DLS_CONT,
+        APP_MOT_START => APP_MOT_CONT,
+        _ => app,
     }
 }
 
@@ -208,7 +248,7 @@ mod tests {
         g.resize(16, 0);
         let mut d = PadDecoder::new();
         let ev = d.process(&pad(&[(APP_DLS_START, &g)]));
-        assert_eq!(ev, vec!["Hallo Welt".to_string()]);
+        assert_eq!(ev, vec![Event::Label("Hallo Welt".to_string())]);
         assert!(d.process(&pad(&[(APP_DLS_START, &g)])).is_empty());
     }
 
@@ -223,7 +263,53 @@ mod tests {
         let mut rest = g[12..].to_vec();
         rest.resize(8, 0);
         let ev = d.process(&pad(&[(APP_DLS_CONT, &rest)]));
-        assert_eq!(ev, vec!["Dlf Nachrichten".to_string()]);
+        assert_eq!(ev, vec![Event::Label("Dlf Nachrichten".to_string())]);
+    }
+
+    fn mot_pads(group: &[u8]) -> Vec<Vec<u8>> {
+        let len = group.len() as u16;
+        let dgli = with_crc(len.to_be_bytes().to_vec());
+        let mut chunks = group.chunks(16).map(|c| {
+            let mut c = c.to_vec();
+            c.resize(16, 0);
+            c
+        });
+        let first = chunks.next().unwrap();
+        let mut pads = vec![pad(&[(APP_DGLI, &dgli), (APP_MOT_START, &first)])];
+        pads.extend(chunks.map(|c| pad(&[(APP_MOT_CONT, &c)])));
+        pads
+    }
+
+    #[test]
+    fn a_slide_arrives_over_xpad() {
+        use crate::mot::tests::{group, mot_header};
+        use crate::mot::{DG_BODY, DG_HEADER};
+        let body: Vec<u8> = (0..40).collect();
+        let header = mot_header(body.len(), 2, 1, "cover.jpg");
+        let mut d = PadDecoder::new();
+        let mut events = Vec::new();
+        for g in [
+            group(DG_HEADER, 5, 0, true, &header),
+            group(DG_BODY, 5, 0, true, &body),
+        ] {
+            for p in mot_pads(&g) {
+                events.extend(d.process(&p));
+            }
+        }
+        assert_eq!(
+            events,
+            vec![Event::Slide(crate::sls::Slide {
+                mime: "image/jpeg",
+                data: body
+            })]
+        );
+    }
+
+    #[test]
+    fn a_mot_start_without_length_is_ignored() {
+        let mut d = PadDecoder::new();
+        assert!(d.process(&pad(&[(APP_MOT_START, &[0u8; 16])])).is_empty());
+        assert!(d.mot.is_empty());
     }
 
     #[test]

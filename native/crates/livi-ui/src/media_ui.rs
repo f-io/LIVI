@@ -566,6 +566,7 @@ fn render(ui: &AppWindow) {
         radio: d,
         logos,
         tuned_logo,
+        slide,
     } = if fm { &radios.fm } else { &radios.dab };
     let t = ui.global::<MediaText>();
     let source = if fm {
@@ -590,6 +591,10 @@ fn render(ui: &AppWindow) {
     s.set_signal_bars(i32::from(d.signal_bars));
     s.set_has_tuned(d.title.is_some());
     s.set_favorite(d.tuned_favorite);
+    s.set_has_slide(slide.is_some());
+    if let Some(px) = slide {
+        s.set_slide(Image::from_rgba8(px.clone()));
+    }
     s.set_has_logo(tuned_logo.is_some());
     if let Some(px) = tuned_logo {
         s.set_logo(Image::from_rgba8(px.clone()));

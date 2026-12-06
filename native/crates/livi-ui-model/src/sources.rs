@@ -52,16 +52,17 @@ pub const PICKER: &str = "/media/sources";
 
 pub fn sources(s: &State) -> Vec<Source> {
     let c = &s.config;
-    let receiver = s.dab.receiver.is_some();
+    let dab = s.dab.receiver.is_some();
+    let fm = s.fm.receiver.is_some();
     let volumes = &s.library.volumes;
     let mut out = Vec::new();
     if c.source_phone {
         out.push(Source::of(Kind::Phone));
     }
-    if c.source_dab && receiver {
+    if c.source_dab && dab {
         out.push(Source::of(Kind::Dab));
     }
-    if c.source_fm && receiver {
+    if c.source_fm && fm {
         out.push(Source::of(Kind::Fm));
     }
     if s.line.available {
@@ -142,6 +143,7 @@ mod tests {
     fn state() -> State {
         let mut s = State::default();
         s.dab.receiver = Some("stick".into());
+        s.fm.receiver = Some("stick".into());
         s.line.available = true;
         s.library.volumes = vec![
             volume(VolumeKind::Local, ""),
@@ -190,6 +192,14 @@ mod tests {
         let mut s = state();
         s.dab.receiver = None;
         assert!(!kinds(&sources(&s)).contains(&Kind::Dab));
+    }
+
+    #[test]
+    fn a_dab_only_stick_offers_no_fm() {
+        let mut s = state();
+        s.fm.receiver = None;
+        let kinds = kinds(&sources(&s));
+        assert!(kinds.contains(&Kind::Dab) && !kinds.contains(&Kind::Fm));
     }
 
     #[test]
