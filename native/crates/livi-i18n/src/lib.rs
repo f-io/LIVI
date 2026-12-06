@@ -34,6 +34,7 @@ pub const LOCALES: [(&str, Option<[u8; 4]>, &str); 32] = [
     ("el", Some(*b"Grek"), include_str!("../locales/el.json")),
     ("bg", Some(*b"Cyrl"), include_str!("../locales/bg.json")),
     ("uk", Some(*b"Cyrl"), include_str!("../locales/uk.json")),
+    ("ru", Some(*b"Cyrl"), include_str!("../locales/ru.json")),
     ("he", Some(*b"Hebr"), include_str!("../locales/he.json")),
     ("ar", Some(*b"Arab"), include_str!("../locales/ar.json")),
     ("hi", Some(*b"Deva"), include_str!("../locales/hi.json")),
