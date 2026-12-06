@@ -8,40 +8,15 @@ use serde_json::Value;
 
 const EN: &str = include_str!("../locales/en.json");
 
-pub const LOCALES: [(&str, Option<[u8; 4]>, &str); 32] = [
-    ("cs", None, include_str!("../locales/cs.json")),
-    ("da", None, include_str!("../locales/da.json")),
-    ("de", None, include_str!("../locales/de.json")),
-    ("et", None, include_str!("../locales/et.json")),
-    ("en", None, EN),
-    ("es", None, include_str!("../locales/es.json")),
-    ("fr", None, include_str!("../locales/fr.json")),
-    ("ga", None, include_str!("../locales/ga.json")),
-    ("hr", None, include_str!("../locales/hr.json")),
-    ("it", None, include_str!("../locales/it.json")),
-    ("lv", None, include_str!("../locales/lv.json")),
-    ("lt", None, include_str!("../locales/lt.json")),
-    ("hu", None, include_str!("../locales/hu.json")),
-    ("mt", None, include_str!("../locales/mt.json")),
-    ("nl", None, include_str!("../locales/nl.json")),
-    ("pl", None, include_str!("../locales/pl.json")),
-    ("pt", None, include_str!("../locales/pt.json")),
-    ("ro", None, include_str!("../locales/ro.json")),
-    ("sk", None, include_str!("../locales/sk.json")),
-    ("sl", None, include_str!("../locales/sl.json")),
-    ("fi", None, include_str!("../locales/fi.json")),
-    ("sv", None, include_str!("../locales/sv.json")),
-    ("el", Some(*b"Grek"), include_str!("../locales/el.json")),
-    ("bg", Some(*b"Cyrl"), include_str!("../locales/bg.json")),
-    ("uk", Some(*b"Cyrl"), include_str!("../locales/uk.json")),
-    ("he", Some(*b"Hebr"), include_str!("../locales/he.json")),
-    ("ar", Some(*b"Arab"), include_str!("../locales/ar.json")),
-    ("hi", Some(*b"Deva"), include_str!("../locales/hi.json")),
-    ("th", Some(*b"Thai"), include_str!("../locales/th.json")),
-    ("ja", Some(*b"Hira"), include_str!("../locales/ja.json")),
-    ("zh", Some(*b"Hani"), include_str!("../locales/zh.json")),
-    ("ko", Some(*b"Hang"), include_str!("../locales/ko.json")),
-];
+pub struct Locale {
+    pub code: &'static str,
+    pub name: &'static str,
+    pub english: &'static str,
+    pub script: Option<[u8; 4]>,
+    pub json: &'static str,
+}
+
+include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 
 pub struct Strings {
     lang: String,
@@ -78,20 +53,16 @@ fn table(json: &str) -> HashMap<String, String> {
     out
 }
 
-fn locale(lang: &str) -> Option<&'static (&'static str, Option<[u8; 4]>, &'static str)> {
-    LOCALES.iter().find(|(c, _, _)| *c == lang)
+fn locale(lang: &str) -> Option<&'static Locale> {
+    LOCALES.iter().find(|l| l.code == lang)
 }
 
 fn source(lang: &str) -> &'static str {
-    locale(lang).map_or(EN, |(_, _, json)| json)
-}
-
-pub fn translated(lang: &str) -> bool {
-    !table(source(lang)).is_empty()
+    locale(lang).map_or(EN, |l| l.json)
 }
 
 pub fn script(lang: &str) -> Option<[u8; 4]> {
-    locale(lang).and_then(|(_, script, _)| *script)
+    locale(lang).and_then(|l| l.script)
 }
 
 impl Strings {
@@ -187,15 +158,15 @@ mod tests {
 
     #[test]
     fn a_language_without_its_script_reads_english() {
-        let no_font = Strings::readable("ja", &[*b"Hani"]);
-        assert_eq!(no_font.lang(), "ja");
-        assert!(!no_font.shows(*b"Hira"));
+        let no_font = Strings::readable("zh", &[*b"Hira"]);
+        assert_eq!(no_font.lang(), "zh");
+        assert!(!no_font.shows(*b"Hani"));
         assert_eq!(
             no_font.t("settings.audio", "x"),
             Strings::new("en").t("settings.audio", "x")
         );
-        assert!(Strings::readable("ja", &[*b"Hira"]).shows(*b"Hira"));
-        assert!(no_font.offers(*b"Hira"));
+        assert!(Strings::readable("zh", &[*b"Hani"]).shows(*b"Hani"));
+        assert!(no_font.offers(*b"Hani"));
         assert!(
             !Strings::readable("uk", &[])
                 .without_fetch()
@@ -204,7 +175,7 @@ mod tests {
         assert_eq!(script("uk"), Some(*b"Cyrl"));
         assert!(Strings::new("de").shows(*b"Arab"));
         assert_eq!(script("de"), None);
-        assert_eq!(script("he"), Some(*b"Hebr"));
+        assert_eq!(script("zh"), Some(*b"Hani"));
     }
 
     fn vars(text: &str) -> Vec<&str> {
@@ -218,17 +189,14 @@ mod tests {
     }
 
     #[test]
-    fn every_locale_is_empty_or_complete() {
+    fn every_locale_is_complete() {
         let en = table(EN);
-        for (name, _, json) in LOCALES {
+        for &Locale { code, json, .. } in LOCALES {
             assert!(
                 serde_json::from_str::<Value>(json).is_ok(),
-                "{name}.json is not valid JSON"
+                "{code}.json is not valid JSON"
             );
             let words = table(json);
-            if words.is_empty() {
-                continue;
-            }
             let missing: Vec<_> = en.keys().filter(|k| !words.contains_key(*k)).collect();
             let unknown: Vec<_> = words.keys().filter(|k| !en.contains_key(*k)).collect();
             let empty: Vec<_> = words
@@ -246,15 +214,8 @@ mod tests {
                     && unknown.is_empty()
                     && empty.is_empty()
                     && placeholders.is_empty(),
-                "{name}.json: missing {missing:?}, unknown {unknown:?}, empty {empty:?}, placeholders differ in {placeholders:?}"
+                "{code}.json: missing {missing:?}, unknown {unknown:?}, empty {empty:?}, placeholders differ in {placeholders:?}"
             );
-        }
-    }
-
-    #[test]
-    fn only_filled_locales_count_as_translated() {
-        for (name, _, json) in LOCALES {
-            assert_eq!(translated(name), !table(json).is_empty(), "{name}");
         }
     }
 

@@ -712,41 +712,6 @@ fn gps() -> Node {
     .icon("gps")
 }
 
-const LANGUAGES: [(&str, &str, &str); 32] = [
-    ("cs", "Čeština", "Czech"),
-    ("da", "Dansk", "Danish"),
-    ("de", "Deutsch", "German"),
-    ("et", "Eesti", "Estonian"),
-    ("en", "English", "English"),
-    ("es", "Español", "Spanish"),
-    ("fr", "Français", "French"),
-    ("ga", "Gaeilge", "Irish"),
-    ("hr", "Hrvatski", "Croatian"),
-    ("it", "Italiano", "Italian"),
-    ("lv", "Latviešu", "Latvian"),
-    ("lt", "Lietuvių", "Lithuanian"),
-    ("hu", "Magyar", "Hungarian"),
-    ("mt", "Malti", "Maltese"),
-    ("nl", "Nederlands", "Dutch"),
-    ("pl", "Polski", "Polish"),
-    ("pt", "Português", "Portuguese"),
-    ("ro", "Română", "Romanian"),
-    ("sk", "Slovenčina", "Slovak"),
-    ("sl", "Slovenščina", "Slovenian"),
-    ("fi", "Suomi", "Finnish"),
-    ("sv", "Svenska", "Swedish"),
-    ("el", "Ελληνικά", "Greek"),
-    ("bg", "Български", "Bulgarian"),
-    ("uk", "Українська", "Ukrainian"),
-    ("he", "עברית", "Hebrew"),
-    ("ar", "العربية", "Arabic"),
-    ("hi", "हिन्दी", "Hindi"),
-    ("th", "ไทย", "Thai"),
-    ("ja", "日本語", "Japanese"),
-    ("zh", "简体中文", "Chinese"),
-    ("ko", "한국어", "Korean"),
-];
-
 pub fn schema() -> Node {
     Node::route(
         "general",
@@ -786,12 +751,11 @@ pub fn schema() -> Node {
             Node::select(
                 Label::new("settings.language", "Language"),
                 "language",
-                LANGUAGES
+                crate::i18n::LOCALES
                     .iter()
-                    .filter(|(code, _, _)| crate::i18n::translated(code))
-                    .map(|&(code, name, english)| {
-                        let label = Label::native(name, crate::i18n::script(code), english);
-                        choice(label, OptionValue::Text(code))
+                    .map(|l| {
+                        let label = Label::native(l.name, l.script, l.english);
+                        choice(label, OptionValue::Text(l.code))
                     })
                     .collect(),
             )
@@ -830,16 +794,4 @@ pub fn schema() -> Node {
         ],
     )
     .icon("general")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_language_list_matches_the_locales() {
-        let listed = LANGUAGES.map(|(code, _, _)| code);
-        let locales = crate::i18n::LOCALES.map(|(code, _, _)| code);
-        assert_eq!(listed, locales);
-    }
 }

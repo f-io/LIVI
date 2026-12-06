@@ -306,7 +306,7 @@ mod tests {
 
     #[test]
     fn every_script_has_a_font() {
-        for (code, script, _) in livi_i18n::LOCALES {
+        for &livi_i18n::Locale { code, script, .. } in livi_i18n::LOCALES {
             assert_eq!(font_for(code).is_some(), script.is_some(), "{code}");
         }
     }
