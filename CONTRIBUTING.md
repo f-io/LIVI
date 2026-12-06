@@ -25,7 +25,7 @@ The `CLA` check records the signature and turns green once everyone has signed. 
 
 ## Translations
 
-Each language is one file in `native/crates/livi-i18n/locales/`. Start from a copy of `en.json` and translate every entry, including the `navigation` section. Keep placeholders such as `{{n}}` as they are. A file is either empty or complete. A language shows up in the language list once its file is filled.
+Each language is one file in `native/crates/livi-i18n/locales/`, named after its language code, e.g. `ru.json`. Copy `en.json` and translate every entry, including the `navigation` section. Keep placeholders such as `{{n}}` as they are. The language shows up in the language list once its file is there. The few languages not yet in `native/crates/livi-i18n/languages.json` need an entry there as well.
 
 Please, only translate into a language you speak natively or fluently.
 
