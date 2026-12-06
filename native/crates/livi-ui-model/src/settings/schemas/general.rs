@@ -738,7 +738,6 @@ const LANGUAGES: [(&str, &str, &str); 32] = [
     ("el", "Ελληνικά", "Greek"),
     ("bg", "Български", "Bulgarian"),
     ("uk", "Українська", "Ukrainian"),
-    ("ru", "Русский", "Russian"),
     ("he", "עברית", "Hebrew"),
     ("ar", "العربية", "Arabic"),
     ("hi", "हिन्दी", "Hindi"),
