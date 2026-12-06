@@ -110,23 +110,16 @@ pub struct I2cCoprocessor {
 }
 
 impl I2cCoprocessor {
-    /// Probing only reads, so other chips on the buses see no writes.
+    /// Probing writes only register addresses, so other chips on the buses get no data.
     pub fn open(power_gpio: i32) -> Result<Self, MfiError> {
         let power = match u32::try_from(power_gpio) {
             Ok(gpio) => Some(PowerLine::on(gpio)?),
             Err(_) => None,
         };
-        let (bus, file, addr) = Self::scan().ok_or(MfiError::NoChip {
+        let mut chip = Self::scan().ok_or(MfiError::NoChip {
             probed: DEV_ADDR_CANDIDATES.to_vec(),
         })?;
-        set_slave(&file, addr)?;
-        let mut chip = Self {
-            file,
-            bus,
-            addr,
-            protocol_major: None,
-            _power: power,
-        };
+        chip._power = power;
         chip.protocol_major = chip.read_reg(REG_PROTOCOL_MAJOR, 1).ok().map(|v| v[0]);
         Ok(chip)
     }
@@ -139,7 +132,7 @@ impl I2cCoprocessor {
         self.bus
     }
 
-    fn scan() -> Option<(u32, fs::File, u16)> {
+    fn scan() -> Option<Self> {
         let mut buses: Vec<u32> = fs::read_dir("/dev")
             .ok()?
             .filter_map(|e| {
@@ -153,21 +146,39 @@ impl I2cCoprocessor {
             .collect();
         buses.sort_unstable();
         buses.into_iter().find_map(|bus| {
-            let file = fs::OpenOptions::new()
+            let mut file = fs::OpenOptions::new()
                 .read(true)
                 .write(true)
                 .open(format!("/dev/i2c-{bus}"))
                 .ok()?;
-            let addr = Self::probe(&file)?;
-            Some((bus, file, addr))
+            let mut skip = Vec::new();
+            while let Some(addr) = Self::probe(&file, &skip) {
+                let mut chip = Self {
+                    file,
+                    bus,
+                    addr,
+                    protocol_major: None,
+                    _power: None,
+                };
+                if set_slave(&chip.file, addr).is_ok() && chip.holds_certificate() {
+                    return Some(chip);
+                }
+                println!("[mfi] i2c-{bus} addr=0x{addr:02X} answers but holds no certificate");
+                file = chip.file;
+                skip.push(addr);
+            }
+            None
         })
     }
 
     /// A sleeping chip NACKs the first access and wakes from it, so each bus gets a few rounds.
-    fn probe(mut file: &fs::File) -> Option<u16> {
+    fn probe(mut file: &fs::File, skip: &[u16]) -> Option<u16> {
         let deadline = Instant::now() + PROBE_TIMEOUT;
         while Instant::now() < deadline {
             for cand in DEV_ADDR_CANDIDATES {
+                if skip.contains(&cand) {
+                    continue;
+                }
                 let mut buf = [0u8; 1];
                 if set_slave(file, cand).is_ok() && file.read_exact(&mut buf).is_ok() {
                     return Some(cand);
@@ -176,6 +187,14 @@ impl I2cCoprocessor {
             sleep(BUSY_RETRY);
         }
         None
+    }
+
+    fn holds_certificate(&mut self) -> bool {
+        let Ok(size) = self.read_len(REG_CERT_LENGTH) else {
+            return false;
+        };
+        self.read_reg(REG_CERT_DATA, 4)
+            .is_ok_and(|head| der_fits(&head, size))
     }
 
     fn retry(
