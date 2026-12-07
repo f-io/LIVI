@@ -42,6 +42,7 @@ pub struct AudioOpts {
     pub realtime: Option<bool>,
     pub fed: bool,
     pub paced: bool,
+    pub peer_control_port: u16,
     pub device: String,
 }
 
@@ -70,7 +71,7 @@ pub fn aac_raw_asc(key: &[u8; 32]) -> &[u8] {
     &key[1..1 + usize::from(key[0]).min(31)]
 }
 
-const AUDIO_FIXED: usize = 12;
+const AUDIO_FIXED: usize = 14;
 const MIC_FIXED: usize = 17;
 
 pub fn encode_audio_open(key: &[u8; 32], o: &AudioOpts) -> Vec<u8> {
@@ -85,6 +86,7 @@ pub fn encode_audio_open(key: &[u8; 32], o: &AudioOpts) -> Vec<u8> {
             | (u8::from(o.realtime.is_some()) << 2)
             | (u8::from(o.paced) << 3),
     );
+    out.extend_from_slice(&o.peer_control_port.to_le_bytes());
     out.extend_from_slice(key);
     out.extend_from_slice(o.device.as_bytes());
     out
@@ -102,6 +104,7 @@ pub fn parse_audio_open(rest: &[u8]) -> Option<(AudioOpts, [u8; 32])> {
         realtime: (fixed[11] & 4 != 0).then_some(fixed[11] & 1 != 0),
         fed: fixed[11] & 2 != 0,
         paced: fixed[11] & 8 != 0,
+        peer_control_port: u16::from_le_bytes([fixed[12], fixed[13]]),
         device: String::from_utf8(device.to_vec()).ok()?,
     };
     Some((opts, *key))
@@ -278,6 +281,7 @@ mod tests {
             realtime: Some(true),
             fed: true,
             paced: true,
+            peer_control_port: 6003,
             device: "hw:1".into(),
         };
         let key = aac_raw_key(&[0x12, 0x10]);
@@ -329,6 +333,7 @@ mod tests {
             realtime: Some(false),
             fed: false,
             paced: false,
+            peer_control_port: 0,
             device: String::new(),
         };
         let mut wire = encode_audio_open(&[0; 32], &opts);

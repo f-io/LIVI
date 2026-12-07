@@ -438,6 +438,7 @@ impl AaMedia for GstAaMedia {
             realtime: None,
             fed: true,
             paced: false,
+            peer_control_port: 0,
             device: self
                 .state
                 .borrow()

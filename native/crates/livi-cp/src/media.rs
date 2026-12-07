@@ -21,6 +21,7 @@ pub struct AudioRequest {
     pub channels: u8,
     pub latency_ms: u32,
     pub realtime: bool,
+    pub peer_control_port: u16,
     pub device: String,
 }
 

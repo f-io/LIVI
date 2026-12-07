@@ -45,6 +45,7 @@ impl Audio {
             realtime: None,
             fed: true,
             paced: false,
+            peer_control_port: 0,
             device,
         };
         let (id, _, _) = gst.open_audio(&f.key, &opts).await;

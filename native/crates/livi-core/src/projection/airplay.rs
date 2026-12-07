@@ -293,6 +293,7 @@ fn audio_opts(
         realtime: Some(realtime),
         fed: !realtime,
         paced: !realtime,
+        peer_control_port: 0,
         device: String::new(),
     }
 }

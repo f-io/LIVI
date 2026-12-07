@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use livi_audio::stream::{AudioSink, Codec as AudioCodec};
+use livi_audio::stream::{AudioSink, Codec as AudioCodec, Resend};
 use livi_audio::uplink::UplinkCodec;
 pub use livi_output_proto::UrlStatus;
 use livi_output_proto::{
@@ -61,6 +61,7 @@ pub struct AudioConfig {
     pub latency_ms: u32,
     pub realtime: Option<bool>,
     pub paced: bool,
+    pub peer_control_port: u16,
     pub device: Option<String>,
     pub key: [u8; 32],
     pub codec_data: Vec<u8>,
@@ -146,6 +147,7 @@ pub trait Outside: 'static {
     fn listen_audio(
         &self,
         key: [u8; 32],
+        resend: Option<Resend>,
         sink: Box<dyn AudioSink + Send>,
     ) -> Option<(Self::AudioEars, u16, u16)>;
 

@@ -370,6 +370,7 @@ impl Outside for Fake {
     fn listen_audio(
         &self,
         key: [u8; 32],
+        _resend: Option<Resend>,
         sink: Box<dyn AudioSink + Send>,
     ) -> Option<(SharedAudioSink, u16, u16)> {
         if self.0.borrow().audio_deaf {

@@ -4,14 +4,66 @@
 
 use livi_crypto::{ChaCha, nonce64};
 pub use livi_output_proto::audio::AudioCodec as Codec;
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 
 pub const RTP_HEADER_LEN: usize = 12;
 pub const TAIL_LEN: usize = 24;
 const NONCE_LEN: usize = 8;
+const RTP_VERSION: u8 = 2;
+/// The first two header bytes of an audio packet, until the stream has shown its own.
+const RTP_HEAD: [u8; 2] = [RTP_VERSION << 6, 0x60];
+const RTP_MARKER: u8 = 0x80;
 
 pub trait AudioSink {
     fn on_started(&mut self, first_sample: u32);
     fn on_rtp(&mut self, rtp: &[u8], sample: u32);
+}
+
+/// How a stream asks the phone to send lost packets again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Resend {
+    /// How long a missing packet is still worth asking for.
+    pub window: Duration,
+    /// The phone's control port from its SETUP, 0 when it named none.
+    pub peer_control_port: u16,
+}
+
+impl Resend {
+    const MIN_LATENCY_MS: u32 = 300;
+    const MAX_WINDOW_MS: u32 = 700;
+
+    /// Only buffered streams have the time for a resend to arrive before its playout.
+    pub fn for_stream(latency_ms: u32, realtime: bool, peer_control_port: u16) -> Option<Self> {
+        if realtime || latency_ms < Self::MIN_LATENCY_MS {
+            return None;
+        }
+        let window = (latency_ms * 7 / 10).min(Self::MAX_WINDOW_MS);
+        Some(Self {
+            window: Duration::from_millis(u64::from(window)),
+            peer_control_port,
+        })
+    }
+}
+
+/// A burst longer than this is a stream jump, not loss worth repairing.
+const RESEND_MAX_BURST: i16 = 128;
+const RESEND_MAX_PENDING: usize = 256;
+const RESEND_RETRY: Duration = Duration::from_millis(90);
+const RESEND_REPORT: Duration = Duration::from_secs(10);
+
+struct Missing {
+    seq: u16,
+    since: Instant,
+    asked: Option<Instant>,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ResendStats {
+    pub lost: u32,
+    pub asked: u32,
+    pub recovered: u32,
+    pub gave_up: u32,
 }
 
 pub struct AudioStream {
@@ -19,6 +71,11 @@ pub struct AudioStream {
     started: bool,
     next_seq: Option<u16>,
     sink: Box<dyn AudioSink + Send>,
+    head: [u8; 2],
+    resend: Option<Resend>,
+    missing: VecDeque<Missing>,
+    stats: ResendStats,
+    reported: Option<(Instant, ResendStats)>,
 }
 
 impl AudioStream {
@@ -28,12 +85,74 @@ impl AudioStream {
             started: false,
             next_seq: None,
             sink,
+            head: RTP_HEAD,
+            resend: None,
+            missing: VecDeque::new(),
+            stats: ResendStats::default(),
+            reported: None,
         }
+    }
+
+    pub fn with_resend(mut self, resend: Option<Resend>) -> Self {
+        self.resend = resend;
+        self
+    }
+
+    pub fn resend(&self) -> Option<Resend> {
+        self.resend
+    }
+
+    pub fn resend_stats(&self) -> ResendStats {
+        self.stats
     }
 
     pub fn reset(&mut self) {
         self.started = false;
         self.next_seq = None;
+        self.missing.clear();
+    }
+
+    /// The runs of missing packets to ask the phone for now, as (first, count).
+    pub fn due_requests(&mut self, now: Instant) -> Vec<(u16, u16)> {
+        let Some(resend) = self.resend else {
+            return Vec::new();
+        };
+        let before = self.missing.len();
+        self.missing
+            .retain(|m| now.saturating_duration_since(m.since) < resend.window);
+        self.stats.gave_up += (before - self.missing.len()) as u32;
+
+        let mut runs: Vec<(u16, u16)> = Vec::new();
+        for m in &mut self.missing {
+            if m.asked
+                .is_some_and(|at| now.saturating_duration_since(at) < RESEND_RETRY)
+            {
+                continue;
+            }
+            m.asked = Some(now);
+            self.stats.asked += 1;
+            match runs.last_mut() {
+                Some((first, count)) if first.wrapping_add(*count) == m.seq => *count += 1,
+                _ => runs.push((m.seq, 1)),
+            }
+        }
+        self.report(now);
+        runs
+    }
+
+    fn report(&mut self, now: Instant) {
+        let (at, last) = *self.reported.get_or_insert((now, self.stats));
+        if now.saturating_duration_since(at) < RESEND_REPORT {
+            return;
+        }
+        if last != self.stats {
+            let s = self.stats;
+            eprintln!(
+                "[cp_audio] resend: {} lost, {} asked, {} recovered, {} given up",
+                s.lost, s.asked, s.recovered, s.gave_up
+            );
+        }
+        self.reported = Some((now, self.stats));
     }
 
     pub fn push(&mut self, packet: &[u8]) {
@@ -55,7 +174,9 @@ impl AudioStream {
         };
 
         let sample = u32::from_be_bytes([packet[4], packet[5], packet[6], packet[7]]);
-        self.check_seq(u16::from_be_bytes([packet[2], packet[3]]));
+        if !self.check_seq(u16::from_be_bytes([packet[2], packet[3]])) {
+            return;
+        }
         if !self.started {
             self.started = true;
             self.sink.on_started(sample);
@@ -63,21 +184,61 @@ impl AudioStream {
 
         let mut rtp = Vec::with_capacity(RTP_HEADER_LEN + payload.len());
         rtp.extend_from_slice(&packet[..RTP_HEADER_LEN]);
+        // A resent packet comes with its first two header bytes zeroed, so it takes the stream's.
+        if rtp[0] >> 6 == RTP_VERSION {
+            self.head = [rtp[0], rtp[1] & !RTP_MARKER];
+        } else {
+            rtp[..2].copy_from_slice(&self.head);
+        }
         rtp.extend_from_slice(&payload);
         self.sink.on_rtp(&rtp, sample);
     }
 
-    fn check_seq(&mut self, seq: u16) {
-        let gap = self
-            .next_seq
-            .map_or(0, |next| seq.wrapping_sub(next) as i16);
+    /// False for a second copy of a packet that was already asked for and has arrived.
+    fn check_seq(&mut self, seq: u16) -> bool {
+        let Some(next) = self.next_seq else {
+            self.next_seq = Some(seq.wrapping_add(1));
+            return true;
+        };
+        let gap = seq.wrapping_sub(next) as i16;
+        if gap < 0 {
+            if self.resend.is_none() {
+                eprintln!("[cp_audio] packet {seq} late by {}", -gap);
+                return true;
+            }
+            return match self.missing.iter().position(|m| m.seq == seq) {
+                Some(at) => {
+                    self.missing.remove(at);
+                    self.stats.recovered += 1;
+                    true
+                }
+                None => false,
+            };
+        }
         if gap > 0 {
-            eprintln!("[cp_audio] {gap} packets lost before {seq}");
-        } else if gap < 0 {
-            eprintln!("[cp_audio] packet {seq} late by {}", -gap);
-            return;
+            if self.resend.is_none() {
+                eprintln!("[cp_audio] {gap} packets lost before {seq}");
+            } else if gap <= RESEND_MAX_BURST {
+                self.stats.lost += gap as u32;
+                let now = Instant::now();
+                for i in 0..gap as u16 {
+                    if self.missing.len() >= RESEND_MAX_PENDING {
+                        self.missing.pop_front();
+                        self.stats.gave_up += 1;
+                    }
+                    self.missing.push_back(Missing {
+                        seq: next.wrapping_add(i),
+                        since: now,
+                        asked: None,
+                    });
+                }
+            } else {
+                eprintln!("[cp_audio] {gap} packets lost before {seq}, too many to ask for");
+                self.missing.clear();
+            }
         }
         self.next_seq = Some(seq.wrapping_add(1));
+        true
     }
 }
 
@@ -389,14 +550,62 @@ mod wire {
 pub mod receiver {
     use super::AudioStream;
     use socket2::{Domain, Protocol, Socket, Type};
-    use std::net::UdpSocket;
-    use std::sync::Arc;
+    use std::net::{SocketAddr, UdpSocket};
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::thread::JoinHandle;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     const DATAGRAM: usize = 4096;
-    const POLL: Duration = Duration::from_millis(200);
+    const POLL: Duration = Duration::from_millis(50);
+    /// Room for a burst that arrives while the reader is not scheduled.
+    const RECEIVE_BUFFER: usize = 1 << 20;
+
+    const RTCP_VERSION: u8 = 0x80;
+    const RTCP_RESEND_REQUEST: u8 = 0xd5;
+    const RTCP_RESEND_RESPONSE: u8 = 0x56;
+    const RTCP_HEADER_LEN: usize = 4;
+
+    pub fn resend_request(first: u16, count: u16) -> [u8; 8] {
+        let f = first.to_be_bytes();
+        let c = count.to_be_bytes();
+        [
+            RTCP_VERSION,
+            RTCP_RESEND_REQUEST,
+            0,
+            1,
+            f[0],
+            f[1],
+            c[0],
+            c[1],
+        ]
+    }
+
+    /// The audio packet inside a resend response, None for anything else on the control port.
+    pub fn resent_packet(datagram: &[u8]) -> Option<&[u8]> {
+        if datagram.len() <= RTCP_HEADER_LEN || datagram[1] & 0x7f != RTCP_RESEND_RESPONSE {
+            return None;
+        }
+        Some(&datagram[RTCP_HEADER_LEN..])
+    }
+
+    /// Where the phone listens for resend requests, once enough is known.
+    #[derive(Default)]
+    struct Peer {
+        data_from: Option<SocketAddr>,
+        control_from: Option<SocketAddr>,
+    }
+
+    impl Peer {
+        fn control(&self, named_port: u16) -> Option<SocketAddr> {
+            if named_port > 0 {
+                let mut addr = self.data_from?;
+                addr.set_port(named_port);
+                return Some(addr);
+            }
+            self.control_from
+        }
+    }
 
     pub struct AudioReceiver {
         stop: Arc<AtomicBool>,
@@ -406,10 +615,15 @@ pub mod receiver {
     fn bind_any_port() -> std::io::Result<UdpSocket> {
         let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
         socket.set_only_v6(false)?;
+        let _ = socket.set_recv_buffer_size(RECEIVE_BUFFER);
         socket.bind(&"[::]:0".parse::<std::net::SocketAddr>().unwrap().into())?;
         let sock: UdpSocket = socket.into();
         sock.set_read_timeout(Some(POLL))?;
         Ok(sock)
+    }
+
+    fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+        m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     impl AudioReceiver {
@@ -418,21 +632,62 @@ pub mod receiver {
             let control = bind_any_port()?;
             let data_port = data.local_addr()?.port();
             let control_port = control.local_addr()?.port();
+            let resend = stream.resend();
+            let named_port = resend.map_or(0, |r| r.peer_control_port);
+            let asker = control.try_clone()?;
+            let stream = Arc::new(Mutex::new(stream));
+            let peer = Arc::new(Mutex::new(Peer::default()));
 
             let stop = Arc::new(AtomicBool::new(false));
             let mut threads = Vec::new();
 
             let data_stop = stop.clone();
+            let data_stream = stream.clone();
+            let data_peer = peer.clone();
             threads.push(
                 std::thread::Builder::new()
                     .name("cp-audio-rx".into())
                     .spawn(move || {
                         crate::realtime::promote("cp-audio-rx");
-                        let mut stream = stream;
                         let mut buf = [0u8; DATAGRAM];
+                        let mut told = false;
                         while !data_stop.load(Ordering::Relaxed) {
-                            if let Ok(n) = data.recv(&mut buf) {
-                                stream.push(&buf[..n]);
+                            let got = data.recv_from(&mut buf).ok();
+                            let due = {
+                                let mut stream = lock(&data_stream);
+                                if let Some((n, _)) = got {
+                                    stream.push(&buf[..n]);
+                                }
+                                stream.due_requests(Instant::now())
+                            };
+                            if resend.is_none() {
+                                continue;
+                            }
+                            let to = {
+                                let mut peer = lock(&data_peer);
+                                if let Some((_, from)) = got {
+                                    peer.data_from = Some(from);
+                                }
+                                peer.control(named_port)
+                            };
+                            if due.is_empty() {
+                                continue;
+                            }
+                            let Some(to) = to else {
+                                if !told {
+                                    told = true;
+                                    eprintln!(
+                                        "[cp_audio] resend: the phone named no control port, lost packets stay lost"
+                                    );
+                                }
+                                continue;
+                            };
+                            if !told {
+                                told = true;
+                                println!("[cp_audio] resend: asking {to} for lost packets");
+                            }
+                            for (first, count) in due {
+                                let _ = asker.send_to(&resend_request(first, count), to);
                             }
                         }
                     })?,
@@ -443,9 +698,16 @@ pub mod receiver {
                 std::thread::Builder::new()
                     .name("cp-audio-rtcp".into())
                     .spawn(move || {
+                        crate::realtime::promote("cp-audio-rtcp");
                         let mut buf = [0u8; DATAGRAM];
                         while !control_stop.load(Ordering::Relaxed) {
-                            let _ = control.recv(&mut buf);
+                            let Ok((n, from)) = control.recv_from(&mut buf) else {
+                                continue;
+                            };
+                            lock(&peer).control_from = Some(from);
+                            if let Some(packet) = resent_packet(&buf[..n]) {
+                                lock(&stream).push(packet);
+                            }
                         }
                     })?,
             );
@@ -461,5 +723,275 @@ pub mod receiver {
                 let _ = t.join();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod resend_tests {
+    use super::receiver::{AudioReceiver, resend_request, resent_packet};
+    use super::*;
+    use livi_crypto::chacha_seal;
+    use std::net::UdpSocket;
+    use std::sync::{Arc, Mutex};
+
+    const KEY: [u8; 32] = [9u8; 32];
+    const WINDOW: Duration = Duration::from_millis(700);
+
+    #[derive(Default, Clone)]
+    struct Seen(Arc<Mutex<Vec<u16>>>, Arc<Mutex<Vec<[u8; 2]>>>);
+
+    impl Seen {
+        fn seqs(&self) -> Vec<u16> {
+            self.0.lock().unwrap().clone()
+        }
+
+        fn heads(&self) -> Vec<[u8; 2]> {
+            self.1.lock().unwrap().clone()
+        }
+    }
+
+    /// The copy the phone sends back: the same packet with version and payload type zeroed.
+    fn resent(seq: u16) -> Vec<u8> {
+        let mut pkt = packet(seq);
+        pkt[0] = 0;
+        pkt[1] = 0;
+        pkt
+    }
+
+    impl AudioSink for Seen {
+        fn on_started(&mut self, _first_sample: u32) {}
+
+        fn on_rtp(&mut self, rtp: &[u8], _sample: u32) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(u16::from_be_bytes([rtp[2], rtp[3]]));
+            self.1.lock().unwrap().push([rtp[0], rtp[1]]);
+        }
+    }
+
+    fn packet(seq: u16) -> Vec<u8> {
+        let s = seq.to_be_bytes();
+        let mut header = vec![0x80, 0x60, s[0], s[1]];
+        header.extend_from_slice(&(u32::from(seq) * 1024).to_be_bytes());
+        header.extend_from_slice(&[0xaa, 0xbb, 0xcc, 0xdd]);
+        let counter = u64::from(seq);
+        let sealed = chacha_seal(&KEY, &nonce64(counter), b"audio", &header[4..]);
+        let mut pkt = header;
+        pkt.extend_from_slice(&sealed);
+        pkt.extend_from_slice(&counter.to_le_bytes());
+        pkt
+    }
+
+    fn buffered(seen: &Seen) -> AudioStream {
+        AudioStream::new(KEY, Box::new(seen.clone())).with_resend(Some(Resend {
+            window: WINDOW,
+            peer_control_port: 0,
+        }))
+    }
+
+    #[test]
+    fn only_buffered_streams_ask_for_resends() {
+        assert_eq!(Resend::for_stream(80, true, 6000), None);
+        assert_eq!(Resend::for_stream(1000, true, 6000), None);
+        assert_eq!(Resend::for_stream(100, false, 6000), None);
+        assert_eq!(
+            Resend::for_stream(1000, false, 6000),
+            Some(Resend {
+                window: Duration::from_millis(700),
+                peer_control_port: 6000,
+            })
+        );
+        assert_eq!(
+            Resend::for_stream(400, false, 0).map(|r| r.window),
+            Some(Duration::from_millis(280))
+        );
+    }
+
+    #[test]
+    fn a_gap_is_asked_for_as_one_run() {
+        let seen = Seen::default();
+        let mut s = buffered(&seen);
+        s.push(&packet(10));
+        s.push(&packet(14));
+        s.push(&packet(16));
+
+        assert_eq!(s.due_requests(Instant::now()), vec![(11, 3), (15, 1)]);
+        assert_eq!(s.resend_stats().lost, 4);
+    }
+
+    #[test]
+    fn a_stream_without_resend_asks_for_nothing() {
+        let seen = Seen::default();
+        let mut s = AudioStream::new(KEY, Box::new(seen.clone()));
+        s.push(&packet(1));
+        s.push(&packet(5));
+
+        assert!(s.due_requests(Instant::now()).is_empty());
+        assert_eq!(seen.seqs(), vec![1, 5]);
+    }
+
+    #[test]
+    fn a_resent_packet_fills_the_gap_and_its_second_copy_is_dropped() {
+        let seen = Seen::default();
+        let mut s = buffered(&seen);
+        s.push(&packet(1));
+        s.push(&packet(3));
+        let _ = s.due_requests(Instant::now());
+
+        s.push(&resent(2));
+        s.push(&resent(2));
+
+        assert_eq!(seen.seqs(), vec![1, 3, 2]);
+        assert_eq!(seen.heads(), vec![[0x80, 0x60]; 3]);
+        assert_eq!(s.resend_stats().recovered, 1);
+        assert!(
+            s.due_requests(Instant::now() + Duration::from_millis(200))
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_resent_packet_takes_the_payload_type_of_its_stream() {
+        let seen = Seen::default();
+        let mut s = buffered(&seen);
+        let typed = |seq: u16, second: u8| {
+            let mut pkt = packet(seq);
+            pkt[1] = second;
+            pkt
+        };
+        s.push(&typed(1, 0xe1));
+        s.push(&typed(3, 0x61));
+
+        s.push(&resent(2));
+
+        assert_eq!(seen.heads(), vec![[0x80, 0xe1], [0x80, 0x61], [0x80, 0x61]]);
+    }
+
+    #[test]
+    fn a_request_is_repeated_after_a_pause_and_dropped_after_the_window() {
+        let seen = Seen::default();
+        let mut s = buffered(&seen);
+        s.push(&packet(1));
+        s.push(&packet(3));
+        let t0 = Instant::now();
+
+        assert_eq!(s.due_requests(t0), vec![(2, 1)]);
+        assert!(s.due_requests(t0 + Duration::from_millis(20)).is_empty());
+        assert_eq!(
+            s.due_requests(t0 + Duration::from_millis(120)),
+            vec![(2, 1)]
+        );
+        assert!(s.due_requests(t0 + Duration::from_millis(900)).is_empty());
+        assert_eq!(s.resend_stats().gave_up, 1);
+        assert_eq!(s.resend_stats().asked, 2);
+    }
+
+    #[test]
+    fn the_sequence_wraps_without_a_false_gap() {
+        let seen = Seen::default();
+        let mut s = buffered(&seen);
+        s.push(&packet(65534));
+        s.push(&packet(0));
+
+        assert_eq!(s.due_requests(Instant::now()), vec![(65535, 1)]);
+    }
+
+    #[test]
+    fn a_jump_too_long_to_repair_is_not_asked_for() {
+        let seen = Seen::default();
+        let mut s = buffered(&seen);
+        s.push(&packet(1));
+        s.push(&packet(1000));
+
+        assert!(s.due_requests(Instant::now()).is_empty());
+        assert_eq!(seen.seqs(), vec![1, 1000]);
+    }
+
+    #[test]
+    fn the_request_names_first_and_count_big_endian() {
+        assert_eq!(
+            resend_request(0x1234, 3),
+            [0x80, 0xd5, 0x00, 0x01, 0x12, 0x34, 0x00, 0x03]
+        );
+    }
+
+    #[test]
+    fn only_a_resend_response_with_a_packet_is_unwrapped() {
+        assert_eq!(
+            resent_packet(&[0x80, 0xd6, 0, 1, 7, 8, 9]),
+            Some(&[7u8, 8, 9][..])
+        );
+        assert_eq!(resent_packet(&[0x80, 0xd6, 0, 1]), None);
+        assert_eq!(resent_packet(&[0x80, 0xd4, 0, 1, 7, 8, 9]), None);
+    }
+
+    fn wait_for(seen: &Seen, count: usize) -> Vec<u16> {
+        let until = Instant::now() + Duration::from_secs(3);
+        while seen.seqs().len() < count && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        seen.seqs()
+    }
+
+    #[test]
+    fn the_receiver_asks_the_phone_and_plays_what_comes_back() {
+        let seen = Seen::default();
+        let phone_data = UdpSocket::bind("[::1]:0").unwrap();
+        let phone_control = UdpSocket::bind("[::1]:0").unwrap();
+        phone_control
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let stream = AudioStream::new(KEY, Box::new(seen.clone())).with_resend(Some(Resend {
+            window: WINDOW,
+            peer_control_port: phone_control.local_addr().unwrap().port(),
+        }));
+        let (_receiver, data_port, control_port) = AudioReceiver::new(stream).unwrap();
+
+        for seq in [1u16, 2, 4] {
+            phone_data
+                .send_to(&packet(seq), ("::1", data_port))
+                .unwrap();
+        }
+        let mut buf = [0u8; 64];
+        let (n, from) = phone_control.recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..n], &resend_request(3, 1));
+        assert_eq!(from.port(), control_port);
+
+        let mut answer = vec![0x80, 0xd6, 0x00, 0x01];
+        answer.extend_from_slice(&resent(3));
+        phone_control.send_to(&answer, from).unwrap();
+
+        assert_eq!(wait_for(&seen, 4), vec![1, 2, 4, 3]);
+        assert_eq!(seen.heads(), vec![[0x80, 0x60]; 4]);
+    }
+
+    #[test]
+    fn the_receiver_learns_the_control_port_when_the_phone_named_none() {
+        let seen = Seen::default();
+        let phone_data = UdpSocket::bind("[::1]:0").unwrap();
+        let phone_control = UdpSocket::bind("[::1]:0").unwrap();
+        phone_control
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let stream = AudioStream::new(KEY, Box::new(seen.clone())).with_resend(Some(Resend {
+            window: WINDOW,
+            peer_control_port: 0,
+        }));
+        let (_receiver, data_port, control_port) = AudioReceiver::new(stream).unwrap();
+
+        phone_control
+            .send_to(&[0x80, 0xd4, 0, 1, 0, 0, 0, 0], ("::1", control_port))
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        for seq in [1u16, 3] {
+            phone_data
+                .send_to(&packet(seq), ("::1", data_port))
+                .unwrap();
+        }
+
+        let mut buf = [0u8; 64];
+        let (n, _) = phone_control.recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..n], &resend_request(2, 1));
     }
 }

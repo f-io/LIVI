@@ -180,9 +180,10 @@ impl Outside for Gst {
     fn listen_audio(
         &self,
         key: [u8; 32],
+        resend: Option<livi_audio::stream::Resend>,
         sink: Box<dyn AudioSink + Send>,
     ) -> Option<(AudioEars, u16, u16)> {
-        let stream = livi_audio::stream::AudioStream::new(key, sink);
+        let stream = livi_audio::stream::AudioStream::new(key, sink).with_resend(resend);
         match livi_audio::stream::receiver::AudioReceiver::new(stream) {
             Ok((r, data, control)) => Some((AudioEars(r), data, control)),
             Err(e) => {

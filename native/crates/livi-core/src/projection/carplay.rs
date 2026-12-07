@@ -124,6 +124,7 @@ impl Media for GstMedia {
             realtime: Some(req.realtime),
             fed: false,
             paced: false,
+            peer_control_port: req.peer_control_port,
             device: req.device,
         };
         async move {

@@ -937,6 +937,7 @@ mod tests {
             realtime: Some(true),
             fed: false,
             paced: false,
+            peer_control_port: 0,
             device: "sink".into(),
         };
         let open = tokio::spawn({

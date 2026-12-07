@@ -177,6 +177,7 @@ async fn open(gst: &Output, device: &str) -> Option<Stream> {
         realtime: Some(true),
         fed: true,
         paced: false,
+        peer_control_port: 0,
         device: device.to_string(),
     };
     let (id, _, _) = gst.open_audio(&[0; 32], &opts).await;

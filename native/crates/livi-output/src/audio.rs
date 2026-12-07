@@ -20,6 +20,7 @@ impl<O: Outside> Host<O> {
             latency_ms: open.latency_ms,
             realtime: open.realtime,
             paced: open.paced,
+            peer_control_port: open.peer_control_port,
             device: Some(open.device).filter(|d| !d.is_empty()),
             key,
             codec_data: if open.codec == audio::AudioCodec::AacRaw {
@@ -48,7 +49,12 @@ impl<O: Outside> Host<O> {
         let (ears, data_port, control_port) = if fed {
             (None, 0, 0)
         } else {
-            match self.outside.listen_audio(cfg.key, Box::new(feed)) {
+            let resend = Resend::for_stream(
+                cfg.latency_ms,
+                cfg.realtime == Some(true),
+                cfg.peer_control_port,
+            );
+            match self.outside.listen_audio(cfg.key, resend, Box::new(feed)) {
                 Some((ears, data, control)) => (Some(ears), data, control),
                 None => return,
             }
