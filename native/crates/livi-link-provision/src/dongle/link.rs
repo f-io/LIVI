@@ -32,6 +32,7 @@ pub fn bundle(target: &str) -> Option<&'static [u8]> {
         "v821b_aic8800d80" => super::riscv::v821b::V821B_LFWB,
         "ax520_aic8800d80" => super::arm::ax520::AX520_LFWB,
         "imx6ul_iw416" => super::arm::imx6ul::IMX6UL_LFWB,
+        "imx6ul_88w8987" => super::arm::imx6ul::IMX6UL_88W8987_LFWB,
         "imx6ul_rtl8822cs" => super::arm::imx6ul::IMX6UL_RTL8822CS_LFWB,
         "imx6ul_rtl8822bs" => super::arm::imx6ul::IMX6UL_RTL8822BS_LFWB,
         "imx6ul_bcm4354" => super::arm::imx6ul::IMX6UL_BCM4354_LFWB,

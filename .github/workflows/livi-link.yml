@@ -28,6 +28,10 @@ on:
         description: "Build imx6ul_bcm4354 (armv7, static-musl, mainline kernel)"
         type: boolean
         default: true
+      imx6ul_88w8987:
+        description: "Build imx6ul_88w8987 (armv7, static-musl, mainline kernel)"
+        type: boolean
+        default: true
       bindshells:
         description: "Rebuild the provisioner bind-shells (armv7, riscv32)"
         type: boolean
@@ -117,6 +121,7 @@ jobs:
           IMX6UL_RTL8822CS: ${{ inputs.imx6ul_rtl8822cs }}
           IMX6UL_RTL8822BS: ${{ inputs.imx6ul_rtl8822bs }}
           IMX6UL_BCM4354: ${{ inputs.imx6ul_bcm4354 }}
+          IMX6UL_88W8987: ${{ inputs.imx6ul_88w8987 }}
         run: |
           set -euo pipefail
           arr=()
@@ -126,6 +131,7 @@ jobs:
           [[ "$IMX6UL_RTL8822CS" == "true" ]] && arr+=('"imx6ul_rtl8822cs"')
           [[ "$IMX6UL_RTL8822BS" == "true" ]] && arr+=('"imx6ul_rtl8822bs"')
           [[ "$IMX6UL_BCM4354" == "true" ]] && arr+=('"imx6ul_bcm4354"')
+          [[ "$IMX6UL_88W8987" == "true" ]] && arr+=('"imx6ul_88w8987"')
           {
             printf 'matrix={"target":[%s]}\n' "$(IFS=,; echo "${arr[*]}")"
             printf 'any=%s\n' "$(IFS=,; echo "${arr[*]}")"
@@ -426,6 +432,14 @@ jobs:
           name: imx6ul_bcm4354
           path: assets/livi-link/imx6ul_bcm4354
 
+      - name: Download imx6ul_88w8987 artifact
+        continue-on-error: true
+        if: contains(needs.targets.outputs.any, 'imx6ul_88w8987')
+        uses: actions/download-artifact@v8
+        with:
+          name: imx6ul_88w8987
+          path: assets/livi-link/imx6ul_88w8987
+
       - name: Download bind-shell artifacts
         if: inputs.bindshells
         uses: actions/download-artifact@v8
@@ -574,6 +588,14 @@ jobs:
         with:
           name: imx6ul_bcm4354
           path: assets/livi-link/imx6ul_bcm4354
+
+      - name: Take the imx6ul_88w8987 firmware bundle from this run
+        continue-on-error: true
+        if: contains(needs.targets.outputs.any, 'imx6ul_88w8987')
+        uses: actions/download-artifact@v8
+        with:
+          name: imx6ul_88w8987
+          path: assets/livi-link/imx6ul_88w8987
 
       # Without a rebuild the committed bind-shells in the checkout are embedded.
       - name: Take the bind-shells from this run

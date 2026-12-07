@@ -48,7 +48,7 @@ make ARCH=arm allnoconfig >/dev/null
 # The module's Wi-Fi driver is built in, the Wi-Fi AP is one of the two ways in. Its Bluetooth
 # driver is a module in the rootfs.
 case $RADIO in
-  iw416)
+  iw416 | 88w8987)
     RADIO_CONFIG=(--enable WLAN_VENDOR_MARVELL --enable MWIFIEX --enable MWIFIEX_SDIO --module BT_NXPUART)
     RADIO_BUILTIN=(MWIFIEX_SDIO)
     RADIO_MODULES=(BT_NXPUART)

@@ -52,10 +52,12 @@ fn wifi_standards(target: &str) -> livi_link_ap::server::Standards {
             vht: true,
             he: true,
         },
-        "imx6ul_rtl8822cs" | "imx6ul_rtl8822bs" | "imx6ul_bcm4354" => Standards {
-            vht: true,
-            he: false,
-        },
+        "imx6ul_88w8987" | "imx6ul_rtl8822cs" | "imx6ul_rtl8822bs" | "imx6ul_bcm4354" => {
+            Standards {
+                vht: true,
+                he: false,
+            }
+        }
         _ => Standards::default(),
     }
 }
@@ -242,6 +244,13 @@ mod tests {
         );
         assert_eq!(
             wifi_standards("imx6ul_bcm4354"),
+            Standards {
+                vht: true,
+                he: false
+            }
+        );
+        assert_eq!(
+            wifi_standards("imx6ul_88w8987"),
             Standards {
                 vht: true,
                 he: false

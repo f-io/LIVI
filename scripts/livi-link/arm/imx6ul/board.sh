@@ -3,8 +3,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BOARD=imx6ul
 RADIO=${RADIO:-iw416}
 case $RADIO in
-  iw416 | rtl8822cs | rtl8822bs | bcm4354) ;;
-  *) echo "RADIO=$RADIO: this board has builds for iw416, rtl8822cs, rtl8822bs and bcm4354" >&2; exit 2 ;;
+  iw416 | 88w8987 | rtl8822cs | rtl8822bs | bcm4354) ;;
+  *) echo "RADIO=$RADIO: this board has builds for iw416, 88w8987, rtl8822cs, rtl8822bs and bcm4354" >&2; exit 2 ;;
 esac
 : "${TOP:=${XDG_CACHE_HOME:-$HOME/.cache}/livi/imx6ul-$RADIO-kernel}"
 source "$HERE/../common.sh"
@@ -51,11 +51,16 @@ LINUX_FIRMWARE=https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-fi
 # linux-firmware's own mirror, for when git.kernel.org does not answer.
 LINUX_FIRMWARE_MIRROR=https://gitlab.com/kernel-firmware/linux-firmware/-/raw
 ARMBIAN_FIRMWARE=https://raw.githubusercontent.com/armbian/firmware/2e568bc338825be5b36eb888aacf473bb8ffd472
+NXP_FIRMWARE=https://raw.githubusercontent.com/nxp-imx/imx-firmware/cc78ca8b1ee28ff741bcc160246f61b008f6c89f
 case $RADIO in
   iw416)
     # One combo firmware runs both halves: mwifiex loads it, btnxpuart only attaches. It is in no
     # tagged tree under this path, so pinned by its hash alone.
     WIFI_FW=("mrvl/sdiouartiw416_combo_v0.bin afcca1b8c240a97b9c452ef8023a829c1942127072907efe34c25bfabb2ba7f9")
+    BT_FW=()
+    ;;
+  88w8987)
+    WIFI_FW=("$NXP_FIRMWARE/FwImage_8987_SD/sduart8987_combo.bin ccaff1bc0a0232fb59111bb01f27cd28ba985d9a0bcb79beca61cde5e67ca823 - mrvl/sd8987_uapsta.bin")
     BT_FW=()
     ;;
   rtl8822cs)

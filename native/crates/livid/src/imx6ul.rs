@@ -8,8 +8,9 @@ use std::process::Command;
 const OCOTP: &str = "/sys/bus/nvmem/devices/imx-ocotp0/nvmem";
 const SDIO: &str = "/sys/bus/sdio/devices";
 
-const MODULES: [(&str, &str, &str); 4] = [
+const MODULES: [(&str, &str, &str); 5] = [
     ("0x9159", "i.MX6ULL + IW416", "imx6ul_iw416"),
+    ("0x9149", "i.MX6ULL + 88W8987", "imx6ul_88w8987"),
     ("0xc822", "i.MX6ULL + RTL8822CS", "imx6ul_rtl8822cs"),
     ("0xb822", "i.MX6ULL + RTL8822BS", "imx6ul_rtl8822bs"),
     ("0x4354", "i.MX6ULL + BCM4354", "imx6ul_bcm4354"),
@@ -87,6 +88,10 @@ mod tests {
     #[test]
     fn the_module_picks_the_target() {
         assert_eq!(module_of(&ids(&["0x9159"])).1, "imx6ul_iw416");
+        assert_eq!(
+            module_of(&ids(&["0x9149"])),
+            ("i.MX6ULL + 88W8987", "imx6ul_88w8987")
+        );
         assert_eq!(
             module_of(&ids(&["0xc822"])),
             ("i.MX6ULL + RTL8822CS", "imx6ul_rtl8822cs")

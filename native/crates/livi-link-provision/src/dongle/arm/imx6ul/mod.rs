@@ -18,6 +18,9 @@ const REBOOT_TIMEOUT: Duration = Duration::from_secs(180);
 
 pub(crate) const IMX6UL_LFWB: &[u8] =
     include_bytes!("../../../../../../../assets/livi-link/imx6ul_iw416/livi-link-imx6ull.lfwb");
+pub(crate) const IMX6UL_88W8987_LFWB: &[u8] = include_bytes!(
+    "../../../../../../../assets/livi-link/imx6ul_88w8987/livi-link-imx6ull-88w8987.lfwb"
+);
 pub(crate) const IMX6UL_RTL8822CS_LFWB: &[u8] = include_bytes!(
     "../../../../../../../assets/livi-link/imx6ul_rtl8822cs/livi-link-imx6ull-rtl8822cs.lfwb"
 );
@@ -28,8 +31,9 @@ pub(crate) const IMX6UL_BCM4354_LFWB: &[u8] = include_bytes!(
     "../../../../../../../assets/livi-link/imx6ul_bcm4354/livi-link-imx6ull-bcm4354.lfwb"
 );
 
-const MODULES: [(&str, &str); 4] = [
+const MODULES: [(&str, &str); 5] = [
     ("0x9159", "imx6ul_iw416"),
+    ("0x9149", "imx6ul_88w8987"),
     ("0xc822", "imx6ul_rtl8822cs"),
     ("0xb822", "imx6ul_rtl8822bs"),
     ("0x4354", "imx6ul_bcm4354"),
@@ -201,6 +205,7 @@ mod tests {
     #[test]
     fn the_module_picks_the_target() {
         assert_eq!(target_of("0x9159\n"), Some("imx6ul_iw416"));
+        assert_eq!(target_of("0x9149\n"), Some("imx6ul_88w8987"));
         assert_eq!(target_of("0xc822\r\n"), Some("imx6ul_rtl8822cs"));
         assert_eq!(target_of("0xb822\n"), Some("imx6ul_rtl8822bs"));
         assert_eq!(target_of("0x4354\n"), Some("imx6ul_bcm4354"));
