@@ -4,10 +4,17 @@
 
 use std::collections::BTreeMap;
 
-use crate::mot::{self, DG_BODY, DG_HEADER, DataGroup, Segments};
+use crate::mot::{self, DG_BODY, DG_HEADER, DataGroup, Segments, Trigger};
 
 const OBJECTS: usize = 4;
 const MAX_BYTES: usize = 1 << 20;
+const LATE_SECS: u64 = 10;
+
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Slide {
@@ -26,10 +33,16 @@ struct Object {
 pub struct Slideshow {
     objects: BTreeMap<u16, Object>,
     tick: u64,
+    held: Vec<(u64, Slide)>,
 }
 
 impl Slideshow {
-    pub fn data_group(&mut self, dg: &DataGroup) -> Option<Slide> {
+    pub fn due(&mut self, now: u64) -> Option<Slide> {
+        let at = self.held.iter().position(|(t, _)| *t <= now)?;
+        Some(self.held.remove(at).1)
+    }
+
+    pub fn data_group(&mut self, dg: &DataGroup, now: u64) -> Option<Slide> {
         if dg.kind != DG_HEADER && dg.kind != DG_BODY {
             return None;
         }
@@ -58,25 +71,62 @@ impl Slideshow {
         let body = object.body.complete()?;
         self.objects.remove(&dg.transport);
         let mime = header.mime()?;
-        (body.len() == header.body_size).then_some(Slide { mime, data: body })
+        if body.len() != header.body_size {
+            return None;
+        }
+        let slide = Slide { mime, data: body };
+        match header.trigger? {
+            Trigger::Now => Some(slide),
+            Trigger::At(t) if t > now => {
+                if self.held.len() >= OBJECTS {
+                    self.held.remove(0);
+                }
+                self.held.push((t, slide));
+                None
+            }
+            Trigger::At(t) => (now - t <= LATE_SECS).then_some(slide),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mot::tests::{group, mot_header};
+    use crate::mot::tests::{group, mot_header_with};
+
+    const NOW: [u8; 5] = [0x85, 0, 0, 0, 0];
+
+    fn at(unix: u64) -> [u8; 5] {
+        let mjd = (unix / 86_400 + 40_587) as u32;
+        let secs = unix % 86_400;
+        let b =
+            (1 << 31) | (mjd << 14) | (((secs / 3_600) as u32) << 6) | ((secs / 60 % 60) as u32);
+        let v = b.to_be_bytes();
+        [0x85, v[0], v[1], v[2], v[3]]
+    }
+
+    fn header(body: usize, subtype: u16, name: &str, trigger: &[u8]) -> Vec<u8> {
+        mot_header_with(body, 2, subtype, name, trigger)
+    }
 
     fn feed(s: &mut Slideshow, g: &[u8]) -> Option<Slide> {
-        s.data_group(&mot::data_group(g).unwrap())
+        s.data_group(&mot::data_group(g).unwrap(), 1_000_020)
+    }
+
+    fn slide(s: &mut Slideshow, t: u16, trigger: &[u8]) -> Option<Slide> {
+        feed(
+            s,
+            &group(DG_HEADER, t, 0, true, &header(3, 1, "a.jpg", trigger)),
+        );
+        feed(s, &group(DG_BODY, t, 0, true, b"abc"))
     }
 
     #[test]
     fn header_and_body_make_a_slide() {
         let body = b"\xff\xd8jpeg";
         let mut s = Slideshow::default();
-        let header = mot_header(body.len(), 2, 1, "cover.jpg");
-        assert_eq!(feed(&mut s, &group(DG_HEADER, 7, 0, true, &header)), None);
+        let h = header(body.len(), 1, "cover.jpg", &NOW);
+        assert_eq!(feed(&mut s, &group(DG_HEADER, 7, 0, true, &h)), None);
         assert_eq!(feed(&mut s, &group(DG_BODY, 7, 0, false, &body[..3])), None);
         assert_eq!(
             feed(&mut s, &group(DG_BODY, 7, 1, true, &body[3..])),
@@ -92,20 +142,39 @@ mod tests {
         let body = b"\x89PNG";
         let mut s = Slideshow::default();
         assert_eq!(feed(&mut s, &group(DG_BODY, 9, 0, true, body)), None);
-        let header = mot_header(body.len(), 2, 3, "logo.png");
-        let slide = feed(&mut s, &group(DG_HEADER, 9, 0, true, &header)).unwrap();
+        let h = header(body.len(), 3, "logo.png", &NOW);
+        let slide = feed(&mut s, &group(DG_HEADER, 9, 0, true, &h)).unwrap();
         assert_eq!(slide.mime, "image/png");
     }
 
     #[test]
     fn non_images_and_short_bodies_are_dropped() {
         let mut s = Slideshow::default();
-        let text = mot_header(3, 0, 0, "note.txt");
+        let text = mot_header_with(3, 0, 0, "note.txt", &NOW);
         feed(&mut s, &group(DG_HEADER, 1, 0, true, &text));
         assert_eq!(feed(&mut s, &group(DG_BODY, 1, 0, true, b"abc")), None);
-        let image = mot_header(10, 2, 1, "cut.jpg");
+        let image = header(10, 1, "cut.jpg", &NOW);
         feed(&mut s, &group(DG_HEADER, 2, 0, true, &image));
         assert_eq!(feed(&mut s, &group(DG_BODY, 2, 0, true, b"abc")), None);
+    }
+
+    #[test]
+    fn the_trigger_time_decides_when_a_slide_shows() {
+        let mut s = Slideshow::default();
+        assert_eq!(
+            slide(&mut s, 1, &[]),
+            None,
+            "no trigger time: held, not shown"
+        );
+        assert!(
+            slide(&mut s, 2, &at(1_000_020)).is_some(),
+            "trigger time reached"
+        );
+        assert_eq!(slide(&mut s, 3, &at(1_000_020 - 120)), None, "long past");
+        assert_eq!(slide(&mut s, 4, &at(1_000_020 + 120)), None, "future: held");
+        assert_eq!(s.due(1_000_020 + 60), None);
+        assert!(s.due(1_000_020 + 120).is_some());
+        assert_eq!(s.due(1_000_020 + 180), None, "shown once");
     }
 
     #[test]

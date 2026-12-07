@@ -8,7 +8,7 @@ use crate::Event;
 use crate::charset;
 use crate::fec::crc16_ok;
 use crate::mot;
-use crate::sls::Slideshow;
+use crate::sls::{self, Slideshow};
 
 const SUBFIELD_LEN: [usize; 8] = [4, 6, 8, 12, 16, 24, 32, 48];
 const APP_DLS_START: u8 = 2;
@@ -49,6 +49,9 @@ impl PadDecoder {
 
     pub fn process(&mut self, pad: &[u8]) -> Vec<Event> {
         let mut events = Vec::new();
+        if let Some(slide) = self.slides.due(sls::now()) {
+            events.push(Event::Slide(slide));
+        }
         if pad.len() < 2 {
             return events;
         }
@@ -131,8 +134,8 @@ impl PadDecoder {
             return;
         }
         let group = std::mem::take(&mut self.mot);
-        if let Some(slide) =
-            mot::data_group(&group[..self.mot_len]).and_then(|dg| self.slides.data_group(&dg))
+        if let Some(slide) = mot::data_group(&group[..self.mot_len])
+            .and_then(|dg| self.slides.data_group(&dg, sls::now()))
         {
             events.push(Event::Slide(slide));
         }
@@ -282,10 +285,10 @@ mod tests {
 
     #[test]
     fn a_slide_arrives_over_xpad() {
-        use crate::mot::tests::{group, mot_header};
+        use crate::mot::tests::{group, mot_header_with};
         use crate::mot::{DG_BODY, DG_HEADER};
         let body: Vec<u8> = (0..40).collect();
-        let header = mot_header(body.len(), 2, 1, "cover.jpg");
+        let header = mot_header_with(body.len(), 2, 1, "cover.jpg", &[0x85, 0, 0, 0, 0]);
         let mut d = PadDecoder::new();
         let mut events = Vec::new();
         for g in [

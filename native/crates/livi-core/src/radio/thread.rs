@@ -64,7 +64,10 @@ pub enum Radio {
     Format(Band, Format),
     Audio(Vec<Vec<u8>>),
     DabText(String),
-    Slide(Vec<u8>),
+    Slide {
+        mime: &'static str,
+        data: Vec<u8>,
+    },
     Rds(Rds),
     Logo {
         service: u32,
@@ -620,7 +623,10 @@ impl Thread {
                 )),
                 Event::Audio(units) => self.send(Radio::Audio(units)),
                 Event::Label(t) => self.send(Radio::DabText(t)),
-                Event::Slide(s) => self.send(Radio::Slide(s.data)),
+                Event::Slide(s) => self.send(Radio::Slide {
+                    mime: s.mime,
+                    data: s.data,
+                }),
                 Event::Logo(l) => self.send(Radio::Logo {
                     service: l.service,
                     mime: l.mime,

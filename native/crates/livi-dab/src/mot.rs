@@ -102,6 +102,29 @@ pub struct Header {
     pub content_type: u8,
     pub subtype: u16,
     pub name: Option<String>,
+    pub trigger: Option<Trigger>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trigger {
+    Now,
+    At(u64),
+}
+
+fn trigger(v: &[u8]) -> Option<Trigger> {
+    let b = u32::from_be_bytes(v.get(..4)?.try_into().ok()?);
+    if b >> 31 == 0 {
+        return Some(Trigger::Now);
+    }
+    let mjd = u64::from((b >> 14) & 0x1ffff);
+    let long = (b >> 11) & 1 != 0;
+    let hours = u64::from((b >> 6) & 0x1f);
+    let minutes = u64::from(b & 0x3f);
+    let seconds = if long { u64::from(*v.get(4)? >> 2) } else { 0 };
+    let days = mjd.checked_sub(40_587)?;
+    Some(Trigger::At(
+        days * 86_400 + hours * 3_600 + minutes * 60 + seconds,
+    ))
 }
 
 impl Header {
@@ -130,6 +153,7 @@ pub fn header(h: &[u8]) -> Option<Header> {
         content_type: (h[5] >> 1) & 0x3f,
         subtype: (((h[5] & 1) as u16) << 8) | h[6] as u16,
         name: None,
+        trigger: None,
     };
     let end = if header_size >= 7 {
         header_size.min(h.len())
@@ -160,6 +184,8 @@ pub fn header(h: &[u8]) -> Option<Header> {
         let value = h.get(i..i + len)?;
         if id == 0x0c && !value.is_empty() {
             out.name = Some(charset::decode(value[0] >> 4, &value[1..]));
+        } else if id == 0x05 {
+            out.trigger = trigger(value);
         }
         i += len;
     }
@@ -208,8 +234,19 @@ pub(crate) mod tests {
     }
 
     pub fn mot_header(body: usize, content_type: u8, subtype: u16, name: &str) -> Vec<u8> {
+        mot_header_with(body, content_type, subtype, name, &[])
+    }
+
+    pub fn mot_header_with(
+        body: usize,
+        content_type: u8,
+        subtype: u16,
+        name: &str,
+        params: &[u8],
+    ) -> Vec<u8> {
         let mut ext = vec![0xcc, (name.len() + 1) as u8, 0xf0];
         ext.extend_from_slice(name.as_bytes());
+        ext.extend_from_slice(params);
         let size = 7 + ext.len();
         let mut h = vec![
             (body >> 20) as u8,

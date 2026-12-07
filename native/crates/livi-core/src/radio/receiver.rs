@@ -74,6 +74,7 @@ pub async fn run(
         user_data: user_data.clone(),
         own: load_sdr(&user_data),
         logos: dab::load_images(&user_data.join(dab::LOGOS)),
+        slide_logos: dab::load_images(&user_data.join(dab::SLIDE_LOGOS)),
     };
     hidden_last(&mut out.own.stations);
     hidden_last(&mut out.own.fm_stations);
@@ -262,8 +263,15 @@ pub async fn run(
                     }
                     Radio::Audio(units) => audio.push(&gst, &units),
                     Radio::DabText(t) => hub.update(|s| if s.dab.active { s.dab.text = Some(t) }),
-                    Radio::Slide(data) => {
+                    Radio::Slide { mime, data } => {
                         let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                        let tuned = {
+                            let s = state.borrow();
+                            s.dab.station.filter(|_| s.dab.active)
+                        };
+                        if let Some(service) = tuned {
+                            out.slide_logo(service, mime, &data, &b64);
+                        }
                         hub.update(|s| if s.dab.active { s.dab.slide = Some(b64) });
                     }
                     Radio::Rds(r) => {
@@ -384,9 +392,21 @@ struct Out {
     user_data: PathBuf,
     own: Sdr,
     logos: HashMap<u32, String>,
+    slide_logos: HashMap<u32, String>,
 }
 
 impl Out {
+    fn slide_logo(&mut self, service: u32, mime: &str, data: &[u8], b64: &str) {
+        if self.logos.contains_key(&service)
+            || self.slide_logos.get(&service).map(String::as_str) == Some(b64)
+        {
+            return;
+        }
+        dab::keep_image(&self.user_data.join(dab::SLIDE_LOGOS), service, mime, data);
+        self.slide_logos.insert(service, b64.to_string());
+        self.publish();
+    }
+
     fn pause(&self, audio: &mut Audio) {
         audio.close(&self.gst);
         let _ = self.cmds.send(Cmd::Stop);
@@ -400,7 +420,11 @@ impl Out {
         let own = &self.own;
         let mut stations = own.stations.clone();
         for st in &mut stations {
-            st.logo = self.logos.get(&st.service_id).cloned();
+            st.logo = self
+                .logos
+                .get(&st.service_id)
+                .or_else(|| self.slide_logos.get(&st.service_id))
+                .cloned();
         }
         self.hub.update(|s| {
             s.dab.stations = stations;

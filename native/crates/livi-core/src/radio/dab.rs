@@ -35,6 +35,7 @@ pub fn stations(e: &Ensemble, channel: &str, frequency: u32) -> Vec<DabStation> 
 }
 
 pub const LOGOS: &str = "dab/logos";
+pub const SLIDE_LOGOS: &str = "dab/slide-logos";
 
 fn image_path(dir: &Path, service: u32) -> Option<PathBuf> {
     ["jpg", "png"]
