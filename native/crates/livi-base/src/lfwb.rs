@@ -10,6 +10,7 @@ const VERSION: u8 = 1;
 const HEADER_LEN: usize = 8;
 const DESC_LEN: usize = 12;
 const TARGET: &[u8; 4] = b"LFWT";
+const MODULES: &[u8; 4] = b"LFWM";
 
 pub fn pack(images: &[(u8, &[u8])]) -> Vec<u8> {
     let payload: usize = images.iter().map(|(_, data)| data.len()).sum();
@@ -38,10 +39,24 @@ pub fn unpack(bytes: &[u8]) -> Result<Vec<(u8, &[u8])>, String> {
 /// The target the bundle was built for, from the trailer after the images: "LFWT" | length:u8 | name.
 /// Readers from before the trailer stop at the last image and never see it.
 pub fn target(bytes: &[u8]) -> Option<&str> {
-    let (_, tail) = split(bytes).ok()?;
-    let name = tail.strip_prefix(TARGET)?;
-    let (&len, name) = name.split_first()?;
-    std::str::from_utf8(name.get(..usize::from(len))?).ok()
+    trailer(bytes, TARGET)
+}
+
+pub fn modules(bytes: &[u8]) -> Vec<&str> {
+    trailer(bytes, MODULES).map_or_else(Vec::new, |ids| ids.split(',').collect())
+}
+
+fn trailer<'a>(bytes: &'a [u8], tag: &[u8; 4]) -> Option<&'a str> {
+    let (_, mut tail) = split(bytes).ok()?;
+    while let Some((head, rest)) = tail.split_first_chunk::<4>() {
+        let (&len, rest) = rest.split_first()?;
+        let (value, rest) = rest.split_at_checked(usize::from(len))?;
+        if head == tag {
+            return std::str::from_utf8(value).ok();
+        }
+        tail = rest;
+    }
+    None
 }
 
 type Split<'a> = (Vec<(u8, &'a [u8])>, &'a [u8]);
@@ -119,5 +134,18 @@ mod tests {
         assert_eq!(unpack(&tagged).unwrap(), unpack(&plain).unwrap());
         tagged.pop();
         assert_eq!(target(&tagged), None, "cut short");
+    }
+
+    #[test]
+    fn the_module_ids_follow_the_target() {
+        let mut bundle = pack(&[(3, &[1, 2, 3, 4])]);
+        bundle.extend_from_slice(b"LFWT\x0eimx6ul_88w8987");
+        assert!(modules(&bundle).is_empty());
+        bundle.extend_from_slice(b"LFWM\x0d0x9149,0x9141");
+        assert_eq!(target(&bundle), Some("imx6ul_88w8987"));
+        assert_eq!(modules(&bundle), ["0x9149", "0x9141"]);
+        bundle.pop();
+        assert!(modules(&bundle).is_empty(), "cut short");
+        assert_eq!(target(&bundle), Some("imx6ul_88w8987"));
     }
 }

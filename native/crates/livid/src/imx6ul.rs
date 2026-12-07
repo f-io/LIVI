@@ -6,7 +6,6 @@ use std::fs;
 use std::process::Command;
 
 const OCOTP: &str = "/sys/bus/nvmem/devices/imx-ocotp0/nvmem";
-const SDIO: &str = "/sys/bus/sdio/devices";
 
 const MODULES: [(&str, &str, &str); 5] = [
     ("0x9159", "i.MX6ULL + IW416", "imx6ul_iw416"),
@@ -17,13 +16,7 @@ const MODULES: [(&str, &str, &str); 5] = [
 ];
 
 pub fn module() -> (&'static str, &'static str) {
-    let ids: Vec<String> = fs::read_dir(SDIO)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| fs::read_to_string(e.path().join("device")).ok())
-        .collect();
-    module_of(&ids)
+    module_of(&crate::sdio_ids())
 }
 
 fn module_of(ids: &[String]) -> (&'static str, &'static str) {

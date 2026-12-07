@@ -3,7 +3,8 @@
 #   Header (8 B):    magic "LFWB" | version:u8=1 | count:u8 | reserved:u16
 #   Desc (N*12 B):   type:u8 | flags:u8 | reserved:u16 | length:u32 | crc32:u32
 #   Payload:         images concatenated in descriptor order (no padding)
-#   Trailer:         "LFWT" | length:u8 | BUNDLE_TARGET, the device refuses a bundle for another target
+#   Trailer:         "LFWT" | length:u8 | BUNDLE_TARGET, the device refuses a bundle for another target,
+#                    then "LFWM" | length:u8 | BUNDLE_MODULES if set, the Wi-Fi module ids it also fits
 # The type is the MTD index the image goes to, BUNDLE_IMAGES in the board's board.sh lists them.
 #   pack-bundle.sh <board dir>
 set -euo pipefail
@@ -43,6 +44,10 @@ mkdir -p "$(dirname "$BUNDLE")"
   for entry in "${BUNDLE_IMAGES[@]}"; do cat "${entry#*:}"; done
   # shellcheck disable=SC2059
   printf "LFWT$(printf '\\x%02x' "${#BUNDLE_TARGET}")%s" "$BUNDLE_TARGET"
+  if [[ -n ${BUNDLE_MODULES:-} ]]; then
+    # shellcheck disable=SC2059
+    printf "LFWM$(printf '\\x%02x' "${#BUNDLE_MODULES}")%s" "$BUNDLE_MODULES"
+  fi
 } > "$BUNDLE"
 
 log "wrote $BUNDLE for $BUNDLE_TARGET: $(wc -c < "$BUNDLE" | tr -d ' ') B"

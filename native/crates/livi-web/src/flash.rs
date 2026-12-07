@@ -85,7 +85,12 @@ fn flash_body(
     }
     // Bundles from before the target trailer carry none and are taken as they are.
     if let Some(built) = livi_base::lfwb::target(data)
-        && built != c.target
+        && !fits(
+            &c.target,
+            &c.modules,
+            built,
+            &livi_base::lfwb::modules(data),
+        )
     {
         return (
             S_400,
@@ -97,6 +102,15 @@ fn flash_body(
         );
     }
     flash_bundle(&c.flash, body, clen)
+}
+
+fn fits(target: &str, here: &[String], built: &str, modules: &[&str]) -> bool {
+    built == target
+        || (soc(built) == soc(target) && here.iter().any(|id| modules.contains(&id.as_str())))
+}
+
+fn soc(target: &str) -> &str {
+    target.split_once('_').map_or(target, |(soc, _)| soc)
 }
 
 pub(crate) fn flash_bundle(
@@ -463,4 +477,35 @@ pub(crate) fn reboot_after(delay: Duration, dog: Option<fs::File>) {
         // Kept open: depending on the driver, closing stops the watchdog.
         std::mem::forget(dog);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fits;
+
+    #[test]
+    fn a_bundle_fits_its_target_or_a_module_it_lists_on_the_same_soc() {
+        let unknown = ["0x9149".to_string()];
+        assert!(fits("imx6ul_iw416", &unknown, "imx6ul_iw416", &[]));
+        assert!(fits(
+            "imx6ul_iw416",
+            &unknown,
+            "imx6ul_88w8987",
+            &["0x9149"]
+        ));
+        assert!(!fits("imx6ul_iw416", &unknown, "imx6ul_88w8987", &[]));
+        assert!(!fits(
+            "imx6ul_iw416",
+            &unknown,
+            "imx6ul_rtl8822cs",
+            &["0xc822"]
+        ));
+        assert!(!fits(
+            "imx6ul_iw416",
+            &unknown,
+            "ax520_aic8800d80",
+            &["0x9149"]
+        ));
+        assert!(!fits("f133b_xfh", &[], "v821b_aic8800d80", &[]));
+    }
 }

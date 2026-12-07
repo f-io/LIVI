@@ -47,6 +47,7 @@ pub struct WebCaps {
     pub host: String,
     pub model: String,
     pub target: String,
+    pub modules: Vec<String>,
     pub port: u16,
     pub wifi_iface: String,
     pub host_iface: String,

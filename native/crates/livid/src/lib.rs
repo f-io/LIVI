@@ -45,6 +45,17 @@ fn board() -> (&'static str, &'static str) {
 }
 
 #[cfg(target_os = "linux")]
+fn sdio_ids() -> Vec<String> {
+    std::fs::read_dir("/sys/bus/sdio/devices")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path().join("device")).ok())
+        .map(|id| id.trim().to_string())
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
 fn wifi_standards(target: &str) -> livi_link_ap::server::Standards {
     use livi_link_ap::server::Standards;
     match target {
@@ -135,6 +146,7 @@ fn web_caps(args: &[String]) -> livi_web::WebCaps {
             .unwrap_or_else(|| "livi-link.local".into()),
         model: model.into(),
         target: target.into(),
+        modules: sdio_ids(),
         port: 80,
         wifi_iface: "wlan0".into(),
         host_iface: "usb0".into(),
