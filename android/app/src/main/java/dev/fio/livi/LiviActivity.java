@@ -112,6 +112,10 @@ public class LiviActivity extends NativeActivity {
         }
         wanted.add(Manifest.permission.RECORD_AUDIO);
         wanted.addAll(Arrays.asList(LiviMedia.PERMISSIONS));
+        // Android 17 drops local traffic without it, so wireless AA's TCP connect from the phone times out
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            wanted.add("android.permission.ACCESS_LOCAL_NETWORK");
+        }
         requestPermissions(wanted.toArray(new String[0]), PERMISSIONS_REQUEST);
         LiviLocation.start(this);
         stage = new FrameLayout(this);
