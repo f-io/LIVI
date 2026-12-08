@@ -109,6 +109,26 @@ pub fn wlan_link_local(iface: &str) -> Option<String> {
     out
 }
 
+/// The MAC inside an EUI-64 IPv6 link-local address (`fe80::xxxx:xxff:fexx:xxxx`).
+/// Android hides /sys/class/net/*/address from apps, but not the interface's IPv6 addresses.
+/// A stable-privacy address (no `ff:fe` marker) yields nothing rather than a made-up MAC.
+pub fn mac_from_link_local(addr: &str) -> Option<String> {
+    let a = addr
+        .split(['/', '%'])
+        .next()?
+        .parse::<std::net::Ipv6Addr>()
+        .ok()?
+        .octets();
+    if a[..8] != [0xfe, 0x80, 0, 0, 0, 0, 0, 0] || a[11] != 0xff || a[12] != 0xfe {
+        return None;
+    }
+    let mac = [a[8] ^ 0x02, a[9], a[10], a[13], a[14], a[15]];
+    if mac[0] & 0x01 != 0 || mac == [0; 6] || mac == [0x02, 0, 0, 0, 0, 0] {
+        return None;
+    }
+    Some(mac.map(|b| format!("{b:02X}")).join(":"))
+}
+
 pub fn iface_facing(peer: &str) -> Option<String> {
     facing(peer).map(|(name, _)| name)
 }
@@ -190,5 +210,31 @@ mod tests {
         };
         assert_eq!(ipv4_of(lo), Some(std::net::Ipv4Addr::LOCALHOST));
         assert_eq!(ipv4_of("no-such-iface"), None);
+    }
+
+    #[test]
+    fn an_eui64_link_local_gives_back_its_mac() {
+        // Redmi Note 10S p2p0: dumpsys wifip2p reports deviceAddress b2:6e:cb:4d:3c:1d
+        assert_eq!(
+            mac_from_link_local("fe80::b06e:cbff:fe4d:3c1d"),
+            Some("B2:6E:CB:4D:3C:1D".into())
+        );
+        assert_eq!(
+            mac_from_link_local("fe80::b06e:cbff:fe4d:3c1d/64"),
+            Some("B2:6E:CB:4D:3C:1D".into())
+        );
+        assert_eq!(
+            mac_from_link_local("fe80::b06e:cbff:fe4d:3c1d%p2p0"),
+            Some("B2:6E:CB:4D:3C:1D".into())
+        );
+    }
+
+    #[test]
+    fn other_addresses_give_no_mac() {
+        assert_eq!(mac_from_link_local("fe80::1c2d:3e4f:5a6b:7c8d"), None); // stable privacy
+        assert_eq!(mac_from_link_local("fd34:b42f:30d5::80"), None); // not link-local
+        assert_eq!(mac_from_link_local("fe80::ff:fe00:0"), None); // masked 02:00:00:00:00:00
+        assert_eq!(mac_from_link_local("fe80::301:2ff:fe03:405"), None); // multicast MAC
+        assert_eq!(mac_from_link_local("not an address"), None);
     }
 }
