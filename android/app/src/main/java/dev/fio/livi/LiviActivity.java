@@ -467,6 +467,13 @@ public class LiviActivity extends NativeActivity {
                 || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE;
     }
 
+    // Slint finishes the activity on an unhandled back, but projection runs on in the process and
+    // keeps drawing into the dead window's planes: a black screen when LIVI is opened again
+    @Override
+    public void finish() {
+        moveTaskToBack(true);
+    }
+
     @Override
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
