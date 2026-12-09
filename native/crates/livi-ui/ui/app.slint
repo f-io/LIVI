@@ -77,7 +77,7 @@ export component AppWindow inherits Window {
     public function wake-nav() {
         root.nav-asleep = false;
         DashState.dots-shown = true;
-        if (root.page == Page.telemetry) {
+        if (root.page == Page.dashboard) {
             nav-timer.start();
             nav-timer.restart();
         } else {
@@ -128,14 +128,14 @@ export component AppWindow inherits Window {
         root.wake-nav();
     }
 
-    property <bool> banded: root.page == Page.telemetry && DashState.enabled && DashState.strip;
+    property <bool> banded: root.page == Page.dashboard && DashState.enabled && DashState.strip;
     changed banded => {
         if !self.banded {
             DashState.band({});
         }
     }
 
-    if root.page == Page.telemetry: Dashboard {
+    if root.page == Page.dashboard: Dashboard {
         x: root.content-left;
         y: root.content-top;
         width: root.content-width;

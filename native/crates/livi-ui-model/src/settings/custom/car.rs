@@ -4,26 +4,25 @@
 
 use livi_core_proto::config::{CarType, EvConnectorType};
 use livi_core_proto::message::Action;
+use livi_core_proto::signals::{Read, Snapshot};
+use livi_core_proto::vss::paths as p;
 use serde_json::Value;
 
 use super::info;
 use crate::i18n::Strings;
 use crate::settings::view::{Row, RowKind, Tool};
 
-fn finite(v: &Value) -> Option<f64> {
-    v.as_f64().filter(|f| f.is_finite())
-}
-
 pub fn readings(state: &Value, t: &Strings) -> Vec<Row> {
-    let tel = &state["telemetry"];
+    let empty = Snapshot::new();
+    let s = state["signals"].as_object().unwrap_or(&empty);
     let config = &state["config"];
-    let capacity = finite(&tel["batteryCapacityKwh"]);
-    let level = finite(&tel["batteryLevelKwh"]);
+    let capacity = s.num(p::Powertrain::TractionBattery::NetCapacity);
+    let level = s.num(p::Powertrain::TractionBattery::StateOfCharge::CurrentEnergy);
     let electric = serde_json::from_value::<CarType>(config["carType"].clone())
         .is_ok_and(|c| c == CarType::Electric);
     let charge = match (level, capacity) {
         (Some(l), Some(c)) if c != 0.0 => Some(l / c * 100.0),
-        _ if electric => finite(&tel["fuelPct"]),
+        _ if electric => s.num(p::Powertrain::FuelSystem::RelativeLevel),
         _ => None,
     };
     let connectors: Vec<String> =
@@ -127,7 +126,7 @@ mod tests {
 
     #[test]
     fn an_electric_car_reads_its_charge_from_the_fuel_level() {
-        let s = json!({ "telemetry": { "fuelPct": 63.4 }, "config": { "carType": 10, "evConnectorTypes": [2, 5] } });
+        let s = json!({ "signals": { p::Powertrain::FuelSystem::RelativeLevel: 63 }, "config": { "carType": 10, "evConnectorTypes": [2, 5] } });
         let rows = readings(&s, &Strings::new("en"));
         assert_eq!(rows[0].value, "63 %");
         assert_eq!(rows[1].value, "Mennekes, Combo2");

@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use livi_base::time::unix_ms;
+use livi_core_proto::signals::{Read, TURN};
 use livi_core_proto::state::State;
+use livi_core_proto::vss::paths as p;
 use livi_media::output::{AudioCodec, AudioOpts, Output};
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -154,11 +156,9 @@ impl Clicks {
 }
 
 fn blinking(state: &State) -> bool {
-    let t = &state.telemetry;
-    matches!(
-        t.get("turnSignal").and_then(|v| v.as_str()),
-        Some("left" | "right")
-    ) || t.get("hazards").and_then(serde_json::Value::as_bool) == Some(true)
+    let s = &state.signals;
+    s.flag(p::Body::Lights::Hazard::IsSignaling) == Some(true)
+        || TURN.iter().any(|t| s.flag(t) == Some(true))
 }
 
 struct Stream {
@@ -347,7 +347,8 @@ mod tests {
             navigation: Default::default(),
             system: Default::default(),
             devices: Default::default(),
-            telemetry: Default::default(),
+            signals: Default::default(),
+            gnss: Default::default(),
             update: Default::default(),
             cluster: Default::default(),
             dab: Default::default(),
@@ -361,10 +362,11 @@ mod tests {
             config: crate::files::config_file::defaults(),
         };
         assert!(!blinking(&s));
-        s.telemetry.insert("turnSignal".into(), json!("left"));
+        s.signals.insert(TURN[0].into(), json!(true));
         assert!(blinking(&s));
-        s.telemetry.insert("turnSignal".into(), json!("none"));
-        s.telemetry.insert("hazards".into(), json!(true));
+        s.signals.insert(TURN[0].into(), json!(false));
+        s.signals
+            .insert(p::Body::Lights::Hazard::IsSignaling.into(), json!(true));
         assert!(blinking(&s));
     }
 }

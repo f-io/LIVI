@@ -4,12 +4,15 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::process::Command;
 
 const BT_SYSFS: &str = "/sys/class/bluetooth";
 const NET_SYSFS: &str = "/sys/class/net";
 pub const FALLBACK: &str = "AA:BB:CC:DD:EE:FF";
+const APPLE: u16 = 0x05ac;
+const USB_TAP: &str = "cpusb";
 
 #[cfg(target_os = "android")]
 static ANDROID_BT_MAC: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -228,6 +231,31 @@ pub fn interface_models(names: &[String]) -> BTreeMap<String, String> {
     models
 }
 
+fn usb_phone_in(net: &Path, index: u32) -> bool {
+    let Some(name) = entries(net).into_iter().find(|name| {
+        fs::read_to_string(net.join(name).join("ifindex"))
+            .ok()
+            .and_then(|t| t.trim().parse().ok())
+            == Some(index)
+    }) else {
+        return false;
+    };
+    name.starts_with(USB_TAP)
+        || fs::canonicalize(net.join(&name).join("device"))
+            .ok()
+            .and_then(|d| hex_in(&d.parent()?.join("idVendor")))
+            == Some(APPLE)
+}
+
+pub fn usb_phone(local: &SocketAddr) -> bool {
+    match local {
+        SocketAddr::V6(v6) if v6.scope_id() != 0 => {
+            usb_phone_in(Path::new(NET_SYSFS), v6.scope_id())
+        }
+        _ => false,
+    }
+}
+
 pub fn accessory_id(wifi_interface: &str) -> Option<String> {
     if let Ok(mac) = std::env::var("AA_WIFI_BSSID") {
         return Some(mac);
@@ -340,5 +368,33 @@ mod tests {
             Some("AA:BB:CC:DD:EE:02".into())
         );
         assert_eq!(wifi_mac_in(&dir.0, "wlan7"), None);
+    }
+
+    #[test]
+    fn a_phone_on_usb_sits_behind_our_tap_or_an_apple_device() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new();
+        let net = dir.0.join("net");
+        let devices = dir.0.join("devices");
+        let place = |name: &str, index: u32, device: Option<&Path>| {
+            write(&net.join(name).join("ifindex"), &format!("{index}\n"));
+            if let Some(device) = device {
+                fs::create_dir_all(device).unwrap();
+                symlink(device, net.join(name).join("device")).unwrap();
+            }
+        };
+        place("cpusb0", 7, None);
+        place("enx1", 8, Some(&devices.join("usb1/1-1/1-1:1.2")));
+        write(&devices.join("usb1/1-1/idVendor"), "05ac\n");
+        place("enx2", 9, Some(&devices.join("usb2/2-1/2-1:1.0")));
+        write(&devices.join("usb2/2-1/idVendor"), "0bda\n");
+        place("wlan0", 3, Some(&devices.join("mmc1:0001:1")));
+
+        assert!(usb_phone_in(&net, 7));
+        assert!(usb_phone_in(&net, 8));
+        assert!(!usb_phone_in(&net, 9));
+        assert!(!usb_phone_in(&net, 3));
+        assert!(!usb_phone_in(&net, 42));
+        assert!(!usb_phone(&"[fe80::1]:7000".parse().unwrap()));
     }
 }

@@ -174,6 +174,7 @@ pub struct AirplaySender {
     pub name: Option<String>,
     pub model: Option<String>,
     pub controller_id: Option<String>,
+    pub local: Option<SocketAddr>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -336,7 +337,10 @@ async fn connection(stream: TcpStream, peer: SocketAddr, ctx: Arc<AirplayCtx>) {
         close: Arc::new(Notify::new()),
         started: false,
         mirror_since: None,
-        sender: AirplaySender::default(),
+        sender: AirplaySender {
+            local: Some(local),
+            ..AirplaySender::default()
+        },
         remote,
         commands: Some(commands),
         clock: None,

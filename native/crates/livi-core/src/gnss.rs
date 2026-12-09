@@ -14,6 +14,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use livi_core_proto::config::Config;
 use livi_core_proto::gnss as info;
+use livi_core_proto::signals;
+use livi_core_proto::vss::paths as p;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -37,6 +39,55 @@ pub(crate) fn trim(text: &str) -> &str {
 
 fn to_json(value: &impl Serialize) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
+}
+
+fn fix_signals(fix: &GpsFix) -> Value {
+    let mut out = serde_json::Map::new();
+    for (path, v) in [
+        (p::CurrentLocation::Latitude, fix.lat),
+        (p::CurrentLocation::Longitude, fix.lng),
+        (p::CurrentLocation::Altitude, fix.alt),
+        (p::CurrentLocation::Heading, fix.heading),
+        (p::CurrentLocation::Speed, fix.speed_ms),
+        (p::CurrentLocation::HorizontalAccuracy, fix.accuracy_m),
+        (
+            p::CurrentLocation::GNSSReceiver::SatelliteCount,
+            fix.satellites,
+        ),
+    ] {
+        if let Some(v) = v.filter(|v| v.is_finite()) {
+            out.insert(path.into(), json!(v));
+        }
+    }
+    if let Some(ms) = fix.fix_ts.filter(|ms| ms.is_finite() && *ms >= 0.0) {
+        out.insert(
+            p::CurrentLocation::Timestamp.into(),
+            signals::iso8601(ms as u64).into(),
+        );
+    }
+    Value::Object(out)
+}
+
+fn info_signals(info: &Value) -> Value {
+    let mode = match info["fixMode"].as_str() {
+        Some("2d") => "TWO_D",
+        Some("3d") => "THREE_D",
+        _ => "NONE",
+    };
+    let augmented = matches!(
+        info["fixQuality"].as_str(),
+        Some("dgps" | "rtk" | "rtkFloat")
+    );
+    let fix = if mode != "NONE" && augmented {
+        format!("{mode}_GROUND_BASED_AUGMENTATION")
+    } else {
+        mode.to_string()
+    };
+    json!({
+        p::CurrentLocation::GNSSReceiver::IsConnected: info["connected"].as_bool() == Some(true),
+        p::CurrentLocation::GNSSReceiver::FixType: fix,
+        p::CurrentLocation::GNSSReceiver::SatelliteCount: info["satellitesUsed"].as_f64().map(|n| n.round() as u8),
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -84,7 +135,7 @@ enum Job {
 type Opener = Box<dyn FnMut(&str, u32) -> Result<Port, String> + Send>;
 
 struct Gnss {
-    telemetry: mpsc::UnboundedSender<Value>,
+    publish: mpsc::UnboundedSender<Value>,
     open: Opener,
     clock: Clock,
     receiver: Option<Receiver>,
@@ -97,9 +148,9 @@ struct Gnss {
 }
 
 impl Gnss {
-    fn new(telemetry: mpsc::UnboundedSender<Value>, open: Opener, clock: Clock) -> Self {
+    fn new(publish: mpsc::UnboundedSender<Value>, open: Opener, clock: Clock) -> Self {
         Self {
-            telemetry,
+            publish,
             open,
             clock,
             receiver: None,
@@ -249,7 +300,7 @@ impl Gnss {
 
     fn on_info(&mut self, mut info: GnssInfo, now: Moment) {
         info.timezone = self.timezone.clone();
-        let _ = self.telemetry.send(json!({ "gnss": to_json(&info) }));
+        let _ = self.publish.send(json!({ "gnss": to_json(&info) }));
         if let Some(step) = self.clock.update(&info, now.unix_ms as i64) {
             self.jobs.push(Job::StepClock(step));
         }
@@ -270,7 +321,7 @@ impl Gnss {
                 }
             }
         }
-        let _ = self.telemetry.send(json!({ "gps": to_json(&fix) }));
+        let _ = self.publish.send(fix_signals(&fix));
     }
 }
 
@@ -303,15 +354,33 @@ async fn carry_out_job(core: &Core, job: Job) {
     }
 }
 
-pub async fn run(core: Arc<Core>, telemetry: mpsc::UnboundedSender<Value>) {
+pub async fn run(core: Arc<Core>, inside: mpsc::UnboundedSender<Value>) {
     if !cfg!(target_os = "linux") {
         return;
     }
+    let (publish, mut out) = mpsc::unbounded_channel::<Value>();
+    let hub = core.hub.clone();
+    tokio::spawn(async move {
+        while let Some(v) = out.recv().await {
+            let v = match v.get("gnss") {
+                Some(info) => {
+                    let signals = info_signals(info);
+                    let info = info.clone();
+                    hub.update(|s| s.gnss = info);
+                    signals
+                }
+                None => v,
+            };
+            if inside.send(v).is_err() {
+                return;
+            }
+        }
+    });
     let mut state = core.hub.watch();
     let config = state.borrow_and_update().config.clone();
     let mut settings = Settings::of(&config);
     let mut gnss = Gnss::new(
-        telemetry,
+        publish,
         Box::new(Port::open),
         Clock::new(livi_base::run::GPS_CLOCK),
     );
@@ -355,7 +424,7 @@ mod tests {
 
     struct Rig {
         gnss: Gnss,
-        telemetry: mpsc::UnboundedReceiver<Value>,
+        published: mpsc::UnboundedReceiver<Value>,
         opened: Arc<Mutex<Vec<(String, u32)>>>,
         now: Moment,
         dir: TempDir,
@@ -364,7 +433,7 @@ mod tests {
     impl Rig {
         fn new(config: &Config) -> Self {
             let dir = TempDir::new();
-            let (tx, telemetry) = mpsc::unbounded_channel();
+            let (tx, published) = mpsc::unbounded_channel();
             let opened = Arc::new(Mutex::new(Vec::new()));
             let seen = opened.clone();
             let open: Opener = Box::new(move |device, baud_rate| {
@@ -378,7 +447,7 @@ mod tests {
             };
             let mut rig = Self {
                 gnss,
-                telemetry,
+                published,
                 opened,
                 now,
                 dir,
@@ -400,7 +469,7 @@ mod tests {
 
         fn sent(&mut self) -> Vec<Value> {
             let mut all = Vec::new();
-            while let Ok(v) = self.telemetry.try_recv() {
+            while let Ok(v) = self.published.try_recv() {
                 all.push(v);
             }
             all
@@ -522,14 +591,33 @@ mod tests {
     }
 
     #[test]
-    fn the_fix_and_the_receiver_state_go_to_the_telemetry() {
+    fn the_fix_goes_out_as_vss_and_the_receiver_state_beside_it() {
         let mut rig = Rig::enabled();
         assert_eq!(rig.last_gnss()["connected"], false);
         rig.feed(GGA);
         let sent = rig.sent();
-        let gps = sent.iter().find_map(|v| v.get("gps")).unwrap();
-        assert_eq!(gps["satellites"], 8);
-        assert_eq!(gps["alt"], 545.4);
+        let gps = sent
+            .iter()
+            .find(|v| v.get(p::CurrentLocation::Latitude).is_some())
+            .unwrap();
+        assert_eq!(gps[p::CurrentLocation::GNSSReceiver::SatelliteCount], 8.0);
+        assert_eq!(gps[p::CurrentLocation::Altitude], 545.4);
+        assert!(
+            crate::vehicle::api::merge(&mut Default::default(), gps)
+                .refused
+                .is_empty(),
+            "{gps}"
+        );
+        assert_eq!(
+            info_signals(
+                &json!({ "connected": true, "fixMode": "3d", "fixQuality": "dgps", "satellitesUsed": 9 })
+            ),
+            json!({
+                p::CurrentLocation::GNSSReceiver::IsConnected: true,
+                p::CurrentLocation::GNSSReceiver::FixType: "THREE_D_GROUND_BASED_AUGMENTATION",
+                p::CurrentLocation::GNSSReceiver::SatelliteCount: 9,
+            })
+        );
         let gnss = sent.iter().rev().find_map(|v| v.get("gnss")).unwrap();
         assert_eq!(gnss["connected"], true);
 
@@ -639,13 +727,13 @@ mod tests {
         assert!(claim.exists());
         let Rig {
             gnss,
-            mut telemetry,
+            mut published,
             dir,
             ..
         } = rig;
         drop(gnss);
         let mut last = None;
-        while let Ok(v) = telemetry.try_recv() {
+        while let Ok(v) = published.try_recv() {
             last = v.get("gnss").cloned().or(last);
         }
         assert_eq!(last.unwrap()["connected"], false);
@@ -656,7 +744,7 @@ mod tests {
     #[test]
     fn a_port_that_cannot_be_opened_is_reported() {
         let dir = TempDir::new();
-        let (tx, mut telemetry) = mpsc::unbounded_channel();
+        let (tx, mut published) = mpsc::unbounded_channel();
         let open: Opener = Box::new(|device, _| Err(format!("{device} not found")));
         let mut gnss = Gnss::new(tx, open, Clock::new(dir.0.join("claim")));
         gnss.begin(
@@ -666,7 +754,7 @@ mod tests {
             },
             Moment::now(),
         );
-        let info = telemetry.try_recv().unwrap();
+        let info = published.try_recv().unwrap();
         assert_eq!(info["gnss"]["error"], "/dev/ttyAMA0 not found");
         assert!(gnss.next_deadline().is_some());
     }
@@ -674,7 +762,7 @@ mod tests {
     #[tokio::test]
     async fn chunks_come_from_the_open_port() {
         let dir = TempDir::new();
-        let (tx, _telemetry) = mpsc::unbounded_channel();
+        let (tx, _published) = mpsc::unbounded_channel();
         let (feed, chunks) = mpsc::unbounded_channel();
         let mut chunks = Some(chunks);
         let open: Opener = Box::new(move |_, _| Ok(Port::fake(chunks.take().unwrap())));

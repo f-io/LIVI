@@ -8,7 +8,7 @@ use livi_core_proto::config::{Config, HandDriveType};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Projection,
-    Telemetry,
+    Dashboard,
     Media,
     Camera,
     Settings,
@@ -31,7 +31,7 @@ pub struct Look {
 pub fn tabs(config: &Config) -> Vec<Tab> {
     let mut tabs = vec![Tab::Projection];
     if config.dashboard.main {
-        tabs.push(Tab::Telemetry);
+        tabs.push(Tab::Dashboard);
     }
     if config.media.main {
         tabs.push(Tab::Media);
@@ -133,7 +133,7 @@ mod tests {
             tabs(&config),
             vec![
                 Tab::Projection,
-                Tab::Telemetry,
+                Tab::Dashboard,
                 Tab::Media,
                 Tab::Camera,
                 Tab::Settings

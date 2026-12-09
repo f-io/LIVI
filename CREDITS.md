@@ -56,6 +56,22 @@ nusb is dual-licensed under the **MIT OR Apache-2.0** license.
 
 https://github.com/kevinmehall/nusb
 
+### Eclipse KUKSA protocol definitions
+
+This application bundles the **kuksa.val.v2** protobuf definitions of Eclipse KUKSA (compiled into `livi-core`, which talks to the KUKSA Databroker).
+
+They are licensed under the **Apache License 2.0**, Copyright Contributors to the Eclipse Foundation.
+
+https://github.com/eclipse-kuksa/kuksa-proto
+
+### COVESA Vehicle Signal Specification
+
+This application bundles the **Vehicle Signal Specification 6.1** catalogue of COVESA (`native/crates/livi-core-proto/vss/vss-6.1.json`, compiled into `livi-core`), taken unchanged from the official release.
+
+It is licensed under the **Mozilla Public License 2.0 (MPL-2.0)**, Copyright COVESA.
+
+https://github.com/COVESA/vehicle_signal_specification
+
 ### Roboto
 
 This application bundles the **Roboto** font.

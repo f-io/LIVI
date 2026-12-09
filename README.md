@@ -143,7 +143,7 @@ Add as many filters as needed: bell, low shelf and high shelf with 6 or 12 dB/oc
 
 The resulting curve is drawn live while editing, with every filter marked by its number at its frequency.
 
-EQs are saved as named sets. The active one applies to every audio stream LIVI plays, and can be switched from the settings or through the telemetry API with `eqProfile`. Without an active EQ the stage is skipped.
+EQs are saved as named sets. The active one applies to every audio stream LIVI plays, and can be switched from the settings or through the [API](API.md) with `Vehicle.Cabin.Infotainment.Media.EqProfile`. Without an active EQ the stage is skipped.
 
 Configure under Settings → Audio → EQ.
 
@@ -155,66 +155,45 @@ Configure under Settings → Audio → EQ.
 
 ## Dashboard
 
-The Dashboard is LIVI's own instrument cluster: speed, rpm, gear, range, warning lights, turn-by-turn and ETA, over the navigation map or on its own. Switch layouts with a swipe, the page dots or the Cluster Layout key. The values come from the car through the [telemetry API](TELEMETRY.md).
+The Dashboard is LIVI's own instrument cluster: speed, rpm, gear, range, warning lights, turn-by-turn and ETA, over the navigation map or on its own. Switch layouts with a swipe, the page dots or the Cluster Layout key. The values come from the car as [VSS signals](API.md).
 
-The dashboard is a WIP. While the IPC/socket telemetry payload already supports many signals, the UI exposes only a subset. Widgets and layouts will be extended over time.
+The dashboard is a WIP. The API takes every VSS signal, the UI shows a subset. Widgets and layouts will be extended over time.
 
-### Pushing telemetry
+### Publishing signals
 
-LIVI's core binary pushes test data into a running LIVI. On macOS it sits in
+LIVI's core binary talks to a running LIVI over its [VISS](API.md) API. `publish` feeds values
+as the car does, `set` changes an actuator as an app does, `get` reads. On macOS the binary sits in
 `LIVI.app/Contents/Resources/core/livi-core`, on Linux the AppImage hands it over:
-`./LIVI-<version>.AppImage telemetry set gear=R`. Every field and where it goes is listed in
-`native/crates/livi-core-proto/src/telemetry.rs`.
+`./LIVI-<version>.AppImage api publish Powertrain.Transmission.SelectedGear=-1`. Every signal is
+listed in [API.md](API.md), the leading `Vehicle.` may be left out.
 
 ```bash
-# Plausible values for every field at once
-livi-core telemetry demo
-
-# Single fields, a dot nests into a block
-livi-core telemetry set fuelPct=4 rangeKm=38
-livi-core telemetry set gps.lat=53.5912 gps.lng=10.015
-livi-core telemetry set speedKph=90 rpm=2500 --every-ms 1000
-
-# Light main screen, dark CarPlay cluster
-livi-core telemetry set nightMode=false clusterUiNightMode=true clusterMapNightMode=true
-
-# Dark UI, light map
-livi-core telemetry set nightMode=true mainMapNightMode=false
-
-# LIVI's own UI
-livi-core telemetry set darkMode=false nightMode=true
-
-# A warning in the CarPlay cluster, it stays until Enter closes it
-livi-core telemetry set notification.title=Frost notification.text="Icy roads" notification.symbol=snowflake notification.open=true
-
-# Own picture from ~/.config/LIVI/carplay-images/example.png, from the next CarPlay start
-livi-core telemetry set notification.title=LIVI notification.symbol=example notification.open=true
-
-# Another LIVI, or without livi-core at hand
-livi-core telemetry set gear=R --to livi.local:4000
-curl -d '{"gear":"R"}' http://livi.local:4000/telemetry
+# Plausible values for common signals at once
+livi-core api demo
 ```
 
+Examples for reading, setting actuators and access from other devices are covered in [API.md](API.md).
+
 <p align="center">
-  <img src="docs/media/dash.png" alt="Telemetry Dashboard" width="70%" />
+  <img src="docs/media/dash.png" alt="Dashboard" width="70%" />
 </p>
 
 ## Climate
 
-LIVI describes the car's climate to CarPlay, and the phone draws the controls itself: both front
-seat temperatures in the dock, the full panel on a tap, and the Climate app.
+LIVI describes the car's climate to CarPlay.
 
-Every control works both ways. A change on the phone lands in the telemetry, a value pushed into
-the telemetry reaches the phone. Like a car, synced zones let the passenger side follow the
-driver, a manual fan level ends AUTO, and MAX A/C hands the previous settings back when it ends.
-The last state is kept in `state/climate.json` and restored on start.
+Every control works both ways. A change on the phone is published as VSS signals, a published
+signal reaches the phone. The last state is kept in `state/climate.json` and restored on start.
 
 Covered: on/off, AUTO, A/C, MAX A/C, MAX defrost, recirculation, synced zones, temperature per
 seat, fan level and fan AUTO, vents, front and rear window heating, and two-step seat heating.
 
 ```bash
-livi-core telemetry set climate.driverTargetC=22 climate.fanLevel=3
-livi-core telemetry set climate.driverSeatHeating=2
+# Driver at 22 °C, fan level 3 of 7 (43 %)
+livi-core api publish Cabin.HVAC.Station.Row1.Driver.Temperature=22 Cabin.HVAC.Station.Row1.Driver.FanSpeed=43
+
+# Driver seat heating on the second step (100 %)
+livi-core api publish Cabin.Seat.Row1.DriverSide.HeatingCooling=100
 ```
 
 <p align="center">
@@ -225,8 +204,8 @@ livi-core telemetry set climate.driverSeatHeating=2
 
 ## GPS
 
-LIVI reads a GNSS receiver on a serial port. The fix is published into the telemetry
-store, from where the existing adapters carry it to CarPlay and Android Auto.
+LIVI reads a GNSS receiver on a serial port. The fix is published as
+`Vehicle.CurrentLocation` signals, from where the existing adapters carry it to CarPlay and Android Auto.
 
 Any receiver speaking **NMEA-0183** works. On **u-blox** modules LIVI additionally polls
 UBX for the module identity and the RF front end. Development and testing were done with
@@ -259,7 +238,7 @@ DAB+ and FM radio via USB RTL-SDR (RTL2832U with R820T2).
 - station order and hidden stations in Settings → DAB+ / FM
 
 <p align="center">
-  <img src="docs/media/dabplus.png" alt="Telemetry Dashboard" width="70%" />
+  <img src="docs/media/dabplus.png" alt="DAB+" width="70%" />
 </p>
 
 ## Multi-Display

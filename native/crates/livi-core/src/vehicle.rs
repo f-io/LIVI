@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-pub mod aa_telemetry;
+pub mod aa_signals;
+pub mod api;
+pub mod api_cli;
 pub mod blinker;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod car_bridge;
-pub mod cp_telemetry;
-pub mod telemetry;
-pub mod telemetry_cli;
+pub mod cp_signals;
+#[cfg(feature = "kuksa")]
+pub mod kuksa;
+pub mod viss;

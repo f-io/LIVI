@@ -33,7 +33,7 @@ impl Projection {
                 let index = self.upsert(Link::Aa(id), transport(wired), &ids);
                 self.auto_activate(index);
                 self.ensure_aa_links();
-                self.aa_telemetry.hydrate(&self.telemetry_seen, &self.aa);
+                self.aa_signals.hydrate(&self.signals_seen, &self.aa);
             }
             AaEvent::HelperConnected => self.push_wired(true),
             AaEvent::Helper(ev) => self.on_aa_helper(ev),

@@ -13,6 +13,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("wifiInterface", "RouterOutlined"),
     ("btInterface", "BluetoothOutlined"),
     ("dedicatedInterface", "LanOutlined"),
+    ("kuksa", "LanOutlined"),
     ("wirelessAa", "AndroidOutlined"),
     ("wirelessCp", "PhoneIphoneOutlined"),
     ("airplay", "TvOutlined"),

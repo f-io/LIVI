@@ -1066,7 +1066,7 @@ async fn vehicle_state_is_claimed_described_and_answered_on_its_own_stream() {
     let mut rig = Rig::new().await;
     let secret = rig.secret;
     rig.phone.verify(&secret, b"phone-1").await;
-    let warmer = serde_json::json!({ "driverTargetC": 23 })
+    let warmer = serde_json::json!({ "Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature": 23 })
         .as_object()
         .cloned()
         .unwrap();
@@ -1079,29 +1079,6 @@ async fn vehicle_state_is_claimed_described_and_answered_on_its_own_stream() {
         .and_then(Value::as_array)
         .unwrap();
     assert!(enabled.contains(&Value::String(vehicle_state::FEATURE.into())));
-    let climate = loop {
-        if let StackEvent::Climate(c) = rig.event().await
-            && c["driverTargetC"] == 23.0
-        {
-            break c;
-        }
-    };
-    assert_eq!(
-        climate["auto"], true,
-        "LIVI's climate waits for the vehicle state"
-    );
-    let by_hand = serde_json::json!({ "fanLevel": 6 })
-        .as_object()
-        .cloned()
-        .unwrap();
-    rig.cmds.send(StackCmd::Climate(by_hand)).unwrap();
-    let StackEvent::Climate(climate) = rig.event().await else {
-        panic!("no climate")
-    };
-    assert_eq!(
-        (&climate["fanLevel"], &climate["auto"]),
-        (&6.into(), &false.into())
-    );
     let info = rig
         .phone
         .plist("GET", "/info", &Value::Dict(Vec::new()))
@@ -1142,17 +1119,22 @@ async fn vehicle_state_is_claimed_described_and_answered_on_its_own_stream() {
         ("command", opack::Value::str("configRequest")),
         ("transactionID", opack::Value::Int(-5)),
     ]);
-    let message = opack::encode(&opack::dict([
-        ("pluginID", opack::Value::Int(0)),
-        ("pluginData", opack::Value::Data(opack::encode(&ask))),
-    ]));
-    let mut package = vec![0u8; 32];
-    package[..4].copy_from_slice(&(32 + message.len() as u32).to_be_bytes());
-    package[4..8].copy_from_slice(b"asyn");
-    package[16..20].copy_from_slice(b"cmnd");
-    package.extend_from_slice(&message);
+    let package = |ask: &opack::Value| {
+        let message = opack::encode(&opack::dict([
+            ("pluginID", opack::Value::Int(0)),
+            ("pluginData", opack::Value::Data(opack::encode(ask))),
+        ]));
+        let mut package = vec![0u8; 32];
+        package[..4].copy_from_slice(&(32 + message.len() as u32).to_be_bytes());
+        package[4..8].copy_from_slice(b"asyn");
+        package[16..20].copy_from_slice(b"cmnd");
+        package.extend_from_slice(&message);
+        package
+    };
     let mut sock = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    sock.write_all(&cipher.encrypt(&package)).await.unwrap();
+    sock.write_all(&cipher.encrypt(&package(&ask)))
+        .await
+        .unwrap();
 
     let (mut sealed, mut plain) = (Vec::new(), Vec::new());
     let mut chunk = vec![0u8; 16 * 1024];
@@ -1186,6 +1168,30 @@ async fn vehicle_state_is_claimed_described_and_answered_on_its_own_stream() {
     assert_eq!(
         answer.get("transactionID").and_then(opack::Value::as_int),
         Some(-5)
+    );
+
+    const FAN_LEVEL: i64 = 525;
+    let by_hand = opack::dict([
+        ("command", opack::Value::str("writeRequest")),
+        ("transactionID", opack::Value::Int(-6)),
+        (
+            "values",
+            opack::Value::Dict(vec![(opack::Value::Int(FAN_LEVEL), opack::Value::Int(6))]),
+        ),
+    ]);
+    sock.write_all(&cipher.encrypt(&package(&by_hand)))
+        .await
+        .unwrap();
+    let climate = loop {
+        if let StackEvent::Climate(c) = rig.event().await {
+            break c;
+        }
+    };
+    assert_eq!(climate["Vehicle.Cabin.HVAC.IsAuto"], false);
+    assert!(climate.contains_key("Vehicle.Cabin.HVAC.Station.Row1.Driver.FanSpeed"));
+    assert!(
+        !climate.contains_key("Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature"),
+        "the phone sends only what it changed, the car keeps its own values"
     );
 }
 

@@ -1,0 +1,725 @@
+{
+  "Vehicle": {
+    "type": "branch",
+    "children": {
+      "ADAS": {
+        "type": "branch",
+        "children": {
+          "LaneDepartureDetection": {
+            "type": "branch",
+            "children": {
+              "WarningSide": {
+                "type": "sensor",
+                "datatype": "string",
+                "allowed": [
+                  "LEFT",
+                  "RIGHT"
+                ],
+                "description": "Side of the lane departure warning."
+              }
+            },
+            "description": "LIVI overlay."
+          },
+          "ObstacleDetection": {
+            "type": "branch",
+            "children": {
+              "Rear": {
+                "type": "branch",
+                "children": {
+                  "Left": {
+                    "type": "branch",
+                    "children": {
+                      "IsCritical": {
+                        "type": "sensor",
+                        "datatype": "boolean",
+                        "description": "The obstacle is close enough for a critical warning."
+                      }
+                    },
+                    "description": "LIVI overlay."
+                  },
+                  "Right": {
+                    "type": "branch",
+                    "children": {
+                      "IsCritical": {
+                        "type": "sensor",
+                        "datatype": "boolean",
+                        "description": "The obstacle is close enough for a critical warning."
+                      }
+                    },
+                    "description": "LIVI overlay."
+                  }
+                },
+                "description": "LIVI overlay."
+              }
+            },
+            "description": "LIVI overlay."
+          },
+          "SpeedLimiter": {
+            "type": "branch",
+            "children": {
+              "IsActive": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "Cruise control's set speed is a limit, not a target."
+              }
+            },
+            "description": "LIVI overlay."
+          }
+        },
+        "description": "LIVI overlay."
+      },
+      "Cabin": {
+        "type": "branch",
+        "children": {
+          "HVAC": {
+            "type": "branch",
+            "children": {
+              "IsAirDistributionAuto": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "Automatic air distribution."
+              },
+              "IsAuto": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "Automatic climate control."
+              },
+              "IsFanAuto": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "Automatic fan speed."
+              },
+              "IsLowerVentOpen": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "Air to the footwell."
+              },
+              "IsMaxAirConditioningActive": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "Air conditioning at full power."
+              },
+              "IsMaxDefrostActive": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "Windscreen defrost at full power."
+              },
+              "IsMiddleVentOpen": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "Air to the face."
+              },
+              "IsOn": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "The climate is on."
+              },
+              "IsUpperVentOpen": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "Air to the windscreen."
+              },
+              "IsZoneSyncActive": {
+                "type": "actuator",
+                "datatype": "boolean",
+                "description": "The passenger side follows the driver's temperature."
+              },
+              "Station": {
+                "type": "branch",
+                "children": {
+                  "Row1": {
+                    "type": "branch",
+                    "children": {
+                      "Driver": {
+                        "type": "branch",
+                        "children": {
+                          "CabinTemperature": {
+                            "type": "sensor",
+                            "datatype": "float",
+                            "unit": "Celsius",
+                            "description": "Measured cabin temperature on the driver side."
+                          }
+                        },
+                        "description": "LIVI overlay."
+                      },
+                      "Passenger": {
+                        "type": "branch",
+                        "children": {
+                          "CabinTemperature": {
+                            "type": "sensor",
+                            "datatype": "float",
+                            "unit": "Celsius",
+                            "description": "Measured cabin temperature on the passenger side."
+                          }
+                        },
+                        "description": "LIVI overlay."
+                      }
+                    },
+                    "description": "LIVI overlay."
+                  }
+                },
+                "description": "LIVI overlay."
+              }
+            },
+            "description": "LIVI overlay."
+          },
+          "Infotainment": {
+            "type": "branch",
+            "children": {
+              "HMI": {
+                "type": "branch",
+                "children": {
+                  "AppearanceSetting": {
+                    "type": "actuator",
+                    "datatype": "string",
+                    "allowed": [
+                      "AUTO",
+                      "USER",
+                      "ALWAYS"
+                    ],
+                    "description": "How carplay applies the four day and night modes."
+                  },
+                  "Cluster": {
+                    "type": "branch",
+                    "children": {
+                      "IsSecondarySpeedShown": {
+                        "type": "actuator",
+                        "datatype": "boolean",
+                        "description": "The speedometer also shows the speed in the other unit."
+                      },
+                      "IsTestActive": {
+                        "type": "actuator",
+                        "datatype": "boolean",
+                        "description": "The cluster shows every gauge and telltale at once."
+                      },
+                      "Map": {
+                        "type": "branch",
+                        "children": {
+                          "DayNightMode": {
+                            "type": "actuator",
+                            "datatype": "string",
+                            "allowed": [
+                              "DAY",
+                              "NIGHT"
+                            ],
+                            "description": "The map on the cluster."
+                          }
+                        },
+                        "description": "LIVI overlay."
+                      },
+                      "Ui": {
+                        "type": "branch",
+                        "children": {
+                          "DayNightMode": {
+                            "type": "actuator",
+                            "datatype": "string",
+                            "allowed": [
+                              "DAY",
+                              "NIGHT"
+                            ],
+                            "description": "The UI on the cluster."
+                          }
+                        },
+                        "description": "LIVI overlay."
+                      }
+                    },
+                    "description": "LIVI overlay."
+                  },
+                  "CurrentPage": {
+                    "type": "actuator",
+                    "datatype": "string",
+                    "description": "A page such as /media or /settings/devices. /projection brings carplay or android auto to the front, /projection/<app> also asks the phone to open that app."
+                  },
+                  "Dimmer": {
+                    "type": "sensor",
+                    "datatype": "float",
+                    "unit": "percent",
+                    "min": 0,
+                    "max": 100,
+                    "description": "Dimmer level of the instrument panel lights."
+                  },
+                  "Display": {
+                    "type": "branch",
+                    "children": {
+                      "ColorB": {
+                        "type": "actuator",
+                        "datatype": "float",
+                        "min": 0.5,
+                        "max": 1.5,
+                        "description": "Blue gain, 1 is unchanged."
+                      },
+                      "ColorG": {
+                        "type": "actuator",
+                        "datatype": "float",
+                        "min": 0.5,
+                        "max": 1.5,
+                        "description": "Green gain, 1 is unchanged."
+                      },
+                      "ColorR": {
+                        "type": "actuator",
+                        "datatype": "float",
+                        "min": 0.5,
+                        "max": 1.5,
+                        "description": "Red gain, 1 is unchanged."
+                      },
+                      "Contrast": {
+                        "type": "actuator",
+                        "datatype": "float",
+                        "min": 0.5,
+                        "max": 1.5,
+                        "description": "1 is unchanged."
+                      },
+                      "Gamma": {
+                        "type": "actuator",
+                        "datatype": "float",
+                        "min": 0.5,
+                        "max": 1.5,
+                        "description": "1 is unchanged."
+                      }
+                    },
+                    "description": "LIVI overlay."
+                  },
+                  "IsDarkMode": {
+                    "type": "actuator",
+                    "datatype": "boolean",
+                    "description": "Dark or light theme for LIVI's UI."
+                  },
+                  "Key": {
+                    "type": "actuator",
+                    "datatype": "string",
+                    "description": "Name of a key binding such as zoomIn or home. Each write presses the key once."
+                  },
+                  "Main": {
+                    "type": "branch",
+                    "children": {
+                      "Map": {
+                        "type": "branch",
+                        "children": {
+                          "DayNightMode": {
+                            "type": "actuator",
+                            "datatype": "string",
+                            "allowed": [
+                              "DAY",
+                              "NIGHT"
+                            ],
+                            "description": "The map on the main screen."
+                          }
+                        },
+                        "description": "LIVI overlay."
+                      },
+                      "Ui": {
+                        "type": "branch",
+                        "children": {
+                          "DayNightMode": {
+                            "type": "actuator",
+                            "datatype": "string",
+                            "allowed": [
+                              "DAY",
+                              "NIGHT"
+                            ],
+                            "description": "The UI on the main screen."
+                          }
+                        },
+                        "description": "LIVI overlay."
+                      }
+                    },
+                    "description": "LIVI overlay."
+                  },
+                  "Notification": {
+                    "type": "branch",
+                    "children": {
+                      "IsOpen": {
+                        "type": "actuator",
+                        "datatype": "boolean",
+                        "description": "True shows the notification in the cluster, false closes it. Needs carplay Ultra with a car maker theme."
+                      },
+                      "Symbol": {
+                        "type": "actuator",
+                        "datatype": "string",
+                        "description": "An SF Symbol such as snowflake, or the name of a PNG in ~/.config/LIVI/carplay-images."
+                      },
+                      "Text": {
+                        "type": "actuator",
+                        "datatype": "string",
+                        "description": "Text of the notification."
+                      },
+                      "Title": {
+                        "type": "actuator",
+                        "datatype": "string",
+                        "description": "Title of the notification."
+                      }
+                    },
+                    "description": "LIVI overlay."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "Media": {
+                "type": "branch",
+                "children": {
+                  "EqProfile": {
+                    "type": "actuator",
+                    "datatype": "string",
+                    "description": "Name of the active EQ profile, empty turns the EQ off."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "SmartphoneProjection": {
+                "type": "branch",
+                "children": {
+                  "DrivingRestrictions": {
+                    "type": "sensor",
+                    "datatype": "uint8",
+                    "description": "Bits: 1 no video, 2 no keyboard, 4 no voice, 8 no setup, 16 short text."
+                  }
+                },
+                "description": "LIVI overlay."
+              }
+            },
+            "description": "LIVI overlay."
+          },
+          "Telltale": {
+            "type": "branch",
+            "children": {
+              "Airbag": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Airbag warning lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "AutoHighBeam": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Automatic high beam lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "Brake": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Brake warning lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "Charging": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Charging system warning lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "Choke": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Choke lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "Coolant": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Coolant warning lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "Engine": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Engine warning lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "Position": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Position lights lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "Preheat": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Diesel preheat lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "SideAirbag": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Side airbag warning lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "TirePressure": {
+                "type": "branch",
+                "children": {
+                  "IsOn": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "Tire pressure warning lit."
+                  }
+                },
+                "description": "LIVI overlay."
+              }
+            },
+            "description": "LIVI overlay."
+          }
+        },
+        "description": "LIVI overlay."
+      },
+      "CurrentLocation": {
+        "type": "branch",
+        "children": {
+          "GNSSReceiver": {
+            "type": "branch",
+            "children": {
+              "IsConnected": {
+                "type": "sensor",
+                "datatype": "boolean",
+                "description": "The GNSS receiver is connected and sending data."
+              },
+              "SatelliteCount": {
+                "type": "sensor",
+                "datatype": "uint8",
+                "description": "Satellites used for the fix."
+              }
+            },
+            "description": "LIVI overlay."
+          },
+          "Speed": {
+            "type": "sensor",
+            "datatype": "float",
+            "unit": "m/s",
+            "min": 0,
+            "description": "Speed over ground from the receiver."
+          }
+        },
+        "description": "LIVI overlay."
+      },
+      "Exterior": {
+        "type": "branch",
+        "children": {
+          "Illuminance": {
+            "type": "sensor",
+            "datatype": "float",
+            "unit": "lx",
+            "min": 0,
+            "description": "Ambient light outside, for example 20000 by day and 5 at night."
+          }
+        },
+        "description": "LIVI overlay."
+      },
+      "Powertrain": {
+        "type": "branch",
+        "children": {
+          "CombustionEngine": {
+            "type": "branch",
+            "children": {
+              "AirFuelRatio": {
+                "type": "sensor",
+                "datatype": "float",
+                "description": "Air-fuel ratio, for example 14.7."
+              },
+              "BoostPressure": {
+                "type": "sensor",
+                "datatype": "float",
+                "unit": "kPa",
+                "description": "Boost pressure above ambient, 0 means ambient pressure."
+              },
+              "IntakeAirTemperature": {
+                "type": "sensor",
+                "datatype": "float",
+                "unit": "Celsius",
+                "description": "Intake air temperature."
+              },
+              "Lambda": {
+                "type": "sensor",
+                "datatype": "float",
+                "description": "Lambda, 1.0 is stoichiometric."
+              },
+              "ThrottlePosition": {
+                "type": "sensor",
+                "datatype": "float",
+                "unit": "percent",
+                "min": 0,
+                "max": 100,
+                "description": "Throttle position."
+              }
+            },
+            "description": "LIVI overlay."
+          },
+          "FuelSystem": {
+            "type": "branch",
+            "children": {
+              "ConsumptionRate": {
+                "type": "sensor",
+                "datatype": "float",
+                "unit": "l/h",
+                "min": 0,
+                "description": "Fuel flow."
+              }
+            },
+            "description": "LIVI overlay."
+          },
+          "TractionBattery": {
+            "type": "branch",
+            "children": {
+              "Charging": {
+                "type": "branch",
+                "children": {
+                  "ActiveInletType": {
+                    "type": "sensor",
+                    "datatype": "string",
+                    "allowed": [
+                      "IEC_TYPE_1_AC",
+                      "IEC_TYPE_2_AC",
+                      "IEC_TYPE_3_AC",
+                      "IEC_TYPE_4_DC",
+                      "IEC_TYPE_1_CCS_DC",
+                      "IEC_TYPE_2_CCS_DC",
+                      "TESLA_ROADSTER",
+                      "TESLA_HPWC",
+                      "TESLA_SUPERCHARGER",
+                      "GBT_AC",
+                      "GBT_DC",
+                      "OTHER"
+                    ],
+                    "description": "Connector type currently used for charging."
+                  },
+                  "MaxPowerAC": {
+                    "type": "attribute",
+                    "datatype": "float",
+                    "unit": "kW",
+                    "min": 0,
+                    "description": "Maximum AC charging power of the car."
+                  },
+                  "MaxPowerDC": {
+                    "type": "attribute",
+                    "datatype": "float",
+                    "unit": "kW",
+                    "min": 0,
+                    "description": "Maximum DC charging power of the car."
+                  },
+                  "PortSide": {
+                    "type": "attribute",
+                    "datatype": "string",
+                    "allowed": [
+                      "LEFT",
+                      "RIGHT"
+                    ],
+                    "description": "The side of the charging port."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "MaxRange": {
+                "type": "sensor",
+                "datatype": "uint32",
+                "unit": "m",
+                "description": "The range on a full battery."
+              },
+              "PowerAvailableMax": {
+                "type": "sensor",
+                "datatype": "float",
+                "unit": "kW",
+                "description": "Maximum power currently available, lower when the battery is cold."
+              },
+              "PowerAvailableMin": {
+                "type": "sensor",
+                "datatype": "float",
+                "unit": "kW",
+                "description": "Maximum recuperation currently available, as a negative value."
+              },
+              "PowerMax": {
+                "type": "attribute",
+                "datatype": "float",
+                "unit": "kW",
+                "description": "The upper end of the power gauge."
+              },
+              "PowerMin": {
+                "type": "attribute",
+                "datatype": "float",
+                "unit": "kW",
+                "description": "The lower end of the power gauge, negative."
+              },
+              "PowerState": {
+                "type": "sensor",
+                "datatype": "string",
+                "allowed": [
+                  "NORMAL",
+                  "INACTIVE",
+                  "ECO",
+                  "BOOST_UNAVAILABLE",
+                  "BOOST_AVAILABLE",
+                  "BOOST"
+                ],
+                "description": "Power state of the drive, as shown in the cluster."
+              }
+            },
+            "description": "LIVI overlay."
+          },
+          "Transmission": {
+            "type": "branch",
+            "children": {
+              "ShiftRecommendation": {
+                "type": "sensor",
+                "datatype": "string",
+                "allowed": [
+                  "NONE",
+                  "UP",
+                  "DOWN"
+                ],
+                "description": "Gear shift indicator."
+              }
+            },
+            "description": "LIVI overlay."
+          }
+        },
+        "description": "LIVI overlay."
+      }
+    },
+    "description": "LIVI overlay."
+  }
+}

@@ -140,25 +140,23 @@ impl Projection {
             }
             CpEvent::Metadata { id, event } => self.metadata(Link::Cp(id), event),
             CpEvent::Spawned { .. } => {
-                self.cp_telemetry.hydrate(&self.telemetry_seen, &self.cp);
+                self.cp_signals.hydrate(&self.signals_seen, &self.cp);
                 self.stream_volumes_to_phone();
             }
-            CpEvent::Climate { mut climate, .. } => {
-                climate.insert(SOURCE.into(), FROM_CARPLAY.into());
-                let _ = self.telemetry.send(serde_json::json!({ CLIMATE: climate }));
+            CpEvent::Climate { climate, .. } => {
+                self.cp_signals.phone_shows(&climate);
+                let _ = self.publish.send(serde_json::Value::Object(climate));
             }
             CpEvent::NotificationClosed { .. } => {
                 let _ = self
-                    .telemetry
-                    .send(serde_json::json!({ NOTIFICATION: { "open": false } }));
+                    .publish
+                    .send(serde_json::json!({
+                        livi_core_proto::vss::paths::Cabin::Infotainment::HMI::Notification::IsOpen: false
+                    }));
             }
             CpEvent::Volume { name, level, .. } => {
-                let to = if name == "volume" {
-                    &self.telemetry
-                } else {
-                    &self.settings
-                };
-                let _ = to.send(serde_json::json!({ name: level }));
+                let name = if name == "volume" { "huVolume" } else { name };
+                let _ = self.settings.send(serde_json::json!({ name: level }));
             }
             CpEvent::Cluster { id, choice } => {
                 if self.is_active(Link::Cp(id)) && self.follow_phone(choice) {

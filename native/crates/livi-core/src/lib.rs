@@ -69,8 +69,8 @@ pub use system::hwaddr::set_bt_mac;
 pub use system::power;
 pub use update::{Install, Installer};
 #[cfg(in_process)]
-pub use vehicle::telemetry::telemetry_from_host;
-pub use vehicle::telemetry_cli;
+pub use vehicle::api::publish_from_host;
+pub use vehicle::api_cli;
 
 pub enum Exit {
     Quit,
@@ -141,7 +141,8 @@ pub async fn run(
         now_playing: Default::default(),
         audio: None,
         video_playback: None,
-        telemetry: Default::default(),
+        signals: Default::default(),
+        gnss: Default::default(),
         navigation: Default::default(),
         system: livi_core_proto::state::System {
             start_page: start,
@@ -181,12 +182,30 @@ pub async fn run(
     tokio::spawn(core.clone().save_on_apply());
     tokio::spawn(system::wifi_options::follow(core.clone()));
     let (inside, inside_rx) = tokio::sync::mpsc::unbounded_channel();
-    tokio::spawn(vehicle::telemetry::run(core.clone(), inside_rx, saved));
+    let (outside, outside_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (phone, phone_rx) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(vehicle::api::run(
+        core.clone(),
+        vehicle::api::Sources {
+            inside: inside_rx,
+            outside: outside_rx,
+            phone: phone_rx,
+        },
+        saved,
+        user_data.join("api"),
+    ));
     tokio::spawn(gnss::run(core.clone(), inside.clone()));
     #[cfg(in_process)]
-    tokio::spawn(vehicle::telemetry::forward_host(inside.clone()));
+    tokio::spawn(vehicle::api::forward_host(inside.clone()));
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    tokio::spawn(vehicle::car_bridge::run(core.clone(), inside.clone()));
+    tokio::spawn(vehicle::car_bridge::run(core.clone(), outside.clone()));
+    #[cfg(feature = "kuksa")]
+    tokio::spawn(vehicle::kuksa::run(
+        core.clone(),
+        user_data.join("kuksa"),
+        outside.clone(),
+    ));
+    drop(outside);
     #[cfg(any(
         target_os = "linux",
         target_os = "macos",
@@ -256,7 +275,7 @@ pub async fn run(
         core.hub.clone(),
         quit.clone(),
         asks,
-        inside,
+        phone,
         settings,
         resume_radio,
         resume_media,

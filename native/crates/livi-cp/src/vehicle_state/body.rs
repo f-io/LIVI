@@ -5,12 +5,12 @@
 use super::*;
 
 pub(super) const SEATS: i64 = 1024;
-pub(super) const BELTS: [(&str, &str); 5] = [
-    ("frontLeft", "seat_front_left"),
-    ("frontRight", "seat_front_right"),
-    ("rearLeft", "seat_2ndRow_left"),
-    ("rearCenter", "seat_2ndRow_middle"),
-    ("rearRight", "seat_2ndRow_right"),
+pub(super) const BELTS: [&str; 5] = [
+    "seat_front_left",
+    "seat_front_right",
+    "seat_2ndRow_left",
+    "seat_2ndRow_middle",
+    "seat_2ndRow_right",
 ];
 pub(super) const LOCK_UNDEFINED: i64 = 0;
 pub(super) const LOCKED: i64 = 1;
@@ -96,7 +96,7 @@ pub(super) fn seats(heating: bool) -> Accessory {
             "seat_front_right",
         ));
     }
-    services.extend(BELTS.iter().enumerate().map(|(n, (_, key))| belt(n, key)));
+    services.extend(BELTS.iter().enumerate().map(|(n, key)| belt(n, key)));
     Accessory {
         name: "seats",
         iid: SEATS,
@@ -251,11 +251,11 @@ pub(super) fn trip_computer() -> Accessory {
     }
 }
 
-pub(super) const WHEELS: [(&str, &str); 4] = [
-    ("frontLeftKpa", "tire_front_left"),
-    ("frontRightKpa", "tire_front_right"),
-    ("rearLeftKpa", "tire_rear_left"),
-    ("rearRightKpa", "tire_rear_right"),
+pub(super) const WHEELS: [&str; 4] = [
+    "tire_front_left",
+    "tire_front_right",
+    "tire_rear_left",
+    "tire_rear_right",
 ];
 pub(super) const TIRES: i64 = 2048;
 pub(super) const PRESSURE_UNDEFINED: i64 = 0;
@@ -311,7 +311,7 @@ pub(super) fn tires() -> Accessory {
         services: WHEELS
             .iter()
             .enumerate()
-            .map(|(n, (_, key))| wheel(n, key))
+            .map(|(n, key)| wheel(n, key))
             .collect(),
     }
 }

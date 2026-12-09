@@ -4,7 +4,7 @@ LIVI's description of the Android Auto wire protocol, as protobuf definitions in
 
 Copyright (C) 2026 Lasse Heitgres, licensed under the GNU General Public License v3.0 or later.
 
-## Where it comes from
+## Origin
 
 The definitions are our own work, written from our analysis of the Android Auto app 17.6.663454:
 

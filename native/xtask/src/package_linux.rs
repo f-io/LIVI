@@ -23,7 +23,7 @@ const APPIMAGETOOL_SHA256: [(&str, &str); 2] = [
 
 const START: &str = r#"#!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-[ "$1" = telemetry ] && exec "$HERE/resources/core/livi-core" "$@"
+[ "$1" = api ] && exec "$HERE/resources/core/livi-core" "$@"
 export LIVI_RESOURCES="$HERE/resources"
 exec "$HERE/resources/core/livi-core"
 "#;

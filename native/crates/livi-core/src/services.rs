@@ -136,7 +136,7 @@ impl Services {
         hub: Arc<Hub>,
         quit: Arc<Notify>,
         mut asks: UiAsks,
-        telemetry: mpsc::UnboundedSender<serde_json::Value>,
+        publish: mpsc::UnboundedSender<serde_json::Value>,
         settings: mpsc::UnboundedSender<serde_json::Value>,
         resume_radio: Option<crate::radio::Band>,
         resume_media: Option<livi_core_proto::state::NowPlaying>,
@@ -374,7 +374,7 @@ impl Services {
             mirror_features,
             debug: helper::debug(&cfg),
             helper_restart,
-            telemetry,
+            publish,
             settings,
             video: video.clone(),
         };
@@ -453,7 +453,7 @@ struct CarPlay {
     mirror_features: Option<Arc<AtomicU64>>,
     debug: bool,
     helper_restart: Arc<Notify>,
-    telemetry: mpsc::UnboundedSender<serde_json::Value>,
+    publish: mpsc::UnboundedSender<serde_json::Value>,
     settings: mpsc::UnboundedSender<serde_json::Value>,
 }
 
@@ -546,7 +546,7 @@ impl CarPlay {
             aa_crop: aa_media.crop(),
             phone_io,
             phone_back,
-            telemetry: self.telemetry,
+            publish: self.publish,
             settings: self.settings,
             themes: self.user_data.join("themes"),
             mfi_chip: self.sockets.mfi_chip.clone(),

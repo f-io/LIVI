@@ -37,7 +37,8 @@ use crate::timing::ntp64_now;
 use crate::timing_sync::TimingSync;
 use crate::ui_sync;
 use crate::vehicle_state::{
-    self, Climate, Gauges, HistoryEntry, Lane, Notice, Radio, RadioCommand, VehicleState,
+    self, Climate, Gauges, HistoryEntry, Lane, Notice, Radio, RadioCommand, StreamLevels,
+    VehicleState,
 };
 use crate::video_playback;
 use crate::video_proxy::ProxyOffer;
@@ -212,6 +213,7 @@ pub enum StackCmd {
     PhoneBtMac(String),
     Climate(Climate),
     Gauges(Gauges),
+    StreamLevels(StreamLevels),
     Radio(Box<Radio>),
     RequestUi(String),
     VideoPlay(bool),
@@ -566,11 +568,13 @@ pub async fn run<M: Media>(
         let cfg = ctx.config.borrow();
         VehicleState::new(ctx.debug, &cfg.app_version, &cfg.app_build_date)
             .with_climate(cfg.vehicle_climate)
+            .with_right_hand_drive(cfg.info.right_hand_drive)
             .with_variant(&cfg.vehicle_variant)
             .with_engines(cfg.engines)
             .with_cluster_content(cfg.cluster_content.as_ref())
             .with_images(&cfg.images)
     };
+    let climate_shown = vehicle_state.climate();
     let appearance_setting = ctx.config.borrow().info.appearance_setting;
     let mut conn = Conn {
         ctx,
@@ -615,7 +619,7 @@ pub async fn run<M: Media>(
         notice_ready: false,
         notice_shown: false,
         select_closed_notice: false,
-        climate_reported: None,
+        climate_reported: climate_shown,
         volume_reported: None,
         vehicle_streams: Vec::new(),
         vehicle_in: None,

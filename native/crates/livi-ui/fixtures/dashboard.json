@@ -2,10 +2,15 @@
   "config": { "language": "en" },
   "sessions": { "active": null, "position": 0 },
   "nowPlaying": {},
-  "telemetry": {
-    "speedKph": 87, "rpm": 2400, "gear": "D", "turnSignal": "left",
-    "lights": true, "highBeam": false, "parkingBrake": false,
-    "ambientC": 14.3, "fuelPct": 64, "oilC": 92
+  "signals": {
+    "Vehicle.Speed": 87, "Vehicle.Powertrain.CombustionEngine.Speed": 2400,
+    "Vehicle.Powertrain.Transmission.SelectedGear": 127,
+    "Vehicle.Body.Lights.DirectionIndicator.Left.IsSignaling": true,
+    "Vehicle.Body.Lights.DirectionIndicator.Right.IsSignaling": false,
+    "Vehicle.Body.Lights.Beam.Low.IsOn": true, "Vehicle.Body.Lights.Beam.High.IsOn": false,
+    "Vehicle.Chassis.ParkingBrake.IsEngaged": false, "Vehicle.Exterior.AirTemperature": 14.3,
+    "Vehicle.Powertrain.FuelSystem.RelativeLevel": 64,
+    "Vehicle.Powertrain.CombustionEngine.EngineOil.Temperature": 92
   },
   "navigation": {
     "active": true, "maneuverType": 2, "turnSide": 0,

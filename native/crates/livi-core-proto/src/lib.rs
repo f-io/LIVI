@@ -3,6 +3,8 @@
 // Additional terms: see NOTICE
 
 pub mod aa_events;
+#[cfg(test)]
+mod api_doc;
 pub mod apply;
 pub mod config;
 pub mod features;
@@ -18,12 +20,12 @@ pub mod message;
 pub mod module;
 pub mod patch;
 pub mod runtime;
+pub mod signals;
 pub mod state;
-pub mod telemetry;
-#[cfg(test)]
-mod telemetry_doc;
 pub mod theme;
+pub mod units;
+pub mod vss;
 
-pub const PROTOCOL: u32 = 11;
+pub const PROTOCOL: u32 = 12;
 
 pub const LIFELINE_ENV: &str = "LIVI_LIFELINE";

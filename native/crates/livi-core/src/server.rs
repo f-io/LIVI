@@ -66,6 +66,7 @@ pub struct Core {
     pub quit_asked: AtomicBool,
     pub ui_path: watch::Sender<String>,
     pub open_page: broadcast::Sender<String>,
+    pub to_car: broadcast::Sender<livi_kuksa::Wish>,
     pub relaunch: std::sync::Mutex<Option<PathBuf>>,
     asks: UiSenders,
     uid: u32,
@@ -96,6 +97,7 @@ impl Core {
             relaunch: std::sync::Mutex::new(None),
             ui_path: watch::channel(String::new()).0,
             open_page: broadcast::channel(8).0,
+            to_car: broadcast::channel(64).0,
             asks,
             uid,
             mfi_dir: PathBuf::new(),
@@ -712,7 +714,8 @@ mod tests {
             now_playing: Default::default(),
             audio: None,
             video_playback: None,
-            telemetry: Default::default(),
+            signals: Default::default(),
+            gnss: Default::default(),
             navigation: Default::default(),
             system: Default::default(),
             devices: Default::default(),
@@ -949,7 +952,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_page_the_telemetry_asked_for_reaches_every_client() {
+    async fn a_page_the_api_asked_for_reaches_every_client() {
         let dir = TempDir::new();
         let (core, path) = start(&dir);
         let mut main = Peer::hello(&path).await;

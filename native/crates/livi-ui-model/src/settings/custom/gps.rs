@@ -3,6 +3,8 @@
 // Additional terms: see NOTICE
 
 use livi_base::time::civil_from_days;
+use livi_core_proto::signals::{Read, Snapshot};
+use livi_core_proto::vss::paths::CurrentLocation as loc;
 use serde_json::Value;
 
 use super::{info, mono};
@@ -71,8 +73,9 @@ pub fn utc_time(ms: f64) -> String {
 }
 
 pub fn info_rows(state: &Value, t: &Strings) -> Option<Vec<Row>> {
-    let gnss = state["telemetry"].get("gnss").filter(|g| g.is_object())?;
-    let fix = &state["telemetry"]["gps"];
+    let gnss = Some(&state["gnss"]).filter(|g| g.is_object())?;
+    let empty = Snapshot::new();
+    let fix = state["signals"].as_object().unwrap_or(&empty);
     let mut out = vec![info(
         t.t("settings.gpsStatus", "Status"),
         None,
@@ -151,25 +154,25 @@ pub fn info_rows(state: &Value, t: &Strings) -> Option<Vec<Row>> {
             .collect();
         out.push(mono(t.t("settings.gpsDop", "DOP (P/H/V)"), dop.join(" / ")));
     }
-    if let Some(a) = fix["accuracyM"].as_f64() {
+    if let Some(a) = fix.num(loc::HorizontalAccuracy) {
         out.push(mono(
             t.t("settings.gpsAccuracy", "Accuracy"),
             format!("± {a:.1} m"),
         ));
     }
-    if let (Some(lat), Some(lng)) = (fix["lat"].as_f64(), fix["lng"].as_f64()) {
+    if let (Some(lat), Some(lng)) = (fix.num(loc::Latitude), fix.num(loc::Longitude)) {
         out.push(mono(
             t.t("settings.gpsPosition", "Position"),
             format!("{lat:.6}, {lng:.6}"),
         ));
     }
-    if let Some(alt) = fix["alt"].as_f64() {
+    if let Some(alt) = fix.num(loc::Altitude) {
         out.push(mono(
             t.t("settings.gpsAltitude", "Altitude"),
             format!("{alt:.1} m"),
         ));
     }
-    if let Some(ms) = fix["speedMs"].as_f64() {
+    if let Some(ms) = fix.num(loc::Speed) {
         let mph = state["config"]["speedUnit"].as_str() == Some("mph");
         let kph = ms * 3.6;
         let (v, unit) = if mph {
@@ -212,7 +215,7 @@ fn word(t: &Strings, group: &str, v: &str) -> String {
 }
 
 pub fn hardware(state: &Value, t: &Strings) -> Vec<Row> {
-    let gnss = &state["telemetry"]["gnss"];
+    let gnss = &state["gnss"];
     let v = &gnss["version"];
     let mut out = Vec::new();
     if let Some(m) = v["model"].as_str() {
@@ -297,20 +300,36 @@ mod tests {
 
     #[test]
     fn constellations_count_used_over_visible() {
-        let s = json!({ "telemetry": { "gnss": {
+        let s = json!({ "gnss": {
             "connected": true, "fixQuality": "gps", "fixMode": "3d",
             "satellitesUsed": 1, "satellitesVisible": 2,
             "constellations": ["gps", "galileo"],
             "satellites": [
                 { "id": 1, "constellation": "gps", "used": true, "snr": 40 },
                 { "id": 2, "constellation": "gps", "used": false, "snr": 30 }
-            ] } } });
+            ] } });
         let rows = data(&s, &Strings::new("en"));
         let find = |l: &str| rows.iter().find(|r| r.label == l).map(|r| r.value.clone());
         assert_eq!(find("GPS").as_deref(), Some("1 / 2"));
         assert_eq!(find("Galileo").as_deref(), Some("0 / 0"));
         assert_eq!(find("Fix Mode").as_deref(), Some("3D"));
         assert_eq!(find("Signal").as_deref(), Some("35 dB-Hz · weak"));
+    }
+
+    #[test]
+    fn the_fix_reads_from_the_current_location() {
+        let s = json!({
+            "gnss": { "connected": true },
+            "signals": {
+                loc::Latitude: 53.551086, loc::Longitude: 9.993682,
+                loc::HorizontalAccuracy: 2.6, loc::Speed: 10.0
+            }
+        });
+        let rows = data(&s, &Strings::new("en"));
+        let find = |l: &str| rows.iter().find(|r| r.label == l).map(|r| r.value.clone());
+        assert_eq!(find("Position").as_deref(), Some("53.551086, 9.993682"));
+        assert_eq!(find("Accuracy").as_deref(), Some("± 2.6 m"));
+        assert_eq!(find("Speed").as_deref(), Some("36.0 km/h"));
     }
 
     #[test]

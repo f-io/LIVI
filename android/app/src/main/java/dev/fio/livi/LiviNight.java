@@ -72,6 +72,6 @@ final class LiviNight {
             return;
         }
         told = night;
-        LiviActivity.telemetry("{\"nightMode\":" + night + "}");
+        LiviActivity.publish("{\"Vehicle.Cabin.Infotainment.HMI.DayNightMode\":\"" + (night ? "NIGHT" : "DAY") + "\"}");
     }
 }
