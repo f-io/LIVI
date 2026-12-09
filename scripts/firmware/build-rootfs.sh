@@ -20,7 +20,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 log "assembling in $WORK"
-mkdir -p "$WORK"/{bin,sbin,lib,usr/{bin,sbin,lib},etc/init.d,dev,proc,sys,tmp,root,mnt}
+mkdir -p "$WORK"/{bin,sbin,lib,usr/{bin,sbin,lib},etc/init.d,dev,proc,sys,tmp,root,mnt,media}
 ln -s /proc/mounts "$WORK/etc/mtab"
 
 log "cp busybox + hostapd"

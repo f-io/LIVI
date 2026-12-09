@@ -24,6 +24,9 @@ board_start() {
     fi
     # Wired phones need the USB-A port as host
     for m in /sys/devices/platform/soc/4100000.usb/musb-hdrc.*/mode; do echo host > $m; done
+    mount -t tmpfs -o size=64k,mode=755 tmpfs /media
+    busybox mdev -s
+    busybox mdev -d
     home=/mnt/data
     mount -t jffs2 mtd:data $home || { home=/tmp/home; mkdir -p $home; echo "[livi] no data partition, settings stay in RAM"; }
     # 512 KB of data partition: state files and logs stay in RAM, else they fill it and pairings are not saved.
