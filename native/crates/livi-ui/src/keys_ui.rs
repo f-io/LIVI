@@ -414,6 +414,11 @@ fn apply(ui: &AppWindow, client: &Client, code: &str, outcome: Outcome) -> bool 
             }
             client.input(Input::Key { code, down: true });
         }
+        Outcome::ToProjection => {
+            ui.set_page(Page::Projection);
+            ui.invoke_page_chosen(Page::Projection);
+            TRAIL.with_borrow_mut(Vec::clear);
+        }
         Outcome::CycleSession => {
             client.act(Action::NextDevice);
             let name = livi_ui_model::overlay::cycled(&client.mirror().state);

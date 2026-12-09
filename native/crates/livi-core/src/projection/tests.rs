@@ -885,6 +885,18 @@ async fn a_named_navigation_key_moves_the_livi_ui_while_it_is_in_front() {
 }
 
 #[tokio::test]
+async fn a_named_home_behind_livi_opens_the_projection_in_the_ui() {
+    let mut rig = Rig::new();
+    rig.connect(1, false);
+    let mut keys = rig.p.ui_keys.subscribe();
+    rig.want(Front::Livi);
+    rig.drain();
+    rig.p.press_named("home");
+    assert_eq!(keys.try_recv().ok().as_deref(), Some("home"));
+    assert!(rig.drain().is_empty());
+}
+
+#[tokio::test]
 async fn next_device_goes_round_the_phones() {
     let mut rig = Rig::new();
     rig.connect(1, false);

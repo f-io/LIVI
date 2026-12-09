@@ -55,6 +55,7 @@ pub enum Outcome {
     Pass,
     Ignore,
     ToCore(String),
+    ToProjection,
     CycleSession,
     NavStep(i32),
     NavOpen { enter_main: bool },
@@ -187,6 +188,9 @@ pub fn decide(code: &str, ctx: Context, config: &Value) -> Outcome {
         if !text_entry && !number_entry && (in_projection || !navigation) {
             if name == "voiceAssistant" && ctx.repeat {
                 return Outcome::Ignore;
+            }
+            if name == "home" && !ctx.projection {
+                return Outcome::ToProjection;
             }
             return Outcome::ToCore(code.to_string());
         }
@@ -396,9 +400,17 @@ mod tests {
             Outcome::ToCore("KeyP".into())
         );
         assert_eq!(
-            decide("KeyH", ctx(Zone::Nav), &config()),
-            Outcome::ToCore("KeyH".into())
+            decide("KeyV", ctx(Zone::Nav), &config()),
+            Outcome::ToCore("KeyV".into())
         );
+    }
+
+    #[test]
+    fn home_in_a_livi_page_opens_the_projection() {
+        let mut c = ctx(Zone::Main);
+        assert_eq!(decide("KeyH", c, &config()), Outcome::ToProjection);
+        c.projection = true;
+        assert_eq!(decide("KeyH", c, &config()), Outcome::ToCore("KeyH".into()));
     }
 
     #[test]

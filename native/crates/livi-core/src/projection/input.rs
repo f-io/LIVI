@@ -93,10 +93,12 @@ impl Projection {
             println!("[core] the telemetry pressed {binding:?}, no key binding has that name");
             return;
         };
-        if key != Key::ClusterLayout
-            && !key.works_behind()
-            && self.front_main() != Front::Projection
-        {
+        let to_ui = match key {
+            Key::ClusterLayout => false,
+            Key::Home => !self.bindings.home.is_empty(),
+            _ => !key.works_behind(),
+        };
+        if to_ui && self.front_main() != Front::Projection {
             let _ = self.ui_keys.send(binding.to_string());
             return;
         }
