@@ -69,7 +69,7 @@ fn target_ms(cfg: &Config) -> Option<u32> {
 const SINK_NAME: &str = "audio-sink";
 const FRAME_BYTES: usize = 4;
 const OUT_RATE: u64 = 48_000;
-const SERVO_START_EXTRA_MS: f64 = 250.0;
+const SERVO_START_EXTRA_MS: f64 = 20.0;
 const SERVO_BAND_MS: f64 = 5.0;
 const SERVO_WEIGHT: f64 = 0.05;
 const SERVO_SECS: f64 = 5.0;
@@ -677,10 +677,18 @@ fn ring_ns(sink: &gst::Element) -> Option<u64> {
         let rate = u64::try_from((*ring).spec.info.rate)
             .ok()
             .filter(|r| *r > 0)?;
-        next.checked_sub(gst_audio::ffi::gst_audio_ring_buffer_samples_done(ring))? * 1_000_000_000
-            / rate
+        let pending = if writes_through(sink) {
+            u64::from(gst_audio::ffi::gst_audio_ring_buffer_delay(ring))
+        } else {
+            next.checked_sub(gst_audio::ffi::gst_audio_ring_buffer_samples_done(ring))?
+        };
+        pending * 1_000_000_000 / rate
     };
     Some(ring_ns)
+}
+
+fn writes_through(sink: &gst::Element) -> bool {
+    sink.factory().is_some_and(|f| f.name() == "pulsesink")
 }
 
 impl Drop for Player {
