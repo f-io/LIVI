@@ -131,6 +131,7 @@ public class LiviActivity extends NativeActivity {
             addPlane(OPEN_PLANES.keyAt(i), OPEN_PLANES.valueAt(i));
         }
         mediaSession = new LiviMedia(this);
+        LiviPlayback.start(this);
     }
 
     @Override
