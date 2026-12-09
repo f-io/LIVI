@@ -23,6 +23,14 @@ const VISUALIZER_INTERVAL_MS: u64 = 20;
 const URL_STATUS_INTERVAL_MS: u64 = 500;
 const CHUNK: usize = 65536;
 
+fn visualizer_interval_ms() -> u64 {
+    std::env::var("LIVI_SPECTRUM_FPS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|fps| (1..=1000).contains(fps))
+        .map_or(VISUALIZER_INTERVAL_MS, |fps| 1000 / fps)
+}
+
 struct SocketWire {
     sock: Arc<UnixStream>,
     write: Mutex<()>,
@@ -103,7 +111,7 @@ fn attach(sock: UnixStream, hung_up: impl Fn() + 'static) -> Vec<SourceId> {
 
     let visualizer_host = host.clone();
     sources.push(glib::timeout_add_local(
-        std::time::Duration::from_millis(VISUALIZER_INTERVAL_MS),
+        std::time::Duration::from_millis(visualizer_interval_ms()),
         move || {
             visualizer_host.borrow_mut().pump_visualizer();
             ControlFlow::Continue
