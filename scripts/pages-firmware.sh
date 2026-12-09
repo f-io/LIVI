@@ -107,6 +107,7 @@ tools() {
     [ "$(sha "$dir/$name")" = "$want" ] || { echo "$1/$name does not match its manifest" >&2; exit 1; }
     rm "$json"
     built=$(gh api "repos/$REPO/commits/$build" -q .commit.committer.date 2>/dev/null) || built=
+    built=${built:0:16} built=${built/T/ }
     mib=$(($(wc -c < "$dir/$name") / 1048576))
     rows+="<tr><td>$(platform "$platform")</td><td>$version ($build)</td><td>$built</td><td><a href=\"provision/$name\">$name</a></td><td>$mib MiB</td></tr>"
     echo "$1/provision: $name" >&2
@@ -132,7 +133,7 @@ firmware() {
     build=$(field "$dir/firmware.json" build)
     version="$(field "$dir/firmware.json" version) ($build)"
     built=$(gh api "repos/$REPO/commits/$build" -q .commit.committer.date 2>/dev/null) || built=
-    built=${built:0:10}
+    built=${built:0:16} built=${built/T/ }
     kib=$(($(field "$dir/firmware.json" size) / 1024))
     rows+="<tr><td>$target</td><td>$version</td><td>$built</td><td><a href=\"$target/$file\">$file</a></td><td>$kib KiB</td><td><a href=\"$target/firmware.json\">firmware.json</a></td></tr>"
     count=$((count + 1))
