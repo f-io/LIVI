@@ -10,7 +10,7 @@ pub fn set_offset(minutes: Option<i32>) {
     *OFFSET.lock().unwrap_or_else(|e| e.into_inner()) = minutes;
 }
 
-fn now() -> (i32, i32, bool) {
+fn now() -> (i32, i32) {
     // SAFETY: time accepts a null output pointer.
     let now = unsafe { libc::time(std::ptr::null_mut()) };
     let offset = *OFFSET.lock().unwrap_or_else(|e| e.into_inner());
@@ -26,20 +26,18 @@ fn now() -> (i32, i32, bool) {
             libc::localtime_r(&now, &mut tm);
         },
     }
-    (tm.tm_hour, tm.tm_min, tm.tm_sec % 2 == 0)
+    (tm.tm_hour, tm.tm_min)
 }
 
 pub fn now_text() -> String {
-    let (h, m, colon) = now();
-    let sep = if colon { ':' } else { ' ' };
-    format!("{h:02}{sep}{m:02}")
+    let (h, m) = now();
+    format!("{h:02}:{m:02}")
 }
 
 pub fn show(d: &crate::DashState<'_>) {
-    let (h, m, colon) = now();
+    let (h, m) = now();
     d.set_clock_h(format!("{h:02}").into());
     d.set_clock_m(format!("{m:02}").into());
-    d.set_colon(colon);
 }
 
 pub fn stamp() -> String {
