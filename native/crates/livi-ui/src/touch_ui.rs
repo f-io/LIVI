@@ -23,22 +23,15 @@ thread_local! {
 }
 
 fn picture(ui: &AppWindow, x: f64, y: f64) -> Option<(f64, f64)> {
-    let scale = f64::from(ui.window().scale_factor());
-    let (left, top) = (
-        f64::from(ui.get_content_left()) * scale,
-        f64::from(ui.get_content_top()) * scale,
-    );
-    let (ww, wh) = (
-        f64::from(ui.get_content_width()) * scale,
-        f64::from(ui.get_content_height()) * scale,
-    );
+    let size = ui.window().size();
+    let (ww, wh) = (f64::from(size.width), f64::from(size.height));
     let (sw, sh) = (
         f64::from(ui.get_stream_width().max(1)),
         f64::from(ui.get_stream_height().max(1)),
     );
     let pw = ww.min(wh * sw / sh);
     let ph = wh.min(ww * sh / sw);
-    let (lx, ly) = (x - left - (ww - pw) / 2.0, y - top - (wh - ph) / 2.0);
+    let (lx, ly) = (x - (ww - pw) / 2.0, y - (wh - ph) / 2.0);
     (pw > 0.0 && ph > 0.0 && (0.0..=pw).contains(&lx) && (0.0..=ph).contains(&ly))
         .then(|| (lx / pw, ly / ph))
 }
