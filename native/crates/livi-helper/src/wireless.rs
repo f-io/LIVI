@@ -216,7 +216,18 @@ fn android_auto_phone(aa: &AndroidAuto, state: Arc<HelperState>, fd: OwnedFd, ma
 fn offer() -> Option<Told> {
     let granted = GRANTED.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
     let ap_ip = livi_helper_stack::net::ipv4_of(&granted.iface)?.to_string();
-    let bssid = livi_helper_stack::net::wlan_mac(&granted.iface).unwrap_or_default();
+    let bssid = livi_helper_stack::net::wlan_mac(&granted.iface)
+        .or_else(|| {
+            livi_helper_stack::net::wlan_link_local(&granted.iface)
+                .and_then(|ll| livi_helper_stack::net::mac_from_link_local(&ll))
+        })
+        .unwrap_or_default();
+    if bssid.is_empty() {
+        println!(
+            "[aa] no BSSID for {}, the phone will refuse the network",
+            granted.iface
+        );
+    }
     let told = AaConfig {
         channel: Channel::of_freq(granted.frequency)?,
         ssid: granted.ssid,
