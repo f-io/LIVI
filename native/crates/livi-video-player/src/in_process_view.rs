@@ -3,7 +3,8 @@
 // Additional terms: see NOTICE
 
 use std::collections::HashMap;
-use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use gstreamer as gst;
@@ -19,10 +20,20 @@ pub trait Views: Send + Sync {
     fn close(&self, view: u64);
 }
 
-#[derive(Default)]
 struct Plane {
     sink: Option<gst::glib::WeakRef<gst::Element>>,
     window: usize,
+    drawn: Arc<AtomicBool>,
+}
+
+impl Default for Plane {
+    fn default() -> Self {
+        Self {
+            sink: None,
+            window: 0,
+            drawn: Arc::new(AtomicBool::new(true)),
+        }
+    }
 }
 
 static VIEWS: OnceLock<Box<dyn Views>> = OnceLock::new();
@@ -57,8 +68,14 @@ pub fn set_surface(view: u64, window: usize) {
         None => planes.entry(view).or_default(),
     };
     plane.window = window;
+    if window == 0 {
+        plane.drawn.store(false, Ordering::Relaxed);
+    }
     if let Some(sink) = plane.sink.as_ref().and_then(|s| s.upgrade()) {
         bind(&sink, window);
+    }
+    if window != 0 {
+        plane.drawn.store(true, Ordering::Relaxed);
     }
     SURFACED.notify_all();
 }
@@ -66,7 +83,21 @@ pub fn set_surface(view: u64, window: usize) {
 pub(crate) fn open(rank: i32, sink: &gst::Element) -> Option<u64> {
     let view = VIEWS.get()?.open(rank)?;
     let mut planes = planes();
-    planes.entry(view).or_default().sink = Some(sink.downgrade());
+    let plane = planes.entry(view).or_default();
+    plane.sink = Some(sink.downgrade());
+    let drawn = plane.drawn.clone();
+    if let Some(pad) = sink.static_pad("sink") {
+        pad.add_probe(
+            gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
+            move |_, _| {
+                if drawn.load(Ordering::Relaxed) {
+                    gst::PadProbeReturn::Ok
+                } else {
+                    gst::PadProbeReturn::Drop
+                }
+            },
+        );
+    }
     let (planes, _) = SURFACED
         .wait_timeout_while(planes, FIRST_SURFACE, |p| {
             p.get(&view).is_none_or(|p| p.window == 0)
