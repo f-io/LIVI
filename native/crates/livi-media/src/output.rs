@@ -938,6 +938,7 @@ mod tests {
             fed: false,
             paced: false,
             device: "sink".into(),
+            resend_port: 0,
         };
         let open = tokio::spawn({
             let gst = gst.clone();
@@ -945,10 +946,10 @@ mod tests {
         });
         let req = fake.next().await;
         assert_eq!(
-            &req.rest[..12],
-            &[1, 100, 0x80, 0xbb, 0, 0, 1, 0xe8, 3, 0, 0, 5]
+            &req.rest[..14],
+            &[1, 100, 0x80, 0xbb, 0, 0, 1, 0xe8, 3, 0, 0, 5, 0, 0]
         );
-        assert_eq!(&req.rest[44..], b"sink");
+        assert_eq!(&req.rest[46..], b"sink");
         fake.reply(REPLY_AUDIO_PORTS, req.id, &[0x10, 0x27, 0x11, 0x27])
             .await;
         assert_eq!(open.await.unwrap(), (req.id, 10000, 10001));

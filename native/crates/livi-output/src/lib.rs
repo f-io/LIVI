@@ -147,6 +147,7 @@ pub trait Outside: 'static {
         &self,
         key: [u8; 32],
         sink: Box<dyn AudioSink + Send>,
+        resend_port: u16,
     ) -> Option<(Self::AudioEars, u16, u16)>;
 
     type FeedEars;

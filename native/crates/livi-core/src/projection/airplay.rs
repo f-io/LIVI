@@ -294,6 +294,7 @@ fn audio_opts(
         fed: !realtime,
         paced: !realtime,
         device: String::new(),
+        resend_port: 0,
     }
 }
 

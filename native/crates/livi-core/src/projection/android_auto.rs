@@ -445,6 +445,7 @@ impl AaMedia for GstAaMedia {
                 .audio_output_device
                 .clone()
                 .unwrap_or_default(),
+            resend_port: 0,
         };
         let fallback = config_level(&self.state.borrow(), kind);
         let (gst, audio, opened) = (self.gst.clone(), self.audio.clone(), self.opened.clone());

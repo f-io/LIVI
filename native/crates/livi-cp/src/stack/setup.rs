@@ -262,6 +262,11 @@ impl<M: Media> Conn<M> {
             latency_ms: if latency_ms > 0 { latency_ms } else { 1000 },
             realtime: kind != STREAM_MAIN_HIGH_AUDIO,
             device,
+            resend_port: if kind == STREAM_MAIN_HIGH_AUDIO {
+                u16::try_from(int(sd.get("controlPort"))).unwrap_or(0)
+            } else {
+                0
+            },
         };
         let opened = self.ctx.media.open_audio(key, request).await;
         if self.audio_active {

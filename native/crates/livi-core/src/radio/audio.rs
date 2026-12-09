@@ -46,6 +46,7 @@ impl Audio {
             fed: true,
             paced: false,
             device,
+            resend_port: 0,
         };
         let (id, _, _) = gst.open_audio(&f.key, &opts).await;
         if id == 0 {

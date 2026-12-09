@@ -181,9 +181,10 @@ impl Outside for Gst {
         &self,
         key: [u8; 32],
         sink: Box<dyn AudioSink + Send>,
+        resend_port: u16,
     ) -> Option<(AudioEars, u16, u16)> {
         let stream = livi_audio::stream::AudioStream::new(key, sink);
-        match livi_audio::stream::receiver::AudioReceiver::new(stream) {
+        match livi_audio::stream::receiver::AudioReceiver::new(stream, resend_port) {
             Ok((r, data, control)) => Some((AudioEars(r), data, control)),
             Err(e) => {
                 eprintln!("[cp_audio] cannot listen: {e}");

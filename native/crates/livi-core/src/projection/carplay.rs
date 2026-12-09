@@ -125,6 +125,7 @@ impl Media for GstMedia {
             fed: false,
             paced: false,
             device: req.device,
+            resend_port: req.resend_port,
         };
         async move {
             let (id, data_port, control_port) = self.gst.open_audio(&key, &opts).await;

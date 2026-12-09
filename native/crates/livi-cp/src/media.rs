@@ -22,6 +22,7 @@ pub struct AudioRequest {
     pub latency_ms: u32,
     pub realtime: bool,
     pub device: String,
+    pub resend_port: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

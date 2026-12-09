@@ -12,6 +12,7 @@ impl<O: Outside> Host<O> {
             return;
         };
         let fed = open.fed;
+        let resend_port = open.resend_port;
         let cfg = AudioConfig {
             codec: open.codec,
             payload_type: open.payload_type,
@@ -48,7 +49,10 @@ impl<O: Outside> Host<O> {
         let (ears, data_port, control_port) = if fed {
             (None, 0, 0)
         } else {
-            match self.outside.listen_audio(cfg.key, Box::new(feed)) {
+            match self
+                .outside
+                .listen_audio(cfg.key, Box::new(feed), resend_port)
+            {
                 Some((ears, data, control)) => (Some(ears), data, control),
                 None => return,
             }

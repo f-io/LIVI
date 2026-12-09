@@ -371,6 +371,7 @@ impl Outside for Fake {
         &self,
         key: [u8; 32],
         sink: Box<dyn AudioSink + Send>,
+        _resend_port: u16,
     ) -> Option<(SharedAudioSink, u16, u16)> {
         if self.0.borrow().audio_deaf {
             return None;
@@ -465,6 +466,7 @@ mod feed_tests {
         v.push(2);
         v.extend_from_slice(&0u32.to_le_bytes());
         v.push(if fed { 2 } else { 0 });
+        v.extend_from_slice(&0u16.to_le_bytes());
         v.extend_from_slice(&[0u8; 32]);
         v
     }
@@ -1558,6 +1560,7 @@ fn audio_body(codec: u8, realtime: bool, device: &str) -> Vec<u8> {
     v.push(2);
     v.extend_from_slice(&1000u32.to_le_bytes());
     v.push(u8::from(realtime) | 4);
+    v.extend_from_slice(&0u16.to_le_bytes());
     v.extend_from_slice(&[5u8; 32]);
     v.extend_from_slice(device.as_bytes());
     v
@@ -1632,7 +1635,7 @@ fn the_codec_byte_picks_the_pipeline() {
 fn an_aac_raw_stream_takes_its_config_from_the_key_slot() {
     let mut f = Fixture::new();
     let mut body = audio_body(4, false, "");
-    body[12..17].copy_from_slice(&[4, 0x13, 0x14, 0x56, 0xe5]);
+    body[14..19].copy_from_slice(&[4, 0x13, 0x14, 0x56, 0xe5]);
 
     f.send(OP_AUDIO_OPEN, MUSIC, &body);
 
@@ -1646,7 +1649,7 @@ fn an_aac_raw_stream_takes_its_config_from_the_key_slot() {
 fn an_audio_message_short_of_the_key_opens_nothing() {
     let mut f = Fixture::new();
 
-    f.send(OP_AUDIO_OPEN, MUSIC, &audio_body(0, false, "")[..43]);
+    f.send(OP_AUDIO_OPEN, MUSIC, &audio_body(0, false, "")[..45]);
 
     assert!(f.replies().is_empty());
     assert!(f.world.0.borrow().speakers.is_empty());
