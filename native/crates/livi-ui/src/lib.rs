@@ -34,6 +34,7 @@ mod secondary;
 mod settings_ui;
 #[cfg(target_os = "macos")]
 mod shape_ui;
+mod spectrum_ui;
 mod touch_ui;
 mod video_ui;
 
@@ -52,7 +53,7 @@ pub use livi_core_proto::state::Protocol;
 use livi_core_proto::state::{Front, Screen, State};
 use serde_json::Value;
 use slint::platform::WindowEvent;
-use slint::{Color, Model, ModelRc, Timer, TimerMode, VecModel, Weak};
+use slint::{Color, ModelRc, Timer, TimerMode, VecModel, Weak};
 
 use crate::follow::{Follow, Update};
 use livi_ui_model::shell::{Look, Tab, dpi_scale, ui_scale, whole_scale};
@@ -77,8 +78,6 @@ thread_local! {
     static ZOOM: Cell<f32> = const { Cell::new(1.0) };
     static SCREEN_MM: Cell<Option<(u32, u32)>> = const { Cell::new(None) };
 }
-
-const BANDS: usize = 24;
 
 pub(crate) fn system_pick() -> bool {
     PICK.with_borrow(|p| p.as_ref().map(|pick| pick()).is_some())
@@ -267,14 +266,7 @@ fn apply(ui: &AppWindow, update: Update) {
             });
         }
         Update::Settings => render_settings(ui),
-        Update::Spectrum(bands) => {
-            let model = ui.get_bands();
-            for (i, v) in bands.into_iter().enumerate().take(model.row_count()) {
-                if model.row_data(i) != Some(v) {
-                    model.set_row_data(i, v);
-                }
-            }
-        }
+        Update::Spectrum(bands) => spectrum_ui::draw(ui, &bands),
         Update::Open(path) if interaction_ui::open() && ui.get_page() == Page::Interaction => {
             println!("[ui] {path} waits for the open question")
         }
@@ -652,7 +644,6 @@ pub fn run(
     slint::set_xdg_app_id(
         std::env::var("LIVI_OUTPUT_APP_ID").unwrap_or_else(|_| "dev.f-io.livi".into()),
     )?;
-    ui.set_bands(ModelRc::from(Rc::new(VecModel::from(vec![0.0f32; BANDS]))));
     ui.set_clock(clock::now_text().into());
     clock::show(&ui.global::<DashState>());
 

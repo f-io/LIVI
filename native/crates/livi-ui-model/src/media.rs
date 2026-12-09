@@ -74,7 +74,8 @@ impl Playback {
         playing: bool,
         now: Instant,
     ) {
-        if track != self.track {
+        let new_track = track != self.track;
+        if new_track {
             self.track = track.to_string();
             self.last_fraction = 0.0;
             self.last_elapsed = 0.0;
@@ -90,7 +91,8 @@ impl Playback {
             self.last_progress = Some(now);
             self.stalled = false;
         }
-        if self.seek_until.is_none_or(|until| now >= until) {
+        let fresh = progressed || resumed || !playing || new_track || self.at.is_none();
+        if fresh && self.seek_until.is_none_or(|until| now >= until) {
             self.live = elapsed_ms.unwrap_or(0.0);
             self.at = Some(now);
         }
@@ -410,6 +412,18 @@ mod tests {
         let s = p.tick(at(t0, 3_500));
         assert!(!s.playing, "no progress for 3 s is a stall");
         assert!((s.elapsed_ms - 1_000.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_repeated_position_keeps_the_time_running() {
+        let t0 = Instant::now();
+        let mut p = Playback::default();
+        p.update("a", 60_000.0, Some(1_000.0), true, t0);
+        p.tick(at(t0, 400));
+        p.update("a", 60_000.0, Some(1_000.0), true, at(t0, 500));
+        assert!((p.tick(at(t0, 800)).elapsed_ms - 1_800.0).abs() < 1.0);
+        p.update("a", 60_000.0, Some(1_000.0), false, at(t0, 900));
+        assert!((p.tick(at(t0, 1_000)).elapsed_ms - 1_000.0).abs() < 1.0);
     }
 
     #[test]

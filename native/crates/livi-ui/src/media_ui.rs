@@ -25,6 +25,7 @@ const PICK_HOLD: Duration = Duration::from_millis(6000);
 #[derive(Default)]
 struct Live {
     playback: Playback,
+    track: Playback,
     session: Option<String>,
     duration_ms: f64,
     radios: Option<Radios>,
@@ -62,12 +63,29 @@ fn rgb([r, g, b]: [u8; 3]) -> Color {
     Color::from_rgb_u8(r, g, b)
 }
 
+fn whole_seconds(ms: f64) -> f32 {
+    ((ms / 1000.0).floor() * 1000.0) as f32
+}
+
+fn whole_pixels(ui: &AppWindow, progress: f32) -> f32 {
+    let size = ui.window().size();
+    let steps = size.width.max(size.height).max(1) as f32;
+    (progress * steps).round() / steps
+}
+
 fn tick(ui: &AppWindow) {
     let now = Instant::now();
+    let d = ui.global::<DabState>();
+    let tracks = matches!(d.get_view(), MediaSource::Cd | MediaSource::Files);
     let (keep, emit) = LIVE.with_borrow_mut(|l| {
         let shown = l.playback.tick(now);
-        ui.set_progress(shown.progress);
-        ui.set_elapsed_ms(shown.elapsed_ms as f32);
+        if tracks {
+            let track = l.track.tick(now);
+            d.set_track_progress(whole_pixels(ui, track.progress));
+            d.set_track_elapsed_ms(whole_seconds(track.elapsed_ms));
+        }
+        ui.set_progress(whole_pixels(ui, shown.progress));
+        ui.set_elapsed_ms(whole_seconds(shown.elapsed_ms));
         ui.set_playing(shown.playing);
         let radio_playing = l.radio_guess.shown(l.radio_playing, now);
         ui.global::<DabState>().set_playing(radio_playing);
@@ -83,6 +101,7 @@ fn tick(ui: &AppWindow) {
             media
         });
         let keep = l.playback.running()
+            || (tracks && l.track.running())
             || l.playback.guessing(now)
             || l.radio_guess.pending(now)
             || l.picked.is_some();
@@ -305,18 +324,37 @@ fn pick(files: bool, cd: Action, file: Action) -> Action {
 fn render_track(ui: &AppWindow) {
     let d = ui.global::<DabState>();
     let files = d.get_view() == MediaSource::Files;
-    let (t, art) = LIVE.with_borrow(|l| {
+    let (t, progress, art) = LIVE.with_borrow_mut(|l| {
         let t = shown_track(l, files);
+        let key = if files {
+            l.files.file.clone().unwrap_or_default()
+        } else {
+            l.cd.track.to_string()
+        };
+        let now = Instant::now();
+        l.track.update(
+            &key,
+            f64::from(t.duration_ms),
+            Some(f64::from(t.elapsed_ms)),
+            t.playing,
+            now,
+        );
+        let shown = l.track.tick(now);
+        let t = Track {
+            elapsed_ms: shown.elapsed_ms as u32,
+            ..t
+        };
         let art = l
             .track_art
             .as_ref()
             .filter(|a| a.0 == t.player)
             .map(|a| a.1.clone());
-        (t, art)
+        (t, shown.progress, art)
     });
     d.set_track_active(t.active);
     d.set_track_playing(t.playing);
-    d.set_track_elapsed_ms(t.elapsed_ms as f32);
+    d.set_track_progress(whole_pixels(ui, progress));
+    d.set_track_elapsed_ms(whole_seconds(f64::from(t.elapsed_ms)));
     d.set_track_total_ms(t.duration_ms as f32);
     d.set_track_shuffle(t.shuffle);
     d.set_track_repeat(match t.repeat {
@@ -328,6 +366,7 @@ fn render_track(ui: &AppWindow) {
     if let Some(art) = art {
         d.set_track_art(Image::from_rgba8(art));
     }
+    tick(ui);
 }
 
 fn icon(s: &Source) -> Image {
@@ -832,8 +871,15 @@ pub fn wire(ui: &AppWindow, client: &Client) {
             let view = weak.upgrade().map(|ui| ui.global::<DabState>().get_view());
             if let Some(view @ (MediaSource::Cd | MediaSource::Files)) = view {
                 let files = view == MediaSource::Files;
-                let total = LIVE.with_borrow(|l| shown_track(l, files).duration_ms);
-                let ms = (f64::from(total) * f64::from(f)).round() as u32;
+                let ms = LIVE.with_borrow_mut(|l| {
+                    let total = f64::from(shown_track(l, files).duration_ms);
+                    let ms = total * f64::from(f);
+                    l.track.seek(ms, Instant::now());
+                    ms.round() as u32
+                });
+                if let Some(ui) = weak.upgrade() {
+                    tick(&ui);
+                }
                 return c.act(pick(files, Action::CdSeek { ms }, Action::FilesSeek { ms }));
             }
             let position = LIVE.with_borrow_mut(|l| {

@@ -55,8 +55,8 @@ export component Progress inherits Rectangle {
                 border-radius: root.bar-height / 1.6;
                 clip: true;
                 background: Theme.track;
-                drop-shadow-blur: root.focused ? 8px : 0;
-                drop-shadow-color: Theme.highlight.with-alpha(0.35);
+                drop-shadow-blur: 8px;
+                drop-shadow-color: root.focused ? Theme.highlight.with-alpha(0.35) : transparent;
                 Rectangle {
                     x: 0;
                     width: parent.width * root.shown;
@@ -135,7 +135,6 @@ component PhonePlayer inherits Rectangle {
     in property <bool> shuffle;
     in property <int> repeat;
     in-out property <bool> show-spectrum;
-    in property <[float]> bands;
     callback play-pause();
     callback prev();
     callback next();
@@ -238,7 +237,6 @@ component PhonePlayer inherits Rectangle {
                             y: self.x + (parent.height - 2 * self.x) * 0.075;
                             width: parent.width - 2 * self.x;
                             height: (parent.height - 2 * self.x) * 0.85;
-                            bands: root.bands;
                         }
                         TouchArea {
                             clicked => {
@@ -294,7 +292,6 @@ export component MediaPage inherits Rectangle {
     in property <float> total-ms;
     in property <bool> can-seek;
     in-out property <bool> show-spectrum;
-    in property <[float]> bands;
     callback play-pause();
     callback prev();
     callback next();
@@ -340,7 +337,7 @@ export component MediaPage inherits Rectangle {
         placeholder: DabState.source-icon;
         has-placeholder: root.tracks-shown;
         playing: root.line-shown ? DabState.line-playing : root.tracks-shown ? DabState.track-playing : root.playing;
-        progress: root.tracks-shown ? (DabState.track-total-ms > 0 ? DabState.track-elapsed-ms / DabState.track-total-ms : 0) : root.line-shown ? 0 : root.progress;
+        progress: root.tracks-shown ? DabState.track-progress : root.line-shown ? 0 : root.progress;
         elapsed-ms: root.tracks-shown ? DabState.track-elapsed-ms : root.line-shown ? 0 : root.elapsed-ms;
         total-ms: root.tracks-shown ? DabState.track-total-ms : root.line-shown ? 0 : root.total-ms;
         can-seek: root.tracks-shown ? DabState.track-active && DabState.track-total-ms > 0 : !root.line-shown && root.can-seek;
@@ -350,7 +347,6 @@ export component MediaPage inherits Rectangle {
         shuffle-toggle => { DabState.track-shuffle-toggle(); }
         repeat-cycle => { DabState.track-repeat-cycle(); }
         show-spectrum <=> root.show-spectrum;
-        bands: root.bands;
         play-pause => { root.play-pause(); }
         prev => { root.prev(); }
         next => { root.next(); }
@@ -363,7 +359,6 @@ export component MediaPage inherits Rectangle {
         focus-base: root.base;
         tabs-h: root.tabs-h;
         show-spectrum <=> root.show-spectrum;
-        bands: root.bands;
         spectrum-changed(on) => { root.spectrum-changed(on); }
     }
     header := SourceHeader {

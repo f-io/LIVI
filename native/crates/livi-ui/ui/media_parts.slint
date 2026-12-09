@@ -78,14 +78,18 @@ export component RoundButton inherits Rectangle {
     }
 }
 
+export global SpectrumState {
+    in-out property <length> width;
+    in-out property <length> height;
+    in property <image> bars;
+}
+
 export component Spectrum inherits Rectangle {
-    in property <[float]> bands;
 
     property <float> spec-w: root.width / 1px;
     property <float> font: min(16, floor(spec-w / 12));
     property <bool> labels: font >= 9;
     property <length> usable-h: round((root.height - (labels ? (font + 4) * 1px : 0)) / 1phx) * 1phx;
-    property <length> bar-w: root.width / 24;
     property <float> char-w: font * 0.56;
     property <float> gap: font * 0.5;
     property <bool> show-10k: spec-w * 0.1 >= char-w * 1.5 + char-w * 3 + gap;
@@ -94,12 +98,23 @@ export component Spectrum inherits Rectangle {
         return (log(freq, 10) - log(20, 10)) / (log(20000, 10) - log(20, 10));
     }
 
-    for b[i] in root.bands: Rectangle {
-        x: i * root.bar-w;
-        y: root.usable-h - self.height;
-        width: root.bar-w * 0.8;
-        height: round(root.usable-h * b / 1phx) * 1phx;
-        background: Theme.highlight;
+    init => {
+        SpectrumState.width = root.width;
+        SpectrumState.height = root.usable-h;
+    }
+    changed width => {
+        SpectrumState.width = root.width;
+    }
+    changed usable-h => {
+        SpectrumState.height = root.usable-h;
+    }
+    Image {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.usable-h;
+        source: SpectrumState.bars;
+        image-fit: fill;
     }
     if root.labels: Text {
         x: 0;

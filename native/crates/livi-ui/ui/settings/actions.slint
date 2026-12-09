@@ -23,8 +23,8 @@ export component RowButton inherits Rectangle {
     background: root.filled ? Theme.primary : (root.lit ? Theme.primary.with-alpha(0.08) : transparent);
     border-width: root.filled ? 0 : 1px;
     border-color: Theme.primary.with-alpha(0.5);
-    drop-shadow-blur: root.filled && root.lit ? 16px : 0;
-    drop-shadow-color: Theme.highlight.with-alpha(0.55);
+    drop-shadow-blur: 16px;
+    drop-shadow-color: root.filled && root.lit ? Theme.highlight.with-alpha(0.55) : transparent;
     Rectangle {
         border-radius: 4px;
         border-width: root.lit ? 2px : 0;

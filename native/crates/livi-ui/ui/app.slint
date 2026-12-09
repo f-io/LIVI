@@ -10,6 +10,7 @@ import { Theme, Ui } from "theme.slint";
 import { Focus, FocusZone } from "focus.slint";
 import { Nav, Page, PhoneState, TabData } from "nav.slint";
 import { MediaPage, MediaSource, MediaText, Press, DabState, StationData, SourceData } from "media.slint";
+import { SpectrumState } from "media_parts.slint";
 import { ProjectionPage, TouchPhase } from "projection.slint";
 import { VideoControls, VideoHeld } from "video_controls.slint";
 import { SettingsView, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData } from "settings/view.slint";
@@ -20,7 +21,7 @@ import { TouchCalibration, TouchCalibrationState } from "touch_calibration.slint
 import { Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow } from "keyboard.slint";
 import { InteractionPage, InteractionState, InteractionChoice } from "interaction.slint";
 
-export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData, MediaSource, MediaText, Press, DabState, StationData, SourceData, Band, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice }
+export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SpectrumState, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData, MediaSource, MediaText, Press, DabState, StationData, SourceData, Band, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice }
 
 export component AppWindow inherits Window {
     in-out property <Page> page: Page.media;
@@ -57,7 +58,6 @@ export component AppWindow inherits Window {
     in property <float> total-ms;
     in property <bool> can-seek;
     in-out property <bool> show-spectrum;
-    in property <[float]> bands;
 
     callback page-chosen(Page);
     callback touch(TouchPhase, float, float);
@@ -226,7 +226,6 @@ export component AppWindow inherits Window {
                 total-ms: root.total-ms;
                 can-seek: root.can-seek;
                 show-spectrum <=> root.show-spectrum;
-                bands: root.bands;
                 play-pause => { root.play-pause(); }
                 prev => { root.prev(); }
                 next => { root.next(); }
