@@ -52,7 +52,19 @@ pub fn promote(label: &str) {
     param.sched_priority = 10;
     // SAFETY: param is a valid sched_param for the calling thread.
     let rc = unsafe { libc::pthread_setschedparam(libc::pthread_self(), libc::SCHED_FIFO, &param) };
-    if rc != 0 {
+    if rc != 0 && !raise_nice() {
         eprintln!("[audio] {label}: real-time priority denied (rc={rc}), normal priority");
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn raise_nice() -> bool {
+    const AUDIO_NICE: libc::c_int = -19;
+    // SAFETY: gettid has no preconditions, and setpriority only changes the calling thread.
+    unsafe { libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as libc::id_t, AUDIO_NICE) == 0 }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
+fn raise_nice() -> bool {
+    false
 }
