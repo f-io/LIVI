@@ -48,7 +48,7 @@ gst_deps() {
 
   gst_fetch "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz" "$TOP/ffmpeg-$FFMPEG_VER.tar.xz" "$FFMPEG_SHA"
   tar -xJf "$TOP/ffmpeg-$FFMPEG_VER.tar.xz" -C "$src"
-  log "ffmpeg $FFMPEG_VER (aac, alac)"
+  log "ffmpeg $FFMPEG_VER (aac, alac, mp3)"
   # Only AirPlay's audio: the video decodes in the VE through v4l2codecs.
   (cd "$src/ffmpeg-$FFMPEG_VER" && ./configure --prefix="$GST_PREFIX" --enable-cross-compile --arch=riscv64 \
     --target-os=linux --cc="$cc" --ar="${CROSS_COMPILE}ar" --ranlib="${CROSS_COMPILE}ranlib" \
@@ -56,7 +56,7 @@ gst_deps() {
     --extra-cflags="-ffunction-sections -fdata-sections" --extra-ldflags=-static --enable-static --disable-shared \
     --enable-small --disable-debug --disable-programs --disable-doc --disable-network --disable-everything \
     --disable-autodetect --disable-swscale --disable-swresample --disable-postproc --disable-avdevice \
-    --disable-rvv --disable-iconv --enable-decoder=aac,alac >/dev/null \
+    --disable-rvv --disable-iconv --enable-decoder=aac,alac,mp3float >/dev/null \
     && make -j"$JOBS" >/dev/null && make install >/dev/null)
 }
 
@@ -102,13 +102,14 @@ EOF
       -Dtests=disabled -Dexamples=disabled -Ddoc=disabled -Dintrospection=disabled -Dnls=disabled -Dorc=disabled \
       -Dtools=disabled -Dgst-full=enabled -Dgst-full-target-type=static_library \
       -Dgst-full-libraries=app,video,codecparsers,allocators,audio,pbutils,tag,rtp,controller -Dgst-full-plugins="*" \
-      "-Dgst-full-elements=rtp:rtpmp4gdepay,rtpopusdepay,rtpopuspay;rtpmanager:rtpjitterbuffer;alsa:alsasink,alsasrc;audioparsers:aacparse;video4linux2:v4l2src" \
+      "-Dgst-full-elements=rtp:rtpmp4gdepay,rtpopusdepay,rtpopuspay;rtpmanager:rtpjitterbuffer;alsa:alsasink,alsasrc;audioparsers:aacparse,mpegaudioparse;video4linux2:v4l2src;playback:playbin3,uridecodebin3,urisourcebin,decodebin3,parsebin;id3demux:id3demux;isomp4:qtdemux" \
       -Dgst-full-device-providers=video4linux2:v4l2deviceprovider \
       -Dgstreamer:check=disabled -Dgstreamer:ptp-helper=disabled -Dgstreamer:libunwind=disabled -Dgstreamer:libdw=disabled \
-      -Dgst-plugins-base:app=enabled -Dgst-plugins-base:typefind=enabled \
+      -Dgst-plugins-base:app=enabled -Dgst-plugins-base:typefind=enabled -Dgst-plugins-base:playback=enabled \
       -Dgst-plugins-base:audioconvert=enabled -Dgst-plugins-base:audioresample=enabled \
       -Dgst-plugins-base:volume=enabled -Dgst-plugins-base:alsa=enabled -Dgst-plugins-base:opus=enabled \
       -Dgst-plugins-good:audioparsers=enabled -Dgst-plugins-good:level=enabled \
+      -Dgst-plugins-good:id3demux=enabled -Dgst-plugins-good:isomp4=enabled \
       -Dgst-plugins-good:rtp=enabled -Dgst-plugins-good:rtpmanager=enabled \
       -Dgst-plugins-good:v4l2=enabled -Dgst-plugins-good:v4l2-probe=false \
       -Dgst-plugins-bad:faad=enabled -Dgst-plugins-bad:videoparsers=enabled -Dgst-plugins-bad:v4l2codecs=enabled \
