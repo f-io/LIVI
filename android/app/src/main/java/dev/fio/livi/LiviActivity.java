@@ -58,8 +58,10 @@ public class LiviActivity extends NativeActivity {
     private static final int PICK_REQUEST = 3;
     private static final String INSTALLED = "dev.fio.livi.INSTALLED";
 
+    private static final SparseArray<double[]> OPEN_PLANES = new SparseArray<>();
+    private static final AtomicInteger LAST_PLANE = new AtomicInteger();
+
     private final SparseArray<SurfaceView> planes = new SparseArray<>();
-    private final AtomicInteger lastPlane = new AtomicInteger();
     private FrameLayout stage;
     private volatile boolean kiosk;
     private LiviMedia mediaSession;
@@ -125,6 +127,9 @@ public class LiviActivity extends NativeActivity {
         });
         addContentView(stage, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        for (int i = 0; i < OPEN_PLANES.size(); i++) {
+            addPlane(OPEN_PLANES.keyAt(i), OPEN_PLANES.valueAt(i));
+        }
         mediaSession = new LiviMedia(this);
     }
 
@@ -139,40 +144,51 @@ public class LiviActivity extends NativeActivity {
     }
 
     private int plane(int rank) {
-        int id = lastPlane.incrementAndGet();
+        int id = LAST_PLANE.incrementAndGet();
         runOnUiThread(() -> {
-            SurfaceView view = new SurfaceView(this);
-            view.setTag(new double[] {rank, 0, 0, 0, 0, 0, 0});
-            view.setZOrderMediaOverlay(rank > 0);
-            view.getHolder().addCallback(new SurfaceHolder.Callback() {
-                @Override
-                public void surfaceCreated(SurfaceHolder holder) {
-                    reveal(view);
-                }
-
-                @Override
-                public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-                    surface(id, holder.getSurface());
-                }
-
-                @Override
-                public void surfaceDestroyed(SurfaceHolder holder) {
-                    surface(id, null);
-                }
-            });
-            int at = 0;
-            while (at < stage.getChildCount() && ((double[]) stage.getChildAt(at).getTag())[0] <= rank) {
-                at++;
-            }
-            stage.addView(view, at, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            planes.put(id, view);
+            double[] at = {rank, 0, 0, 0, 0, 0, 0, 1};
+            OPEN_PLANES.put(id, at);
+            addPlane(id, at);
         });
         return id;
     }
 
+    private void addPlane(int id, double[] at) {
+        SurfaceView view = new SurfaceView(this);
+        view.setTag(at);
+        view.setAlpha((float) at[7]);
+        view.setZOrderMediaOverlay(at[0] > 0);
+        view.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder holder) {
+                reveal(view);
+            }
+
+            @Override
+            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                surface(id, holder.getSurface());
+            }
+
+            @Override
+            public void surfaceDestroyed(SurfaceHolder holder) {
+                surface(id, null);
+            }
+        });
+        int index = 0;
+        while (index < stage.getChildCount() && ((double[]) stage.getChildAt(index).getTag())[0] <= at[0]) {
+            index++;
+        }
+        stage.addView(view, index, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        planes.put(id, view);
+    }
+
     private void planeShown(int id, boolean shown) {
         runOnUiThread(() -> {
+            double[] at = OPEN_PLANES.get(id);
+            if (at != null) {
+                at[7] = shown ? 1 : 0;
+            }
             SurfaceView view = planes.get(id);
             if (view != null) {
                 view.setAlpha(shown ? 1f : 0f);
@@ -190,23 +206,26 @@ public class LiviActivity extends NativeActivity {
 
     private void planePlace(int id, double cropL, double cropT, double visW, double visH, double tierW, double tierH) {
         runOnUiThread(() -> {
-            SurfaceView view = planes.get(id);
-            if (view == null) {
+            double[] at = OPEN_PLANES.get(id);
+            if (at == null) {
                 return;
             }
-            double[] at = (double[]) view.getTag();
             at[1] = cropL;
             at[2] = cropT;
             at[3] = visW;
             at[4] = visH;
             at[5] = tierW;
             at[6] = tierH;
-            place(view);
+            SurfaceView view = planes.get(id);
+            if (view != null) {
+                place(view);
+            }
         });
     }
 
     private void planeGone(int id) {
         runOnUiThread(() -> {
+            OPEN_PLANES.remove(id);
             SurfaceView view = planes.get(id);
             if (view != null) {
                 planes.remove(id);
