@@ -1,7 +1,7 @@
 {
-  "version": "10.7.0",
-  "build": "1112df2",
+  "version": "10.8.0",
+  "build": "1420649",
   "file": "livi-link-imx6ull-rtl8822cs.lfwb",
-  "size": 4666537,
-  "sha256": "7aa1e26fe18f572da2d868d44e26ee6de7fda7b7de2073467be060727c65a3f0"
+  "size": 4668265,
+  "sha256": "5c0fbd0e71bfdcfc18a495b629242169481e32d89b019a9dbe41ac3e83eb3616"
 }

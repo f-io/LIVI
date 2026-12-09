@@ -14,6 +14,15 @@ for f in $(git diff --cached --name-only --diff-filter=ACMR -- '*.rs' '*.slint' 
   fi
 done
 
+if [ -n "$(git diff --cached --name-only -- 'native/Cargo.toml' 'native/**/Cargo.toml')" ]; then
+  if ! git diff --quiet -- native/Cargo.lock; then
+    echo "cargo: native/Cargo.lock has unstaged changes, stage it and commit again." >&2
+    exit 1
+  fi
+  (cd "$root/native" && cargo update --workspace --quiet)
+  git add "$root/native/Cargo.lock"
+fi
+
 staged=$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs')
 [ -z "$staged" ] && exit 0
 
