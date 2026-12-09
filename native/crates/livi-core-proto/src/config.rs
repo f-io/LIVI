@@ -29,6 +29,8 @@ pub struct Config {
     pub country: String,
     pub bind_shell: bool,
     pub pairing_enabled: bool,
+    pub kuksa_uri: String,
+    pub kuksa_signals: std::collections::BTreeMap<String, String>,
 
     pub car_play_source_version: String,
     pub car_play_mfi_power_gpio: i32,
@@ -718,6 +720,8 @@ pub fn defaults() -> Config {
         country: "DE".into(),
         bind_shell: false,
         pairing_enabled: true,
+        kuksa_uri: String::new(),
+        kuksa_signals: Default::default(),
         car_play_source_version: "950.7.1".into(),
         car_play_mfi_power_gpio: -1,
         car_play_mfi_files: String::new(),
@@ -1012,7 +1016,7 @@ mod tests {
     }
 
     #[test]
-    fn names_from_telemetry_match_in_any_case() {
+    fn names_from_the_api_match_in_any_case() {
         assert_eq!(
             CarType::from_name(" hybriddiesel "),
             Some(CarType::HybridDiesel)

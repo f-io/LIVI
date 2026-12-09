@@ -81,6 +81,7 @@ livi-helper = { path = "crates/livi-helper", default-features = false }
 livi-helper-stack = { path = "crates/livi-helper-stack", default-features = false }
 livi-helperd = { path = "crates/livi-helperd", default-features = false }
 livi-hfp = { path = "crates/livi-hfp" }
+livi-kuksa = { path = "crates/livi-kuksa" }
 livi-link-ap = { path = "crates/livi-link-ap" }
 livi-link-hci = { path = "crates/livi-link-hci" }
 livi-link-host = { path = "crates/livi-link-host" }

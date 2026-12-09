@@ -19,7 +19,7 @@ const WIFI_PASSWORD_MAX: usize = 63;
 
 const PAGES: [(&str, &str, &str); 6] = [
     ("/", "Home", "settings.startPageHome"),
-    ("/telemetry", "Telemetry", "settings.startPageTelemetry"),
+    ("/dashboard", "Dashboard", "settings.startPageDashboard"),
     ("/media", "Media", "settings.startPageMedia"),
     ("/camera", "Camera", "settings.startPageCamera"),
     ("/settings", "Settings", "settings.startPageSettings"),

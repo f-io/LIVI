@@ -16,7 +16,8 @@
     "assets",
     "native/vendor",
     "native/crates/livi-ui/fixtures",
-    "native/crates/**/*vectors.json"
+    "native/crates/**/*vectors.json",
+    "native/crates/livi-core-proto/vss/vss-*.json"
   ],
   "plugins": [
     "npm:@dprint/json@0.25.2",

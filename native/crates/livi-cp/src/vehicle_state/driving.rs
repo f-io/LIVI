@@ -176,25 +176,19 @@ pub(super) fn drive_state() -> Accessory {
 
 const NO_MODE: i64 = 0;
 
-pub(super) fn transmission(gear: &serde_json::Value, reverse: bool) -> Option<(i64, i64)> {
+pub(super) fn transmission(gear: Gear) -> (i64, i64) {
     let letter = |c: u8| i64::from(c);
-    if reverse {
-        return Some((letter(b'R'), 0));
+    match gear {
+        Gear::Park => (letter(b'P'), 0),
+        Gear::Reverse(1) => (letter(b'R'), 0),
+        Gear::Reverse(n) => (letter(b'R'), i64::from(n)),
+        Gear::Neutral => (letter(b'N'), 0),
+        Gear::Drive(n) => (letter(b'D'), n.map_or(0, i64::from)),
+        Gear::Sport(n) => (letter(b'S'), n.map_or(0, i64::from)),
+        Gear::Winter(n) => (letter(b'W'), n.map_or(0, i64::from)),
+        Gear::Forward(n) => (NO_MODE, i64::from(n)),
+        Gear::Manual(n) => (letter(b'M'), i64::from(n)),
     }
-    if let Some(n) = gear.as_i64() {
-        return Some(match n {
-            ..0 => (letter(b'R'), 0),
-            0 => (letter(b'N'), 0),
-            n => (NO_MODE, n.min(MAX_GEAR)),
-        });
-    }
-    let name = gear.as_str()?.trim().to_ascii_uppercase();
-    let mode = *name.as_bytes().first()?;
-    if !b"PRNDSM".contains(&mode) {
-        return None;
-    }
-    let position = name[1..].parse::<i64>().unwrap_or(0).clamp(0, MAX_GEAR);
-    Some((letter(mode), position))
 }
 
 pub(super) const TURN_SIGNALS: i64 = 4610;
@@ -245,13 +239,13 @@ fn alert(iid: i64, kind: i64, name: &'static str) -> Characteristic {
     car(iid, kind, name, Format::Uint8, Value::Int(SIGNAL_OFF)).up_to(PROXIMITY_CRITICAL)
 }
 
-pub(super) const CLOSURES: [(&str, &str); 6] = [
-    ("frontLeft", "door_front_left"),
-    ("frontRight", "door_front_right"),
-    ("rearLeft", "door_rear_left"),
-    ("rearRight", "door_rear_right"),
-    ("hood", "hood"),
-    ("trunk", "trunk"),
+pub(super) const CLOSURES: [&str; 6] = [
+    "door_front_left",
+    "door_front_right",
+    "door_rear_left",
+    "door_rear_right",
+    "hood",
+    "trunk",
 ];
 const CLOSURE_ACCESSORY: i64 = 4864;
 pub(super) const LATCHED: bool = true;
@@ -287,7 +281,7 @@ pub(super) fn closures() -> Accessory {
         services: CLOSURES
             .iter()
             .enumerate()
-            .map(|(n, (_, key))| closure(n, key))
+            .map(|(n, key)| closure(n, key))
             .collect(),
     }
 }

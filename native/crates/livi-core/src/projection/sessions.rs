@@ -349,7 +349,7 @@ impl Projection {
         let sessions = Sessions {
             active,
             video,
-            held: !self.cp_telemetry.video_allowed()
+            held: !self.cp_signals.video_allowed()
                 && (self.local_video.is_some() || video && active == Some(Protocol::Airplay)),
             position: position.map_or(0, |i| i as u32 + 1),
             total: self.sessions.len() as u32,

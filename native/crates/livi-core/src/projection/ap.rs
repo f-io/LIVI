@@ -52,11 +52,15 @@ impl Projection {
                 peer,
                 remote,
             } => {
+                let wired = peer
+                    .local
+                    .is_some_and(|local| crate::system::hwaddr::usb_phone(&local));
                 if let Some(controller) = peer.controller_id.as_deref() {
                     self.devices.registry.note_airplay(
                         controller,
                         peer.name.as_deref(),
                         peer.model.as_deref(),
+                        wired,
                     );
                 }
                 self.ap_peers.insert(
@@ -67,7 +71,12 @@ impl Projection {
                         remote,
                     },
                 );
-                let index = self.upsert(Link::Ap(id), Transport::Wifi, &Ids::default());
+                let transport = if wired {
+                    Transport::Usb
+                } else {
+                    Transport::Wifi
+                };
+                let index = self.upsert(Link::Ap(id), transport, &Ids::default());
                 println!("[core] airplay is session #{index}");
                 self.auto_activate(index);
                 self.publish();
@@ -172,7 +181,14 @@ impl Projection {
                     ),
                     model: peer.and_then(|p| p.model.clone()),
                     protocol: Some(Protocol::Airplay),
-                    last_transport: Some("wifi".into()),
+                    last_transport: Some(
+                        if s.transport == Transport::Usb {
+                            "usb"
+                        } else {
+                            "wifi"
+                        }
+                        .into(),
+                    ),
                     status: if s.active {
                         DeviceStatus::Active
                     } else {

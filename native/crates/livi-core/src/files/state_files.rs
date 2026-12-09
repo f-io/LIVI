@@ -8,7 +8,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use livi_base::fs::{SHARED, write_atomic};
 use livi_base::time::civil_from_days;
+use livi_core_proto::signals::{self, Read};
 use livi_core_proto::state::State;
+use livi_core_proto::vss::{self, paths as p};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
@@ -16,7 +18,8 @@ use tokio::sync::watch;
 use crate::files::status_file::{self, Activity};
 use crate::radio::Band;
 use crate::server::Core;
-use crate::vehicle::telemetry::CLIMATE;
+
+static CLIMATE: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(climate_paths);
 
 pub const DIR: &str = "state";
 const MOVED: [&str; 5] = [
@@ -41,12 +44,12 @@ const STATUS: Kind = Kind {
 };
 const CLIMATE_FILE: Kind = Kind {
     name: "climate.json",
-    version: 1,
+    version: 2,
     pace: QUICK,
 };
 const GPS: Kind = Kind {
     name: "gps.json",
-    version: 3,
+    version: 4,
     pace: Duration::from_secs(1),
 };
 const MEDIA: Kind = Kind {
@@ -61,7 +64,7 @@ const NAVIGATION: Kind = Kind {
 };
 const VEHICLE: Kind = Kind {
     name: "vehicle.json",
-    version: 1,
+    version: 2,
     pace: Duration::from_secs(1),
 };
 #[cfg(all(usb_host, feature = "sdr"))]
@@ -96,38 +99,52 @@ pub fn save_sdr(user_data: &Path, sdr: &Sdr) {
     );
 }
 
-pub const KEPT_WHILE_PARKED: [&str; 10] = [
-    "fuelPct",
-    "rangeKm",
-    "rangeFuelKm",
-    "rangeElectricKm",
-    "consumptionAvgLPer100Km",
-    "odometerKm",
-    "odometerTripKm",
-    "batteryLevelKwh",
-    "batteryCapacityKwh",
-    "tirePressure",
+pub const KEPT_WHILE_PARKED: [&str; 15] = [
+    p::Powertrain::FuelSystem::RelativeLevel,
+    p::Powertrain::TractionBattery::StateOfCharge::Displayed,
+    p::Powertrain::Range,
+    p::Powertrain::FuelSystem::Range,
+    p::Powertrain::TractionBattery::Range,
+    p::Powertrain::FuelSystem::AverageConsumption,
+    p::TraveledDistance,
+    p::TripMeterReading,
+    p::Powertrain::TractionBattery::StateOfCharge::CurrentEnergy,
+    p::Powertrain::TractionBattery::NetCapacity,
+    signals::TIRES[0],
+    signals::TIRES[1],
+    signals::TIRES[2],
+    signals::TIRES[3],
+    p::Exterior::AirTemperature,
 ];
 
-fn kept_value(v: &Value) -> Option<Value> {
-    match v {
-        Value::Number(_) => Some(v.clone()),
-        Value::Object(fields) => {
-            let numbers: Map<String, Value> = fields
-                .iter()
-                .filter(|(_, n)| n.is_number())
-                .map(|(k, n)| (k.clone(), n.clone()))
-                .collect();
-            (!numbers.is_empty()).then_some(Value::Object(numbers))
-        }
-        _ => None,
-    }
+const FIX: [&str; 5] = [
+    p::CurrentLocation::Latitude,
+    p::CurrentLocation::Longitude,
+    p::CurrentLocation::Altitude,
+    p::CurrentLocation::Heading,
+    p::CurrentLocation::Timestamp,
+];
+
+fn kept_of(fields: &Map<String, Value>, kept: &[&str]) -> Map<String, Value> {
+    kept.iter()
+        .filter_map(|k| Some(((*k).to_string(), fields.get(*k)?.clone())))
+        .filter(|(k, v)| !v.is_null() && vss::check(k, v).is_ok())
+        .collect()
 }
 
-fn kept_of(fields: &Map<String, Value>) -> Map<String, Value> {
-    KEPT_WHILE_PARKED
-        .iter()
-        .filter_map(|k| Some(((*k).to_string(), kept_value(fields.get(*k)?)?)))
+fn fix_of(fields: &Map<String, Value>) -> Option<Map<String, Value>> {
+    let fix = kept_of(fields, &FIX);
+    let (lat, lng) = (fix.num(FIX[0])?, fix.num(FIX[1])?);
+    let valid = (-90.0..=90.0).contains(&lat)
+        && (-180.0..=180.0).contains(&lng)
+        && !(lat == 0.0 && lng == 0.0);
+    valid.then_some(fix)
+}
+
+fn climate_paths() -> Vec<String> {
+    livi_cp::vehicle_state::default_climate()
+        .keys()
+        .cloned()
         .collect()
 }
 
@@ -202,12 +219,16 @@ impl Writer {
 }
 
 fn climate_of(state: &State) -> Option<Value> {
-    state.telemetry.get(CLIMATE).cloned()
+    let climate: Map<String, Value> = CLIMATE
+        .iter()
+        .filter_map(|k| Some((k.clone(), state.signals.get(k)?.clone())))
+        .collect();
+    (!climate.is_empty()).then_some(Value::Object(climate))
 }
 
 fn gps_of(state: &State) -> Option<Value> {
-    let fix = state.telemetry.get("gps").cloned();
-    let mut receiver = state.telemetry.get("gnss").cloned();
+    let fix = fix_of(&state.signals).map(Value::Object);
+    let mut receiver = (!state.gnss.is_null()).then(|| state.gnss.clone());
     if let Some(Value::Object(fields)) = &mut receiver {
         fields.remove("satellites");
     }
@@ -215,7 +236,7 @@ fn gps_of(state: &State) -> Option<Value> {
 }
 
 fn vehicle_of(state: &State) -> Option<Value> {
-    let kept = kept_of(&state.telemetry);
+    let kept = kept_of(&state.signals, &KEPT_WHILE_PARKED);
     (!kept.is_empty()).then_some(Value::Object(kept))
 }
 
@@ -344,14 +365,20 @@ pub fn saved(user_data: &Path) -> Saved {
         Value::Object(fields) => Some(fields),
         _ => None,
     };
-    let gps = payload_of(user_data, &GPS).and_then(|mut p| p.get_mut("fix").map(Value::take));
+    let gps = payload_of(user_data, &GPS).and_then(|mut f| f.get_mut("fix").map(Value::take));
     let vehicle = object(payload_of(user_data, &VEHICLE))
-        .map(|v| kept_of(&v))
+        .map(|v| kept_of(&v, &KEPT_WHILE_PARKED))
         .filter(|v| !v.is_empty());
+    let climate = object(payload_of(user_data, &CLIMATE_FILE))
+        .map(|c| {
+            let kept: Vec<&str> = CLIMATE.iter().map(String::as_str).collect();
+            kept_of(&c, &kept)
+        })
+        .filter(|c| !c.is_empty());
     let status = payload_of(user_data, &STATUS).unwrap_or(Value::Null);
     Saved {
-        climate: object(payload_of(user_data, &CLIMATE_FILE)),
-        gps: object(gps),
+        climate,
+        gps: object(gps).as_ref().and_then(fix_of),
         vehicle,
         ui_path: status["ui"]["path"]
             .as_str()
@@ -374,7 +401,11 @@ mod tests {
     use crate::files::config_file::defaults;
     use crate::files::config_file::tests::TempDir;
 
-    fn state(telemetry: Value) -> State {
+    fn state(signals: Value) -> State {
+        with_gnss(signals, Value::Null)
+    }
+
+    fn with_gnss(signals: Value, gnss: Value) -> State {
         State {
             front: PerScreen {
                 main: Front::Livi,
@@ -385,7 +416,8 @@ mod tests {
             now_playing: Default::default(),
             audio: None,
             video_playback: None,
-            telemetry: telemetry.as_object().cloned().unwrap_or_default(),
+            signals: signals.as_object().cloned().unwrap_or_default(),
+            gnss,
             navigation: Default::default(),
             system: Default::default(),
             devices: Default::default(),
@@ -430,20 +462,29 @@ mod tests {
         let mut writer = Writer::new(&dir.0, &CLIMATE_FILE);
         writer.offer(None::<Value>).await;
         assert!(!dir.0.join(DIR).exists());
-        writer.offer(Some(json!({ "auto": true }))).await;
+        writer
+            .offer(Some(json!({ p::Cabin::HVAC::IsAuto: true })))
+            .await;
         let first = read(&dir, "climate.json");
         assert_eq!(
             (&first["version"], &first["payload"]),
-            (&json!(1), &json!({ "auto": true }))
+            (&json!(2), &json!({ p::Cabin::HVAC::IsAuto: true }))
         );
         std::fs::remove_file(dir.0.join(DIR).join("climate.json")).unwrap();
-        writer.offer(Some(json!({ "auto": true }))).await;
+        writer
+            .offer(Some(json!({ p::Cabin::HVAC::IsAuto: true })))
+            .await;
         assert!(
             !dir.0.join(DIR).join("climate.json").exists(),
             "the same payload is not rewritten"
         );
-        writer.offer(Some(json!({ "auto": false }))).await;
-        assert_eq!(read(&dir, "climate.json")["payload"]["auto"], false);
+        writer
+            .offer(Some(json!({ p::Cabin::HVAC::IsAuto: false })))
+            .await;
+        assert_eq!(
+            read(&dir, "climate.json")["payload"][p::Cabin::HVAC::IsAuto],
+            false
+        );
     }
 
     #[test]
@@ -454,20 +495,30 @@ mod tests {
         assert_eq!(media_of(&empty), None, "nothing played keeps the last one");
         assert_eq!(navigation_of(&empty).unwrap()["active"], Value::Null);
 
-        let full = state(json!({
-            "climate": { "auto": true, "source": "carplay" },
-            "gps": { "lat": 48.1, "lng": 11.5 },
-            "gnss": { "connected": true, "satellites": [{ "id": 4 }] }
-        }));
+        let full = with_gnss(
+            json!({
+                p::Cabin::HVAC::IsAuto: true,
+                p::Speed: 50,
+                FIX[0]: 48.1,
+                FIX[1]: 11.5,
+            }),
+            json!({ "connected": true, "satellites": [{ "id": 4 }] }),
+        );
         assert_eq!(
             climate_of(&full),
-            Some(json!({ "auto": true, "source": "carplay" }))
+            Some(json!({ p::Cabin::HVAC::IsAuto: true }))
         );
         assert_eq!(
             gps_of(&full),
-            Some(json!({ "fix": { "lat": 48.1, "lng": 11.5 }, "receiver": { "connected": true } }))
+            Some(json!({
+                "fix": { FIX[0]: 48.1, FIX[1]: 11.5 },
+                "receiver": { "connected": true }
+            }))
         );
-        let receiver_only = state(json!({ "gnss": { "connected": false } }));
+        let receiver_only = with_gnss(
+            json!({ FIX[0]: 0.0, FIX[1]: 0.0 }),
+            json!({ "connected": false }),
+        );
         assert_eq!(gps_of(&receiver_only).unwrap()["fix"], Value::Null);
     }
 
@@ -478,21 +529,29 @@ mod tests {
         let at = UNIX_EPOCH;
         write(
             &dir.0.join(DIR).join("climate.json"),
-            &render(1, &json!({ "auto": false }), at),
+            &render(
+                2,
+                &json!({ p::Cabin::HVAC::IsAuto: false, "auto": true }),
+                at,
+            ),
         );
-        let gps = json!({ "fix": { "lat": 48.1, "lng": 11.5 }, "receiver": null });
-        write(&dir.0.join(DIR).join("gps.json"), &render(3, &gps, at));
+        let gps = json!({ "fix": { FIX[0]: 48.1, FIX[1]: 11.5 }, "receiver": null });
+        write(&dir.0.join(DIR).join("gps.json"), &render(4, &gps, at));
         let back = saved(&dir.0);
         assert_eq!(
             back.climate.map(Value::Object),
-            Some(json!({ "auto": false }))
+            Some(json!({ p::Cabin::HVAC::IsAuto: false }))
         );
         assert_eq!(
             back.gps.map(Value::Object),
-            Some(json!({ "lat": 48.1, "lng": 11.5 }))
+            Some(json!({ FIX[0]: 48.1, FIX[1]: 11.5 }))
         );
 
-        write(&dir.0.join(DIR).join("gps.json"), &render(2, &gps, at));
+        let nowhere = json!({ "fix": { FIX[0]: 0.0, FIX[1]: 0.0 } });
+        write(&dir.0.join(DIR).join("gps.json"), &render(4, &nowhere, at));
+        assert_eq!(saved(&dir.0).gps, None, "0,0 is no fix");
+
+        write(&dir.0.join(DIR).join("gps.json"), &render(3, &gps, at));
         std::fs::write(dir.0.join(DIR).join("climate.json"), "{ broken").unwrap();
         assert_eq!(
             saved(&dir.0),
@@ -501,7 +560,7 @@ mod tests {
         );
         write(
             &dir.0.join(DIR).join("climate.json"),
-            &render(1, &json!([1]), at),
+            &render(2, &json!([1]), at),
         );
         assert_eq!(saved(&dir.0).climate, None);
     }
@@ -548,18 +607,23 @@ mod tests {
 
     #[test]
     fn the_vehicle_file_keeps_what_a_parked_car_keeps() {
-        assert_eq!(vehicle_of(&state(json!({ "speedKph": 50 }))), None);
+        assert_eq!(vehicle_of(&state(json!({ p::Speed: 50 }))), None);
         let driving = state(json!({
-            "fuelPct": 42,
-            "rangeKm": 380.5,
-            "odometerKm": 123456,
-            "speedKph": 50,
-            "consumptionLPer100Km": 7.6,
-            "batteryCapacityKwh": "77"
+            p::Powertrain::FuelSystem::RelativeLevel: 42,
+            p::Powertrain::Range: 380_500,
+            p::TraveledDistance: 123_456_000,
+            p::Speed: 50,
+            signals::TIRES[0]: 240,
+            p::Powertrain::CombustionEngine::Speed: 900
         }));
         assert_eq!(
             vehicle_of(&driving),
-            Some(json!({ "fuelPct": 42, "rangeKm": 380.5, "odometerKm": 123456 }))
+            Some(json!({
+                p::Powertrain::FuelSystem::RelativeLevel: 42,
+                p::Powertrain::Range: 380_500,
+                p::TraveledDistance: 123_456_000,
+                signals::TIRES[0]: 240
+            }))
         );
     }
 
@@ -567,34 +631,27 @@ mod tests {
     fn the_next_start_reads_the_vehicle_back() {
         let dir = TempDir::new();
         let path = dir.0.join(DIR).join("vehicle.json");
-        let left = json!({ "fuelPct": 42, "odometerKm": 123456, "rpm": 900, "rangeKm": null });
-        write(&path, &render(1, &left, UNIX_EPOCH));
+        let left = json!({
+            p::Powertrain::FuelSystem::RelativeLevel: 42,
+            p::TraveledDistance: 123_456_000,
+            p::Powertrain::CombustionEngine::Speed: 900,
+            p::Powertrain::Range: null,
+            signals::TIRES[1]: "low"
+        });
+        write(&path, &render(2, &left, UNIX_EPOCH));
         assert_eq!(
             saved(&dir.0).vehicle.map(Value::Object),
-            Some(json!({ "fuelPct": 42, "odometerKm": 123456 }))
+            Some(json!({
+                p::Powertrain::FuelSystem::RelativeLevel: 42,
+                p::TraveledDistance: 123_456_000
+            }))
         );
 
-        write(&path, &render(1, &json!({ "rpm": 900 }), UNIX_EPOCH));
+        let rpm = json!({ p::Powertrain::CombustionEngine::Speed: 900 });
+        write(&path, &render(2, &rpm, UNIX_EPOCH));
         assert_eq!(saved(&dir.0).vehicle, None, "nothing kept counts as none");
-        write(&path, &render(2, &left, UNIX_EPOCH));
+        write(&path, &render(1, &left, UNIX_EPOCH));
         assert_eq!(saved(&dir.0).vehicle, None);
-    }
-
-    #[test]
-    fn tire_pressures_are_kept_as_a_block_of_numbers() {
-        let parked = state(json!({
-            "tirePressure": { "frontLeftKpa": 240, "rearLeftKpa": "low" },
-            "climate": { "auto": true }
-        }));
-        assert_eq!(
-            vehicle_of(&parked),
-            Some(json!({ "tirePressure": { "frontLeftKpa": 240 } }))
-        );
-        assert_eq!(
-            vehicle_of(&state(json!({ "tirePressure": { "rearLeftKpa": "low" } }))),
-            None
-        );
-        assert_eq!(vehicle_of(&state(json!({ "tirePressure": [240] }))), None);
     }
 
     #[test]

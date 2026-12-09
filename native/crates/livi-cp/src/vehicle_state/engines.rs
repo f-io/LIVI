@@ -93,12 +93,12 @@ pub(super) const LOW: i64 = 1;
 pub(super) const CRITICAL_LOW: i64 = 2;
 pub(super) const CRITICAL_LOW_PCT: f64 = 5.0;
 pub(super) const POWER_STATES: [&str; 6] = [
-    "normal",
-    "inactive",
-    "eco",
-    "boostUnavailable",
-    "boostAvailable",
-    "boost",
+    "NORMAL",
+    "INACTIVE",
+    "ECO",
+    "BOOST_UNAVAILABLE",
+    "BOOST_AVAILABLE",
+    "BOOST",
 ];
 const POWER_LIMITS: (f64, f64) = (-100.0, 300.0);
 
@@ -251,7 +251,8 @@ pub(super) fn high_voltage_battery() -> Accessory {
 
 pub(super) const CHARGE_PORT: i64 = 6658;
 pub(super) const CHARGE_POWER: i64 = 6660;
-pub(super) const PORT_SIDES: [(&str, i64); 3] = [("none", 0), ("right", 2), ("left", 4)];
+pub(super) const PORT_NONE: i64 = 0;
+pub(super) const PORT_SIDES: [(&str, i64); 2] = [("RIGHT", 2), ("LEFT", 4)];
 
 pub(super) fn charging() -> Accessory {
     use Format::*;

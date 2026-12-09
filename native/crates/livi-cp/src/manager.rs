@@ -17,7 +17,7 @@ use crate::helper_sock::Feed;
 use crate::media::Media;
 use crate::net::{host_of, norm_host};
 use crate::stack::{self, AudioProfile, ScreenCodec, StackCmd, StackCtx, StackEvent, Surface};
-use crate::vehicle_state::{Climate, Gauges, Radio, RadioCommand};
+use crate::vehicle_state::{Climate, Gauges, Radio, RadioCommand, StreamLevels};
 
 const RESTART_FIRST: Duration = Duration::from_millis(500);
 const RESTART_EVERY: Duration = Duration::from_millis(1000);
@@ -159,6 +159,7 @@ pub enum CpCmd {
     Climate(Climate),
     Notification(Option<crate::vehicle_state::Notice>),
     Gauges(Gauges),
+    StreamLevels(StreamLevels),
     Radio(Box<Radio>),
     DropSessions,
     Close { id: SessionId },
@@ -1019,6 +1020,11 @@ impl<M: Media> Manager<M> {
             CpCmd::Gauges(gauges) => {
                 for s in self.sessions.values() {
                     s.send(StackCmd::Gauges(gauges.clone()));
+                }
+            }
+            CpCmd::StreamLevels(levels) => {
+                for s in self.sessions.values() {
+                    s.send(StackCmd::StreamLevels(levels));
                 }
             }
             CpCmd::Radio(radio) => {

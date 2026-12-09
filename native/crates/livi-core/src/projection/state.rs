@@ -91,7 +91,7 @@ impl Projection {
         }
     }
 
-    pub(super) fn on_state(&mut self, cfg: Config, telemetry: Map<String, Value>) {
+    pub(super) fn on_state(&mut self, cfg: Config, signals: Map<String, Value>) {
         let camera = self.reverse_camera();
         if cfg != self.config_seen {
             self.on_config(&cfg);
@@ -107,17 +107,19 @@ impl Projection {
             }
             self.apply_when_idle();
         }
-        if telemetry != self.telemetry_seen {
-            let allowed = self.cp_telemetry.video_allowed();
-            self.cp_telemetry
-                .follow(&self.telemetry_seen, &telemetry, &self.cp);
-            self.aa_telemetry
-                .follow(&self.telemetry_seen, &telemetry, &self.aa);
-            if let Some(reversing) = reversing(&telemetry) {
+        if signals != self.signals_seen {
+            self.aa_signals.left_hand_drive =
+                self.config_seen.hand == livi_core_proto::config::HandDriveType::Lhd;
+            let allowed = self.cp_signals.video_allowed();
+            self.cp_signals
+                .follow(&self.signals_seen, &signals, &self.cp);
+            self.aa_signals
+                .follow(&self.signals_seen, &signals, &self.aa);
+            if let Some(reversing) = reversing(&signals) {
                 self.reversing = reversing;
             }
-            self.telemetry_seen = telemetry;
-            if self.cp_telemetry.video_allowed() != allowed {
+            self.signals_seen = signals;
+            if self.cp_signals.video_allowed() != allowed {
                 self.publish();
             }
         }

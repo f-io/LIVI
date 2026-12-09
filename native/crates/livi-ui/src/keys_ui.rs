@@ -492,13 +492,13 @@ fn context(ui: &AppWindow, repeat: bool) -> Context {
         editing: f.get_editing(),
         projection: page == Page::Projection,
         streaming: ui.get_phone() == PhoneState::Streaming,
-        telemetry: page == Page::Telemetry,
+        dashboard: page == Page::Dashboard,
         settings_depth: if page == Page::Settings {
             crate::settings_ui::depth()
         } else {
             0
         },
-        first: if page == Page::Telemetry {
+        first: if page == Page::Dashboard {
             ui.global::<DashState>().get_page_index() <= 0
         } else {
             f.get_main_index() <= 0

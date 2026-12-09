@@ -29,6 +29,7 @@ use livi_cp::hid::{KnobState, media_button, telephony_button};
 use livi_cp::manager::{CallPhase, CpCmd, CpEvent, CpHandle, HelperPresence, Presence, SessionId};
 use livi_cp::stack::{AudioKind, StackCmd, Touch};
 use livi_cp::ui_sync::{self, Appearance, PhoneChoice};
+use livi_cp::vehicle_state::StreamLevels;
 use livi_media::output::OutputEvent;
 use livi_media::planes::{ClusterPlanes, Crop, MainPlane};
 use livi_output_proto::{PLANE_AIRPLAY, PLANE_MAIN};
@@ -41,9 +42,8 @@ use crate::files::status_file::Activity;
 use crate::helper;
 use crate::hub::Hub;
 use crate::update::UpdateAsk;
-use crate::vehicle::aa_telemetry::{self, AaTelemetry};
-use crate::vehicle::cp_telemetry::{CpTelemetry, FROM_CARPLAY};
-use crate::vehicle::telemetry::{CLIMATE, NOTIFICATION, SOURCE};
+use crate::vehicle::aa_signals::AaSignals;
+use crate::vehicle::cp_signals::CpSignals;
 use hands_free::{Back, HandsFree, Io};
 use theme_catalog::ThemeId;
 
@@ -342,13 +342,9 @@ fn named(b: &KeyBindings, binding: &str) -> Option<Key> {
         .map(|(_, _, key)| key)
 }
 
-fn reversing(telemetry: &Map<String, Value>) -> Option<bool> {
-    match telemetry.get("reverse").and_then(Value::as_bool) {
-        Some(reverse) => Some(reverse),
-        None => telemetry
-            .get("gear")
-            .map(|g| aa_telemetry::gear(Some(g), None) == Some(aa_telemetry::REVERSE)),
-    }
+fn reversing(signals: &Map<String, Value>) -> Option<bool> {
+    livi_core_proto::signals::gear(signals)
+        .map(|g| matches!(g, livi_core_proto::signals::Gear::Reverse(_)))
 }
 
 pub fn start_page(cfg: &Config, last: Option<&str>, source: Option<&str>) -> String {
@@ -402,7 +398,7 @@ pub struct Drivers {
     pub aa_crop: watch::Receiver<Option<Crop>>,
     pub phone_io: mpsc::UnboundedSender<Io>,
     pub phone_back: mpsc::UnboundedReceiver<Back>,
-    pub telemetry: mpsc::UnboundedSender<Value>,
+    pub publish: mpsc::UnboundedSender<Value>,
     pub settings: mpsc::UnboundedSender<Value>,
     pub themes: PathBuf,
     pub mfi_chip: PathBuf,
@@ -416,7 +412,7 @@ pub struct Projection {
     aa_crop: watch::Receiver<Option<Crop>>,
     phone_io: mpsc::UnboundedSender<Io>,
     phone_back: Option<mpsc::UnboundedReceiver<Back>>,
-    telemetry: mpsc::UnboundedSender<Value>,
+    publish: mpsc::UnboundedSender<Value>,
     settings: mpsc::UnboundedSender<Value>,
     hands_free: HandsFree,
     aa_spawned: HashMap<AaId, (bool, Option<String>)>,
@@ -436,12 +432,12 @@ pub struct Projection {
     attention: Option<(Attention, Front)>,
     bindings: KeyBindings,
     config_seen: Config,
-    telemetry_seen: Map<String, Value>,
+    signals_seen: Map<String, Value>,
     reversing: bool,
     local_video: Option<VideoPlayback>,
     camera_found: bool,
-    cp_telemetry: CpTelemetry,
-    aa_telemetry: AaTelemetry,
+    cp_signals: CpSignals,
+    aa_signals: AaSignals,
     bye: Option<oneshot::Sender<()>>,
     activity: Option<watch::Sender<Activity>>,
     apply_due: Option<tokio::time::Instant>,
@@ -626,13 +622,13 @@ impl Projection {
             aa_crop,
             phone_io,
             phone_back,
-            telemetry,
+            publish,
             settings,
             themes,
             mfi_chip,
             ui_keys,
         } = drivers;
-        let cp_telemetry = CpTelemetry::new(devices.helper.clone());
+        let cp_signals = CpSignals::new(devices.helper.clone());
         let cfg = hub.config();
         cp.send(CpCmd::NightModes(cfg.night_modes()));
         let cluster_on = shows_cluster(&wants);
@@ -646,7 +642,7 @@ impl Projection {
             aa_crop,
             phone_io,
             phone_back: Some(phone_back),
-            telemetry,
+            publish,
             settings,
             hands_free: HandsFree::default(),
             aa_spawned: HashMap::new(),
@@ -665,13 +661,13 @@ impl Projection {
             asked: wants,
             attention: None,
             bindings: cfg.bindings.clone(),
-            telemetry_seen: hub.watch().borrow().telemetry.clone(),
+            signals_seen: hub.watch().borrow().signals.clone(),
             local_video: None,
             reversing: false,
             camera_found: false,
             config_seen: cfg,
-            cp_telemetry,
-            aa_telemetry: AaTelemetry::default(),
+            cp_signals,
+            aa_signals: AaSignals::default(),
             bye: None,
             activity: None,
             apply_due: None,
@@ -807,11 +803,11 @@ impl Projection {
                     if changed.is_err() {
                         return;
                     }
-                    let (cfg, telemetry, local) = {
+                    let (cfg, signals, local) = {
                         let s = state.borrow_and_update();
-                        (s.config.clone(), s.telemetry.clone(), state::local_video(&s.files))
+                        (s.config.clone(), s.signals.clone(), state::local_video(&s.files))
                     };
-                    self.on_state(cfg, telemetry);
+                    self.on_state(cfg, signals);
                     self.on_local_video(local);
                 }
                 made = next_of(&mut created) => match made {

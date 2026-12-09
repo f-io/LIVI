@@ -157,7 +157,7 @@ fn rgb(c: Option<[u8; 3]>) -> Color {
 fn tab(t: Tab) -> TabData {
     let (page, name) = match t {
         Tab::Projection => (Page::Projection, "CropPortraitOutlined"),
-        Tab::Telemetry => (Page::Telemetry, "SpeedOutlined"),
+        Tab::Dashboard => (Page::Dashboard, "SpeedOutlined"),
         Tab::Media => (Page::Media, "PlayCircleOutlined"),
         Tab::Camera => (Page::Camera, "CameraOutlined"),
         Tab::Settings => (Page::Settings, "SettingsOutlined"),
@@ -222,7 +222,7 @@ fn apply(ui: &AppWindow, update: Update) {
         Update::Dash(d) => {
             let before = dashboard_ui::map_shown(ui);
             dashboard_ui::apply(ui, *d);
-            if ui.get_page() == Page::Telemetry && dashboard_ui::map_shown(ui) != before {
+            if ui.get_page() == Page::Dashboard && dashboard_ui::map_shown(ui) != before {
                 report_page(ui);
             }
         }
@@ -326,7 +326,7 @@ fn open_path(ui: &AppWindow, path: &str) {
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     let page = match parts.first().copied() {
         None | Some("projection") => Page::Projection,
-        Some("telemetry") => Page::Telemetry,
+        Some("dashboard") => Page::Dashboard,
         Some("media") => Page::Media,
         Some("camera") => Page::Camera,
         Some("settings") => Page::Settings,
@@ -360,10 +360,10 @@ pub(crate) fn choose(ui: &AppWindow, page: Page) {
 fn reported(ui: &AppWindow, client: &Client, page: Page) {
     let (front, path) = match page {
         Page::Projection => (Front::Projection, Some("/".into())),
-        Page::Telemetry if dashboard_ui::map_shown(ui) => {
-            (Front::Cluster, Some("/telemetry".into()))
+        Page::Dashboard if dashboard_ui::map_shown(ui) => {
+            (Front::Cluster, Some("/dashboard".into()))
         }
-        Page::Telemetry => (Front::Livi, Some("/telemetry".into())),
+        Page::Dashboard => (Front::Livi, Some("/dashboard".into())),
         Page::Media => (Front::Livi, Some(media_ui::path(ui))),
         Page::Camera => (Front::Camera, Some("/camera".into())),
         Page::Settings => (Front::Livi, Some("/settings".into())),
@@ -742,7 +742,7 @@ pub fn run(
         let page = match page.as_str() {
             "projection" => Page::Projection,
             "settings" => Page::Settings,
-            "telemetry" => Page::Telemetry,
+            "dashboard" => Page::Dashboard,
             _ => Page::Media,
         };
         choose(&ui, page);

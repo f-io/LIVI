@@ -75,7 +75,7 @@ public class LiviActivity extends NativeActivity {
 
     static native void media(int control);
 
-    static native void telemetry(String json);
+    static native void publish(String json);
 
     private static native void surface(int plane, Surface surface);
 

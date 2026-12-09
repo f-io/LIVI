@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{Exit, Instance, Paths, Resources, log_file, power, telemetry_cli};
+use crate::{Exit, Instance, Paths, Resources, api_cli, log_file, power};
 use livi_core_proto::LIFELINE_ENV;
 use tokio::sync::Notify;
 
@@ -16,9 +16,9 @@ pub fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         None => {}
-        Some("telemetry") => return telemetry_cli::run(&args[1..]),
+        Some("api") => return api_cli::run(&args[1..]),
         Some(arg) => {
-            eprintln!("livi-core: unknown argument {arg}, livi-core takes none or telemetry");
+            eprintln!("livi-core: unknown argument {arg}, livi-core takes none or api");
             return ExitCode::FAILURE;
         }
     }

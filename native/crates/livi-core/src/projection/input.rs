@@ -90,7 +90,7 @@ impl Projection {
 
     pub(super) fn press_named(&mut self, binding: &str) {
         let Some(key) = named(&self.bindings, binding) else {
-            println!("[core] the telemetry pressed {binding:?}, no key binding has that name");
+            println!("[core] the API pressed {binding:?}, no key binding has that name");
             return;
         };
         let to_ui = match key {

@@ -250,20 +250,20 @@
       <p>LIVI has a parametric EQ to tune the sound to the car.</p>
       <p>Add as many filters as needed: bell, low shelf and high shelf with 6 or 12 dB/oct, and notch, each with its own frequency, gain and Q. A high pass and a low pass come on top, as Butterworth, Linkwitz-Riley or Bessel with 6 to 48 dB/oct. An overall gain and a separate delay for the left and right channel complete the set, so the stereo image can be centred on the driver.</p>
       <p>The resulting curve is drawn live while editing, with every filter marked by its number at its frequency.</p>
-      <p>EQs are saved as named sets. The active one applies to every audio stream LIVI plays, and can be switched from the settings or through the telemetry API with <code>eqProfile</code>. Without an active EQ the stage is skipped.</p>
+      <p>EQs are saved as named sets. The active one applies to every audio stream LIVI plays, and can be switched from the settings or through the <a href="https://github.com/f-io/LIVI/blob/main/API.md">API</a> with <code>Vehicle.Cabin.Infotainment.Media.EqProfile</code>. Without an active EQ the stage is skipped.</p>
       <p style="text-align: center;">
         <img src="media/eq.png" alt="EQ settings" width="42%" align="top" />
         <img src="media/eq_filters.png" alt="EQ filters" width="42%" align="top" />
       </p>
 
       <h2>Dashboard</h2>
-      <p>The Dashboard is LIVI's own instrument cluster: speed, rpm, gear, range, warning lights, turn-by-turn and ETA, over the navigation map or on its own. Switch layouts with a swipe, the page dots or the Cluster Layout key. The values come from the car through the <a href="https://github.com/f-io/LIVI/blob/main/TELEMETRY.md">telemetry API</a>.</p>
+      <p>The Dashboard is LIVI's own instrument cluster: speed, rpm, gear, range, warning lights, turn-by-turn and ETA, over the navigation map or on its own. Switch layouts with a swipe, the page dots or the Cluster Layout key. The values come from the car as <a href="https://github.com/f-io/LIVI/blob/main/API.md">VSS signals</a>.</p>
       <p style="text-align: center;">
         <img src="media/dash.png" alt="Dashboard" width="84%" />
       </p>
 
       <h2>Climate</h2>
-      <p>LIVI describes the car's climate to CarPlay, and the phone draws the controls itself, from both front seat temperatures in the dock to the full climate panel. Every control works both ways: a change on the phone lands in LIVI's telemetry, a value coming from the car reaches the phone. Covered are AUTO, A/C, MAX A/C and MAX defrost, recirculation, synced zones, fan and vents, window heating and two-step seat heating.</p>
+      <p>LIVI describes the car's climate to CarPlay, and the phone draws the controls itself, from both front seat temperatures in the dock to the full climate panel. Every control works both ways: a change on the phone is published as VSS signals, a signal coming from the car reaches the phone. Covered are AUTO, A/C, MAX A/C and MAX defrost, recirculation, synced zones, fan and vents, window heating and two-step seat heating.</p>
       <p style="text-align: center;">
         <img src="media/climate/climate_01.png" alt="Climate controls in the CarPlay dock" width="42%" align="top" />
         <img src="media/climate/climate_02.png" alt="Climate app" width="42%" align="top" />

@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+use livi_core_proto::config::HandDriveType;
+use livi_core_proto::signals::{self, Read};
 use livi_core_proto::state::State;
-use serde_json::Value;
+use livi_core_proto::vss::paths as p;
+use livi_core_proto::vss::paths::Cabin::Telltale as T;
 
 use super::readings::Readings;
 
@@ -26,6 +29,10 @@ pub struct Lamp {
 #[derive(Clone, Copy)]
 enum On {
     Tell(&'static str),
+    SeatBelt,
+    BrakeWear,
+    OilPressure,
+    PassengerAirbagOff,
     Hazards,
     ParkingBrake,
     OilHot,
@@ -35,64 +42,99 @@ enum On {
 }
 
 const LAMPS: [(On, &str, &str, Tint); 28] = [
-    (On::Tell("brake"), "TelltaleBrake", "", Tint::Red),
+    (On::Tell(T::Brake::IsOn), "TelltaleBrake", "", Tint::Red),
     (On::ParkingBrake, "TelltaleParkingRing", "P", Tint::Red),
-    (On::Tell("seatBelt"), "TelltaleSeatBelt", "", Tint::Red),
-    (On::Tell("airbag"), "TelltaleAirbag", "", Tint::Red),
-    (On::Tell("sideAirbag"), "TelltaleSideAirbag", "", Tint::Red),
+    (On::SeatBelt, "TelltaleSeatBelt", "", Tint::Red),
+    (On::Tell(T::Airbag::IsOn), "TelltaleAirbag", "", Tint::Red),
     (
-        On::Tell("oilPressure"),
-        "TelltaleOilPressure",
+        On::Tell(T::SideAirbag::IsOn),
+        "TelltaleSideAirbag",
         "",
         Tint::Red,
     ),
-    (On::Tell("coolant"), "TelltaleCoolant", "", Tint::Red),
+    (On::OilPressure, "TelltaleOilPressure", "", Tint::Red),
+    (On::Tell(T::Coolant::IsOn), "TelltaleCoolant", "", Tint::Red),
     (On::OilHot, "DeviceThermostat", "", Tint::Red),
-    (On::Tell("charging"), "TelltaleCharging", "", Tint::Red),
-    (On::Hazards, "TelltaleHazard", "", Tint::Red),
-    (On::Tell("abs"), "TelltaleParkingRing", "ABS", Tint::Amber),
-    (On::Tell("esc"), "TelltaleEsc", "", Tint::Amber),
     (
-        On::Tell("tyrePressure"),
+        On::Tell(T::Charging::IsOn),
+        "TelltaleCharging",
+        "",
+        Tint::Red,
+    ),
+    (On::Hazards, "TelltaleHazard", "", Tint::Red),
+    (
+        On::Tell(p::ADAS::ABS::IsError),
+        "TelltaleParkingRing",
+        "ABS",
+        Tint::Amber,
+    ),
+    (
+        On::Tell(p::ADAS::ESC::IsError),
+        "TelltaleEsc",
+        "",
+        Tint::Amber,
+    ),
+    (
+        On::Tell(T::TirePressure::IsOn),
         "TelltaleTyrePressure",
         "",
         Tint::Amber,
     ),
-    (On::Tell("engine"), "TelltaleEngine", "", Tint::Amber),
-    (On::Tell("brakeWear"), "TelltaleBrakeWear", "", Tint::Amber),
-    (On::Tell("preheat"), "TelltalePreheat", "", Tint::Amber),
-    (On::Tell("choke"), "TelltaleChoke", "", Tint::Amber),
-    (On::FuelLow, "LocalGasStationOutlined", "", Tint::Amber),
-    (On::Tell("rearFog"), "TelltaleRearFog", "", Tint::Amber),
+    (On::Tell(T::Engine::IsOn), "TelltaleEngine", "", Tint::Amber),
+    (On::BrakeWear, "TelltaleBrakeWear", "", Tint::Amber),
     (
-        On::Tell("passengerAirbagOff"),
+        On::Tell(T::Preheat::IsOn),
+        "TelltalePreheat",
+        "",
+        Tint::Amber,
+    ),
+    (On::Tell(T::Choke::IsOn), "TelltaleChoke", "", Tint::Amber),
+    (On::FuelLow, "LocalGasStationOutlined", "", Tint::Amber),
+    (
+        On::Tell(p::Body::Lights::Fog::Rear::IsOn),
+        "TelltaleRearFog",
+        "",
+        Tint::Amber,
+    ),
+    (
+        On::PassengerAirbagOff,
         "TelltalePassengerAirbagOff",
         "",
         Tint::Amber,
     ),
     (
-        On::Tell("windscreenDefrost"),
+        On::Tell(p::Cabin::HVAC::IsFrontDefrosterActive),
         "TelltaleWindscreenDefrost",
         "",
         Tint::Amber,
     ),
     (
-        On::Tell("rearDefrost"),
+        On::Tell(p::Cabin::HVAC::IsRearDefrosterActive),
         "TelltaleRearDefrost",
         "",
         Tint::Amber,
     ),
-    (On::Tell("position"), "TelltalePosition", "", Tint::Green),
     (
-        On::Tell("parkingLamps"),
+        On::Tell(T::Position::IsOn),
+        "TelltalePosition",
+        "",
+        Tint::Green,
+    ),
+    (
+        On::Tell(p::Body::Lights::Parking::IsOn),
         "TelltaleParkingLamps",
         "",
         Tint::Green,
     ),
     (On::Lights, "TelltaleLowBeam", "", Tint::Green),
-    (On::Tell("frontFog"), "TelltaleFrontFog", "", Tint::Green),
     (
-        On::Tell("autoHighBeam"),
+        On::Tell(p::Body::Lights::Fog::Front::IsOn),
+        "TelltaleFrontFog",
+        "",
+        Tint::Green,
+    ),
+    (
+        On::Tell(T::AutoHighBeam::IsOn),
         "TelltaleAutoHighBeam",
         "",
         Tint::Green,
@@ -101,14 +143,18 @@ const LAMPS: [(On, &str, &str, Tint); 28] = [
 ];
 
 pub fn lamps(state: &State, r: &Readings) -> Vec<Lamp> {
-    let tells = state.telemetry.get("telltales");
-    let tell = |key: &str| tells.and_then(|t| t.get(key)).and_then(Value::as_bool) == Some(true);
+    let s = &state.signals;
+    let lhd = state.config.hand == HandDriveType::Lhd;
     LAMPS
         .iter()
         .filter(|(on, ..)| {
             r.test
                 || match on {
-                    On::Tell(key) => tell(key),
+                    On::Tell(path) => s.flag(path) == Some(true),
+                    On::SeatBelt => signals::belt_warning(s, lhd) == Some(true),
+                    On::BrakeWear => signals::brakes_worn(s) == Some(true),
+                    On::OilPressure => signals::oil_pressure_warning(s) == Some(true),
+                    On::PassengerAirbagOff => signals::passenger_airbag_off(s) == Some(true),
                     On::Hazards => r.hazards,
                     On::ParkingBrake => r.parking_brake,
                     On::OilHot => r.oil_hot,
@@ -129,38 +175,39 @@ pub fn lamps(state: &State, r: &Readings) -> Vec<Lamp> {
 #[cfg(test)]
 mod tests {
     use livi_core_proto::state::Screen;
-    use serde_json::json;
+    use livi_core_proto::vss;
+    use serde_json::{Value, json};
 
     use super::*;
     use crate::dashboard::readings::readings;
 
-    fn shown(telemetry: Value) -> Vec<Lamp> {
-        let s = crate::testing::state(json!({ "telemetry": telemetry }));
+    fn shown(signals: Value) -> Vec<Lamp> {
+        let s = crate::testing::state(json!({ "signals": signals }));
         lamps(&s, &readings(&s, Screen::Main))
     }
 
     #[test]
-    fn every_contract_telltale_has_a_lamp() {
-        let contract = serde_json::to_value(livi_core_proto::telemetry::Telltales::default())
-            .unwrap()
-            .as_object()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect::<std::collections::BTreeSet<_>>();
-        let lamps = LAMPS
+    fn every_overlay_telltale_has_a_lamp() {
+        let tells: Vec<&str> = LAMPS
             .iter()
             .filter_map(|(on, ..)| match on {
-                On::Tell(key) => Some(key.to_string()),
+                On::Tell(path) => Some(*path),
                 _ => None,
             })
-            .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(contract, lamps);
+            .collect();
+        assert!(tells.iter().all(|path| vss::signal(path).is_some()));
+        let missing: Vec<&str> = vss::SIGNALS
+            .iter()
+            .map(|s| s.path)
+            .filter(|path| path.starts_with("Vehicle.Cabin.Telltale.") && !tells.contains(path))
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
     }
 
     #[test]
     fn a_dash_test_lights_every_lamp() {
-        assert_eq!(shown(json!({ "dashTest": true })).len(), LAMPS.len());
+        let test = p::Cabin::Infotainment::HMI::Cluster::IsTestActive;
+        assert_eq!(shown(json!({ test: true })).len(), LAMPS.len());
     }
 
     #[test]
@@ -169,12 +216,25 @@ mod tests {
     }
 
     #[test]
+    fn derived_lamps_read_their_signals() {
+        let lit = shown(json!({
+            signals::BRAKES[2]: true,
+            p::Cabin::Seat::Row1::PassengerSide::Airbag::IsEnabled: false,
+        }));
+        let icons: Vec<_> = lit.iter().map(|l| l.icon).collect();
+        assert_eq!(icons, ["TelltaleBrakeWear", "TelltalePassengerAirbagOff"]);
+    }
+
+    #[test]
     fn lamps_light_red_first_and_blue_last() {
         let lit = shown(json!({
-            "highBeam": true,
-            "hazards": true,
-            "fuelPct": 5,
-            "telltales": { "seatBelt": true, "abs": true, "position": true, "esc": false }
+            p::Body::Lights::Beam::High::IsOn: true,
+            p::Body::Lights::Hazard::IsSignaling: true,
+            p::Powertrain::FuelSystem::RelativeLevel: 5,
+            "Vehicle.Cabin.Seat.Row1.DriverSide.IsBelted": false,
+            p::ADAS::ABS::IsError: true,
+            T::Position::IsOn: true,
+            p::ADAS::ESC::IsError: false,
         }));
         let icons: Vec<_> = lit.iter().map(|l| (l.icon, l.glyph)).collect();
         assert_eq!(

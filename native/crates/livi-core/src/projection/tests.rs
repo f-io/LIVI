@@ -5,6 +5,7 @@
 use livi_core_proto::config::{AppearanceMode, defaults};
 use livi_core_proto::input::Point;
 use livi_core_proto::state::Maneuver;
+use livi_core_proto::vss::paths as p;
 use livi_cp::airplay::{AirplayCommand, AirplayRemote, AirplaySender};
 use livi_cp::stack::AudioProfile;
 use livi_media::compositor::CompositorControl;
@@ -17,6 +18,8 @@ use super::*;
 use crate::files::config_file::tests::TempDir;
 use crate::gnss::clock::Pick;
 
+const GEAR: &str = p::Powertrain::Transmission::SelectedGear;
+
 struct Rig {
     dir: TempDir,
     hub: Arc<Hub>,
@@ -25,7 +28,7 @@ struct Rig {
     aa: mpsc::UnboundedReceiver<AaCmd>,
     crop: watch::Sender<Option<Crop>>,
     io: mpsc::UnboundedReceiver<Io>,
-    telemetry: mpsc::UnboundedReceiver<Value>,
+    published: mpsc::UnboundedReceiver<Value>,
     patches: mpsc::UnboundedReceiver<Value>,
 }
 
@@ -93,7 +96,8 @@ impl Rig {
             now_playing: Default::default(),
             audio: None,
             video_playback: None,
-            telemetry: Default::default(),
+            signals: Default::default(),
+            gnss: Default::default(),
             navigation: Default::default(),
             system: Default::default(),
             devices: Default::default(),
@@ -123,7 +127,7 @@ impl Rig {
             crate::devices::Shared::new(dir.0.join("livi-shared.sock")),
         );
         let (phone_io, io) = mpsc::unbounded_channel();
-        let (telemetry_tx, telemetry) = mpsc::unbounded_channel();
+        let (publish_tx, published) = mpsc::unbounded_channel();
         let (settings, patches) = mpsc::unbounded_channel();
         let drivers = Drivers {
             cp: CpHandle::from_sender(tx),
@@ -131,7 +135,7 @@ impl Rig {
             aa_crop,
             phone_io,
             phone_back: mpsc::unbounded_channel().1,
-            telemetry: telemetry_tx,
+            publish: publish_tx,
             settings,
             themes: dir.0.join("themes"),
             mfi_chip: dir.0.join("mfi-chip.json"),
@@ -155,7 +159,7 @@ impl Rig {
             aa,
             crop,
             io,
-            telemetry,
+            published,
             patches,
         };
         assert_eq!(
@@ -247,12 +251,12 @@ impl Rig {
 
     fn settings(&mut self, change: impl FnOnce(&mut Config)) {
         self.hub.update(|s| change(&mut s.config));
-        let (cfg, telemetry) = {
+        let (cfg, signals) = {
             let s = self.hub.watch();
             let s = s.borrow();
-            (s.config.clone(), s.telemetry.clone())
+            (s.config.clone(), s.signals.clone())
         };
-        self.p.on_state(cfg, telemetry);
+        self.p.on_state(cfg, signals);
     }
 }
 
@@ -272,13 +276,12 @@ fn volume(id: SessionId, kind: AudioKind, level: f64, ramp_ms: u32) -> CpCmd {
 }
 
 fn stream_volumes(music: f64, nav: f64, call: f64, voice: f64) -> CpCmd {
-    let levels = json!({
-        "audioVolume": music,
-        "navVolume": nav,
-        "callVolume": call,
-        "voiceAssistantVolume": voice,
-    });
-    CpCmd::Gauges(levels.as_object().cloned().unwrap())
+    CpCmd::StreamLevels(StreamLevels {
+        music,
+        nav,
+        call,
+        voice,
+    })
 }
 
 fn home() -> StackCmd {
@@ -842,7 +845,7 @@ async fn a_select_key_clicks() {
 }
 
 #[tokio::test]
-async fn the_telemetry_presses_a_binding_by_its_name() {
+async fn the_api_presses_a_binding_by_its_name() {
     let mut rig = Rig::new();
     rig.connect(1, true);
     rig.want(Front::Projection);
@@ -1015,23 +1018,26 @@ async fn only_the_phone_in_front_moves_the_screen() {
 }
 
 #[tokio::test]
-async fn the_phones_climate_lands_in_the_telemetry() {
+async fn the_phones_climate_is_published() {
     let mut rig = Rig::new();
-    let climate = json!({ "auto": false }).as_object().cloned().unwrap();
+    let climate = json!({ p::Cabin::HVAC::IsAuto: false })
+        .as_object()
+        .cloned()
+        .unwrap();
     rig.p.on_event(CpEvent::Climate { id: 1, climate });
     assert_eq!(
-        rig.telemetry.try_recv(),
-        Ok(json!({ "climate": { "auto": false, "source": "carplay" } }))
+        rig.published.try_recv(),
+        Ok(json!({ p::Cabin::HVAC::IsAuto: false }))
     );
 }
 
 #[tokio::test]
-async fn a_closed_notification_lands_in_the_telemetry() {
+async fn a_closed_notification_is_published() {
     let mut rig = Rig::new();
     rig.p.on_event(CpEvent::NotificationClosed { id: 1 });
     assert_eq!(
-        rig.telemetry.try_recv(),
-        Ok(json!({ "notification": { "open": false } }))
+        rig.published.try_recv(),
+        Ok(json!({ p::Cabin::Infotainment::HMI::Notification::IsOpen: false }))
     );
 }
 
@@ -1383,11 +1389,11 @@ async fn the_camera_comes_to_the_front_while_reversing() {
     cfg.camera_id = "camera-1".into();
     cfg.camera.main = true;
     let car = |v: Value| v.as_object().cloned().unwrap();
-    rig.p.on_state(cfg.clone(), car(json!({ "gear": "R" })));
+    rig.p.on_state(cfg.clone(), car(json!({ GEAR: -1 })));
     assert_eq!(rig.front(), Front::Livi, "no camera seen yet");
     rig.p.camera_found(true);
     assert_eq!(rig.front(), Front::Camera);
-    rig.p.on_state(cfg.clone(), car(json!({ "gear": "D" })));
+    rig.p.on_state(cfg.clone(), car(json!({ GEAR: 127 })));
     assert_eq!(rig.front(), Front::Livi);
 
     rig.connect(1, true);
@@ -1396,12 +1402,10 @@ async fn the_camera_comes_to_the_front_while_reversing() {
         phase: CallPhase::Ringing,
     });
     assert_eq!(rig.front(), Front::Projection);
-    rig.p
-        .on_state(cfg.clone(), car(json!({ "gear": "D", "reverse": true })));
+    rig.p.on_state(cfg.clone(), car(json!({ GEAR: -1 })));
     assert_eq!(rig.front(), Front::Camera, "the camera goes over a call");
     rig.want(Front::Livi);
-    rig.p
-        .on_state(cfg.clone(), car(json!({ "gear": "D", "reverse": false })));
+    rig.p.on_state(cfg.clone(), car(json!({ GEAR: 127 })));
     assert_eq!(
         rig.front(),
         Front::Projection,
@@ -1409,10 +1413,10 @@ async fn the_camera_comes_to_the_front_while_reversing() {
     );
 
     cfg.auto_switch_on_reverse = false;
-    rig.p.on_state(cfg.clone(), car(json!({ "gear": -1 })));
+    rig.p.on_state(cfg.clone(), car(json!({ GEAR: -2 })));
     assert_eq!(rig.front(), Front::Projection);
-    assert_eq!(reversing(&car(json!({ "gear": "x" }))), Some(false));
-    assert_eq!(reversing(&car(json!({ "speedKph": 3 }))), None);
+    assert_eq!(reversing(&car(json!({ GEAR: 3 }))), Some(false));
+    assert_eq!(reversing(&car(json!({ p::Speed: 3 }))), None);
 }
 
 #[tokio::test]
@@ -1443,19 +1447,19 @@ async fn only_the_config_sets_the_night_modes() {
     let cfg = rig.p.config_seen.clone();
     let snap = |v: Value| v.as_object().cloned().unwrap_or_default();
     rig.p
-        .on_state(cfg.clone(), snap(json!({ "nightMode": true, "ts": 1 })));
+        .on_state(cfg.clone(), snap(json!({ p::Cabin::Infotainment::HMI::DayNightMode: "NIGHT", p::Cabin::Infotainment::HMI::Dimmer: 1 })));
     rig.p
-        .on_state(cfg.clone(), snap(json!({ "nightMode": true, "ts": 2 })));
+        .on_state(cfg.clone(), snap(json!({ p::Cabin::Infotainment::HMI::DayNightMode: "NIGHT", p::Cabin::Infotainment::HMI::Dimmer: 2 })));
     assert_eq!(
         rig.drain(),
         [],
-        "telemetry reaches carplay through the config"
+        "published signals reach carplay through the config"
     );
 
     let mut day = cfg.clone();
     day.appearance_mode = AppearanceMode::Day;
     rig.p
-        .on_state(day, snap(json!({ "nightMode": true, "ts": 2 })));
+        .on_state(day, snap(json!({ p::Cabin::Infotainment::HMI::DayNightMode: "NIGHT", p::Cabin::Infotainment::HMI::Dimmer: 2 })));
     let levels = stream_volumes(
         cfg.audio_volume,
         cfg.nav_volume,
@@ -2118,6 +2122,7 @@ fn airplay_from(
             name: Some(name.into()),
             model: None,
             controller_id: controller.map(str::to_string),
+            local: None,
         },
         remote,
     });
@@ -2133,9 +2138,9 @@ async fn the_mirror_picture_waits_for_park() {
     let car = |v: Value| v.as_object().cloned().unwrap();
     let held = |rig: &Rig| rig.hub.watch().borrow().sessions.held;
     assert!(!held(&rig), "no gear known yet");
-    rig.p.on_state(cfg.clone(), car(json!({ "gear": "D" })));
+    rig.p.on_state(cfg.clone(), car(json!({ GEAR: 127 })));
     assert!(held(&rig));
-    rig.p.on_state(cfg.clone(), car(json!({ "gear": "P" })));
+    rig.p.on_state(cfg.clone(), car(json!({ GEAR: 126 })));
     assert!(!held(&rig));
 }
 
@@ -2284,11 +2289,11 @@ async fn a_local_video_waits_for_park_and_shows_its_playback() {
         position_ms: 4000.0,
         duration_ms: Some(9000.0),
     });
-    rig.p.on_state(cfg.clone(), car(json!({ "gear": "D" })));
+    rig.p.on_state(cfg.clone(), car(json!({ GEAR: 127 })));
     assert_eq!(now(&rig), (false, None));
     rig.p.on_local_video(local);
     assert_eq!(now(&rig), (true, Some(4000.0)));
-    rig.p.on_state(cfg.clone(), car(json!({ "gear": "P" })));
+    rig.p.on_state(cfg.clone(), car(json!({ GEAR: 126 })));
     assert_eq!(now(&rig), (false, Some(4000.0)));
     rig.p.on_local_video(None);
     assert_eq!(now(&rig), (false, None));
