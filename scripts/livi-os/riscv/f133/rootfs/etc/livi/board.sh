@@ -37,7 +37,7 @@ board_start() {
     done
     # core applies these at load and on every change, the config file keeps only what the user chose.
     # Hidden settings keep the board's value: the codec is the only audio device, 48 kHz is its rate.
-    export LIVI_BOARD_DEFAULTS='{"uiZoomPercent":180,"wifiInterface":"wlan0","wifiDedicatedInterface":true,"btAdapter":"module"}'
+    export LIVI_BOARD_DEFAULTS='{"uiZoomPercent":140,"wifiInterface":"wlan0","wifiDedicatedInterface":true,"btAdapter":"module"}'
     export LIVI_BOARD_PINNED='{"projectionFps":30,"clusterFps":30,"samplingFrequency":1,"huVolumeLinkSystem":true,"audioOutputDevice":"","audioInputDevice":"","lineInDevice":"line"}'
     export LIVI_BOARD_HIDDEN=screenSettings,dashboard.cluster,dashboard.aux,media.cluster,media.aux,camera.cluster,camera.aux,projectionWidth,projectionHeight,projectionFps,clusterWidth,clusterHeight,clusterFps,softwareUpdate,audioOutputDevice,audioInputDevice,lineInDevice,samplingFrequency,huVolumeLinkSystem
     export SLINT_KMS_ROTATION=270 SLINT_KMS_FORMAT=AR24 LIVI_UART_MODULE=/dev/ttyS1 LIVI_MFI_ON_BOARD=1

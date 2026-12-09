@@ -118,7 +118,6 @@ EOF
       -Dglib:sysprof=disabled -Dglib:introspection=disabled -Dglib:nls=disabled >/dev/null)
     ninja -C "$GST_SRC/_build" -j"$JOBS" install >/dev/null
     echo "$sum" >"$stamp"
-    GST_REBUILT=1
   fi
 
   mkdir -p "$GST_PC"

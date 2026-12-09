@@ -123,7 +123,8 @@ gst_build
 log "livi (riscv64gc-unknown-linux-musl)"
 RT=riscv64gc-unknown-linux-musl
 # The gstreamer sys crates read their link lines from the .pc files once, a new plugin set would not link.
-if [[ ${GST_REBUILT:-0} == 1 ]]; then
+GST_LINKED=${CARGO_TARGET_DIR:-$REPO/native/target}/$RT/embedded/.livi-gst
+if ! cmp -s "$GST_PREFIX/.livi-build" "$GST_LINKED"; then
   for sys in gstreamer-sys gstreamer-app-sys gstreamer-audio-sys gstreamer-base-sys gstreamer-controller-sys \
              gstreamer-video-sys; do
     (cd "$REPO/native" && cargo clean -q -p $sys --profile embedded --target $RT)
@@ -136,6 +137,7 @@ fi
   AR_riscv64gc_unknown_linux_musl=${CROSS_COMPILE}ar \
   CARGO_PROFILE_EMBEDDED_STRIP=false \
   cargo build --profile embedded -p livi-os --features ab5301 --target $RT )
+cp "$GST_PREFIX/.livi-build" "$GST_LINKED"
 # With panic=abort nothing unwinds, the unwind tables are 1.3 MB of dead weight.
 ${CROSS_COMPILE}objcopy --strip-all -R .eh_frame -R .eh_frame_hdr -R .gcc_except_table \
   "${CARGO_TARGET_DIR:-$REPO/native/target}/$RT/embedded/livi" "$LIVID"
