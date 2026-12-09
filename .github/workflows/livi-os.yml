@@ -77,7 +77,7 @@ jobs:
           echo "LIVI_VERSION=$LIVI_VERSION" >> "$GITHUB_ENV"
           echo "LIVI_BUILD=$LIVI_BUILD" >> "$GITHUB_ENV"
 
-      # Sources and firmware survive a failed run, the scripts take what still matches its hash.
+      # The scripts take what still matches its hash.
       - name: Restore downloads
         id: downloads
         uses: actions/cache/restore@v6
@@ -90,6 +90,12 @@ jobs:
             build/${{ matrix.target }}/radxa-allwinner-bsp
           key: livi-os-dl-${{ matrix.target }}-${{ hashFiles('scripts/livi-os/riscv/**', 'scripts/firmware/**') }}
           restore-keys: livi-os-dl-${{ matrix.target }}-
+
+      - name: Restore firmware sources
+        id: sources
+        uses: ./.github/actions/firmware-sources/restore
+        with:
+          top: ${{ env.TOP }}
 
       # gst.sh rebuilds the prefix when its stamp does not match.
       - name: Restore GStreamer
@@ -139,8 +145,14 @@ jobs:
           source scripts/firmware/version.sh
           livi_firmware_json "assets/livi-os/${{ matrix.target }}/$(basename "$BUNDLE")"
 
+      - name: Save firmware sources
+        uses: ./.github/actions/firmware-sources/save
+        with:
+          top: ${{ env.TOP }}
+          files: ${{ steps.sources.outputs.files }}
+
       - name: Save downloads
-        if: always() && steps.downloads.outputs.cache-hit != 'true'
+        if: steps.downloads.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |

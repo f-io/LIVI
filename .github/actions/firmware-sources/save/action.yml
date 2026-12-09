@@ -1,0 +1,28 @@
+name: Save the firmware sources
+description: Saves the target's shared source tarballs when they differ from the restored ones.
+inputs:
+  top:
+    description: Build directory of the target
+    required: true
+  files:
+    description: Fingerprint from the restore step
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: collect
+      shell: bash
+      env:
+        TOP: ${{ inputs.top }}
+      run: |
+        set -euo pipefail
+        rm -rf build/sources
+        mkdir -p build/sources/userspace build/sources/kernel
+        cp "$TOP"/userspace/src/*.tar.* build/sources/userspace/ 2>/dev/null || true
+        cp "$TOP"/linux-*.tar.xz "$TOP"/sha256sums.asc build/sources/kernel/ 2>/dev/null || true
+        echo "files=$(find build/sources -type f -printf '%P %s\n' | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - if: steps.collect.outputs.files != inputs.files
+      uses: actions/cache/save@v6
+      with:
+        path: build/sources
+        key: firmware-sources-${{ github.run_id }}-${{ github.run_attempt }}

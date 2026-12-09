@@ -206,20 +206,23 @@ jobs:
           echo "LIVI_VERSION=$LIVI_VERSION" >> "$GITHUB_ENV"
           echo "LIVI_BUILD=$LIVI_BUILD" >> "$GITHUB_ENV"
 
-      # Sources and firmware survive a failed run, the scripts take what still matches its hash.
+      # The scripts take what still matches its hash.
       - name: Restore downloads
         id: downloads
         uses: actions/cache/restore@v6
         with:
           path: |
-            build/${{ matrix.target }}/userspace/src/*.tar.*
-            build/${{ matrix.target }}/linux-*.tar.xz
-            build/${{ matrix.target }}/sha256sums.asc
             build/${{ matrix.target }}/wireless-regdb-*.tar.xz
             build/${{ matrix.target }}/firmware
             build/${{ matrix.target }}/radxa-aic8800
           key: livi-link-dl-${{ matrix.target }}-${{ hashFiles('scripts/livi-link/**') }}
           restore-keys: livi-link-dl-${{ matrix.target }}-
+
+      - name: Restore firmware sources
+        id: sources
+        uses: ./.github/actions/firmware-sources/restore
+        with:
+          top: ${{ github.workspace }}/build/${{ matrix.target }}
 
       - name: Install Rust
         shell: bash
@@ -341,14 +344,17 @@ jobs:
           source scripts/firmware/version.sh
           livi_firmware_json "assets/livi-link/${{ matrix.target }}/$(basename "$BUNDLE")"
 
+      - name: Save firmware sources
+        uses: ./.github/actions/firmware-sources/save
+        with:
+          top: ${{ github.workspace }}/build/${{ matrix.target }}
+          files: ${{ steps.sources.outputs.files }}
+
       - name: Save downloads
-        if: always() && steps.downloads.outputs.cache-hit != 'true'
+        if: steps.downloads.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
-            build/${{ matrix.target }}/userspace/src/*.tar.*
-            build/${{ matrix.target }}/linux-*.tar.xz
-            build/${{ matrix.target }}/sha256sums.asc
             build/${{ matrix.target }}/wireless-regdb-*.tar.xz
             build/${{ matrix.target }}/firmware
             build/${{ matrix.target }}/radxa-aic8800

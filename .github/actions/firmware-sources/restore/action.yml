@@ -1,0 +1,28 @@
+name: Restore the firmware sources
+description: Restores the source tarballs every firmware target shares and copies them into the target's build directory.
+inputs:
+  top:
+    description: Build directory of the target
+    required: true
+outputs:
+  files:
+    description: Fingerprint of the restored tarballs
+    value: ${{ steps.copy.outputs.files }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@v6
+      with:
+        path: build/sources
+        key: firmware-sources-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: firmware-sources-
+    - id: copy
+      shell: bash
+      env:
+        TOP: ${{ inputs.top }}
+      run: |
+        set -euo pipefail
+        mkdir -p build/sources/userspace build/sources/kernel "$TOP/userspace/src"
+        cp -rn build/sources/userspace/. "$TOP/userspace/src/"
+        cp -rn build/sources/kernel/. "$TOP/"
+        echo "files=$(find build/sources -type f -printf '%P %s\n' | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
