@@ -112,6 +112,9 @@ public class LiviActivity extends NativeActivity {
         }
         wanted.add(Manifest.permission.RECORD_AUDIO);
         wanted.addAll(Arrays.asList(LiviMedia.PERMISSIONS));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            wanted.add(Manifest.permission.ACCESS_LOCAL_NETWORK);
+        }
         requestPermissions(wanted.toArray(new String[0]), PERMISSIONS_REQUEST);
         LiviLocation.start(this);
         stage = new FrameLayout(this);
@@ -461,6 +464,11 @@ public class LiviActivity extends NativeActivity {
         return keyCode == KeyEvent.KEYCODE_VOLUME_UP
                 || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
                 || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE;
+    }
+
+    @Override
+    public void finish() {
+        moveTaskToBack(true);
     }
 
     @Override
