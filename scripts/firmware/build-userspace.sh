@@ -44,6 +44,16 @@ MUSL_URL=https://musl.libc.org/releases/musl-${MUSL_VER}.tar.gz
 BUSYBOX_VER=1.38.0
 BUSYBOX_SHA=34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2
 BUSYBOX_URL=https://busybox.net/downloads/busybox-${BUSYBOX_VER}.tar.bz2
+BUSYBOX_APPLETS="
+  BUSYBOX ASH SH_IS_ASH INIT HALT REBOOT POWEROFF SETSID STTY TTY
+  CAT CHMOD CP CUT DATE DD DF DIRNAME BASENAME DU ECHO ENV FALSE TRUE HEAD TAIL LN LS MKDIR MV RM RMDIR
+  OD PRINTF SEQ SLEEP SYNC TEST TEST1 TEST2 TOUCH TR UNAME UPTIME WC MD5SUM SHA256SUM
+  GREP SED AWK FIND XARGS SORT UNIQ TEE WHICH STRINGS READLINK ID HEXDUMP XXD VI MORE LESS
+  PS TOP KILL KILLALL PKILL PGREP PIDOF FREE DMESG
+  MOUNT UMOUNT MKSWAP SWAPON SWAPOFF BLKID MDEV
+  INSMOD RMMOD FLASHCP FLASH_ERASEALL DEVMEM I2CDETECT I2CDUMP I2CGET I2CSET
+  HOSTNAME IFCONFIG IP NETSTAT PING NC BRCTL TELNETD UDHCPD
+"
 
 LIBNL_VER=3.12.0
 LIBNL_SHA=fc51ca7196f1a3f5fdf6ffd3864b50f4f9c02333be28be4eeca057e103c0dd18
@@ -131,19 +141,34 @@ else
 fi
 
 BB_SRC=$SRC/busybox-${BUSYBOX_VER}
-if [[ ! -x "$USERSPACE/bin/busybox" ]]; then
+if [[ ! -x "$USERSPACE/bin/busybox" || "$(cat "$BUILD/busybox.applets" 2>/dev/null)" != "$BUSYBOX_APPLETS" ]]; then
   fetch "$BUSYBOX_URL" "$SRC/busybox-${BUSYBOX_VER}.tar.bz2" "$BUSYBOX_SHA"
   rm -rf "$BB_SRC"
   tar -xjf "$SRC/busybox-${BUSYBOX_VER}.tar.bz2" -C "$SRC"
-  log "configure busybox ${BUSYBOX_VER}"
+  log "configure busybox ${BUSYBOX_VER} (defconfig, BUSYBOX_APPLETS only)"
   (
     cd "$BB_SRC"
     make CROSS_COMPILE="$US_CROSS" defconfig >/dev/null </dev/null
-    sed -i -e "$STATIC_BUSYBOX" -f "$COMMON/busybox.sed" .config
+    sed -i -e "$STATIC_BUSYBOX" .config
+    for sym in $(grep -rhoE '//applet:IF_[A-Z0-9_]+' --include='*.c' . | sed 's|//applet:IF_||' | grep -v '^FEATURE_' | sort -u); do
+      case " $(echo $BUSYBOX_APPLETS) " in
+        *" $sym "*) sed -i "s|^# CONFIG_$sym is not set|CONFIG_$sym=y|" .config ;;
+        *) sed -i "s|^CONFIG_$sym=y|# CONFIG_$sym is not set|" .config ;;
+      esac
+    done
     (yes "" 2>/dev/null || true) | make CROSS_COMPILE="$US_CROSS" oldconfig >/dev/null
+    missing=
+    for sym in $BUSYBOX_APPLETS; do
+      grep -q "^CONFIG_$sym=y" .config || missing="$missing $sym"
+    done
+    [[ -z $missing ]] || {
+      log "busybox symbols that did not stick:$missing"
+      exit 4
+    }
     quiet busybox-build make -j"$JOBS" CROSS_COMPILE="$US_CROSS" CC="$MUSL_CC"
   )
   cp -f "$BB_SRC/busybox" "$USERSPACE/bin/busybox"
+  printf '%s' "$BUSYBOX_APPLETS" >"$BUILD/busybox.applets"
 fi
 
 if [[ ! -f "$LIBNL_PREFIX/lib/libnl-3.a" && ! -f "$LIBNL_PREFIX/lib/libnl-3.so" ]]; then
