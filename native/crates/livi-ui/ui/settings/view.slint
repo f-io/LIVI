@@ -112,15 +112,16 @@ export component SettingsView inherits Rectangle {
             flick.content-y = 0;
             return;
         }
-        if (SettingsState.kind != ScreenKind.list && SettingsState.kind != ScreenKind.select) {
-            return;
+        if (SettingsState.kind == ScreenKind.select) {
+            root.reveal(lead + (focus-index - SettingsState.focus-base) * Metrics.row-h, Metrics.row-h);
         }
-        let k = focus-index - SettingsState.focus-base;
-        let top = lead + (SettingsState.kind == ScreenKind.list && k < SettingsState.focus-rows.length ? SettingsState.focus-rows[k] : k) * Metrics.row-h;
+    }
+
+    function reveal(top: length, h: length) {
         if (top + flick.content-y < 0) {
             flick.content-y = -top;
-        } else if (top + Metrics.row-h + flick.content-y > flick.height) {
-            flick.content-y = flick.height - top - Metrics.row-h;
+        } else if (top + h + flick.content-y > flick.height) {
+            flick.content-y = flick.height - top - h;
         }
     }
 
@@ -157,6 +158,13 @@ export component SettingsView inherits Rectangle {
                         VerticalLayout {
                         for r[i] in SettingsState.rows: Rectangle {
                             property <int> rel: root.focus-index - SettingsState.focus-base - r.focus-at;
+                            property <int> stop: root.focus-index - SettingsState.focus-base;
+                            property <bool> holds: self.stop >= 0 && self.stop < SettingsState.focus-rows.length && SettingsState.focus-rows[self.stop] == i;
+                            changed holds => {
+                                if (self.holds) {
+                                    root.reveal(root.lead + self.y, self.height);
+                                }
+                            }
                             property <length> side: clamp(Ui.height * 0.28, 140px, 220px);
                             height: r.kind == RowKind.progress ? 4px : r.kind == RowKind.picture ? self.side + 2 * Metrics.row-pad : r.kind == RowKind.curve ? self.side : Metrics.row-h;
                             if r.kind == RowKind.curve: Rectangle {
