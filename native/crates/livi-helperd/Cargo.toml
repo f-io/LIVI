@@ -19,8 +19,9 @@ serde_json.workspace = true
 libc.workspace = true
 
 [features]
-default = ["bluez"]
+default = ["bluez", "nm"]
 bluez = ["livi-helper/bluez", "livi-helper-stack/bluez"]
+nm = ["livi-helper-stack/nm"]
 ab5301 = ["livi-helper/ab5301"]
 
 [lints]

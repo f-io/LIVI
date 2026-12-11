@@ -41,6 +41,7 @@ pub fn focus_stops(r: &Row) -> usize {
     match r.kind {
         ModelRowKind::Item => r.tools.len(),
         ModelRowKind::Device => usize::from(r.enabled) + r.tools.len(),
+        ModelRowKind::Pick => 1 + r.tools.len(),
         _ if r.focusable() => 1,
         _ => 0,
     }
@@ -95,6 +96,7 @@ pub(super) fn row_data(r: &Row, focus_at: i32) -> RowData {
         tool_offset: match r.kind {
             ModelRowKind::Item => 0,
             ModelRowKind::Device => i32::from(r.enabled),
+            ModelRowKind::Pick if !r.tools.is_empty() => 1,
             _ => -1,
         },
         icon_active: dev.is_some_and(|d| d.presence == Presence::Active),
@@ -167,6 +169,10 @@ pub(super) fn custom_name(page: CustomPage) -> &'static str {
         CustomPage::SoftwareUpdate => "Software update",
         CustomPage::Touch(_) => "Touch",
         CustomPage::WifiLinkInfo => "Wi-Fi link",
+        CustomPage::WifiApPeers => "Wi-Fi devices",
+        CustomPage::WifiClientInfo => "Wi-Fi client",
+        CustomPage::WifiNetworks => "Wi-Fi networks",
+        CustomPage::Ethernet => "Ethernet",
     }
 }
 
@@ -277,6 +283,9 @@ pub(super) fn render_screen(c: &mut Controller, s: &SettingsState, state: &Value
         } => {
             s.set_title(title.into());
             s.set_text_value(value.into());
+            if s.get_kind() != ScreenKind::Text {
+                s.set_text_invalid(false);
+            }
             s.set_text_max(max_len.unwrap_or(0) as i32);
             s.set_kind(ScreenKind::Text);
         }

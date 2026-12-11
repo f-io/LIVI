@@ -127,7 +127,7 @@ mod tests {
             all.iter()
                 .filter(|n| matches!(n.kind, Kind::Custom(_)))
                 .count()
-                == 28
+                == 32
         );
     }
 }

@@ -382,10 +382,13 @@ fn display(node: &Node, state: &Value, t: &Strings) -> String {
             .or(*default)
             .map_or_else(String::new, |v| shown_text(node.shown, v)),
         Kind::Slider => as_f64(raw).map_or_else(String::new, |v| shown_text(node.shown, v)),
-        Kind::Route { .. } => match raw.as_bool() {
-            Some(true) => t.t("settings.eqOn", "On"),
-            Some(false) => t.t("settings.eqOff", "Off"),
-            None => String::new(),
+        Kind::Route { .. } => match custom::wifi::route_value(node.path, state, t) {
+            Some(value) => value,
+            None => match raw.as_bool() {
+                Some(true) => t.t("settings.eqOn", "On"),
+                Some(false) => t.t("settings.eqOff", "Off"),
+                None => String::new(),
+            },
         },
         Kind::Text { .. } | Kind::Color | Kind::KeyBinding { .. } => {
             raw.as_str().unwrap_or("").to_string()
@@ -473,6 +476,9 @@ impl Settings {
                     .iter()
                     .filter_map(|c| match c.kind {
                         Kind::Custom(page) => custom::watch(page),
+                        Kind::Route { .. } if custom::wifi::watched(c.path) => {
+                            Some(custom::Watch::LinkSpeed)
+                        }
                         Kind::Clock(_) => Some(custom::Watch::Clock),
                         _ => None,
                     })
@@ -737,6 +743,9 @@ impl Settings {
         if node.path == custom::eq::NAME {
             return custom::eq::rename(state, text);
         }
+        if node.path == custom::wifi::PASSWORD {
+            return custom::wifi::join(state, text);
+        }
         match &node.kind {
             Kind::Text {
                 min_len,
@@ -807,6 +816,25 @@ mod tests {
             panic!("gain is a number");
         };
         assert_eq!(patch["eqProfiles"]["Car"]["filters"]["2"]["gainDb"], -3.5);
+    }
+
+    #[test]
+    fn the_wifi_row_shows_the_joined_network_and_watches_it() {
+        let state = json!({ "config": {}, "system": { "apSsid": "Car", "wifiClient": { "link": { "ssid": "Home" } } } });
+        let s = Settings::new(schema());
+        let wifi = s.find(&["general", "connections", "wifi"]).unwrap();
+        assert!(s.watches(&wifi).contains(&custom::Watch::LinkSpeed));
+        if cfg!(target_os = "linux") {
+            let rows = list(&["general", "connections", "wifi"], &state);
+            let value = |label: &str| {
+                rows.iter()
+                    .find(|r| r.label == label)
+                    .map(|r| r.value.as_str())
+            };
+            assert_eq!(value("Wi-Fi"), Some("Home"));
+            assert_eq!(value("Access Point"), Some("Car"));
+            assert_eq!(value("Ethernet"), Some("Not connected"));
+        }
     }
 
     #[test]

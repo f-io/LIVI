@@ -357,6 +357,9 @@ pub async fn run(hub: Arc<Hub>, mut asks: DongleAsks) {
             _ = tick.tick() => {
                 let speed_shown = *asks.link_speed_viewers.borrow() > 0;
                 let status = link.poll(&hub, speed_shown, &cfg.wifi_interface).await;
+                if speed_shown && cfg!(target_os = "linux") {
+                    crate::system::wifi_client::refresh(&hub, &cfg, status.as_ref()).await;
+                }
                 if link.due(status.as_ref(), &cfg) {
                     link.reconcile(&cfg).await;
                 }

@@ -35,6 +35,7 @@ export global SettingsState {
     in property <string> number-raw;
     in property <string> text-value;
     in property <int> text-max;
+    in property <bool> text-invalid;
     in property <color> color-preview;
     in property <string> color-hex;
     in property <bool> color-hex-invalid;
@@ -289,6 +290,7 @@ export component SettingsView inherits Rectangle {
                         editing: Focus.editing && Focus.main(SettingsState.focus-base);
                         value: SettingsState.text-value;
                         max-length: SettingsState.text-max;
+                        invalid: SettingsState.text-invalid;
                         commit(s) => { SettingsState.text-commit(s); }
                     }
                     if SettingsState.kind == ScreenKind.color: ColorBody {

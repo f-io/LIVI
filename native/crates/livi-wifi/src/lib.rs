@@ -67,6 +67,40 @@ pub fn stations(_iface: &str) -> Stations {
     Stations::default()
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Peer {
+    pub mac: [u8; 6],
+    pub signal_dbm: Option<i32>,
+    pub down_rate: u32,
+    pub up_rate: u32,
+    pub connected_secs: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Joined {
+    pub ssid: String,
+    pub bssid: [u8; 6],
+    pub freq_mhz: u32,
+    pub width_mhz: u32,
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn peers(_iface: &str) -> Vec<Peer> {
+    Vec::new()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn joined(_iface: &str) -> Option<Joined> {
+    None
+}
+
+pub fn mac_text(mac: &[u8; 6]) -> String {
+    mac.iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
 #[cfg(target_os = "linux")]
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 #[cfg(target_os = "linux")]
@@ -83,11 +117,21 @@ const NL80211_CMD_GET_WIPHY: u8 = 1;
 const NL80211_CMD_GET_REG: u8 = 31;
 const NL80211_CMD_GET_INTERFACE: u8 = 5;
 const NL80211_CMD_GET_STATION: u8 = 17;
+const NL80211_CMD_GET_SCAN: u8 = 32;
 const ATTR_IFINDEX: u16 = 3;
 const ATTR_IFNAME: u16 = 4;
+const ATTR_MAC: u16 = 6;
 const ATTR_STA_INFO: u16 = 21;
+const ATTR_BSS: u16 = 47;
+const STA_INFO_SIGNAL: u16 = 7;
 const STA_INFO_TX_BITRATE: u16 = 8;
 const STA_INFO_RX_BITRATE: u16 = 14;
+const STA_INFO_CONNECTED_TIME: u16 = 16;
+const BSS_BSSID: u16 = 1;
+const BSS_FREQUENCY: u16 = 2;
+const BSS_INFORMATION_ELEMENTS: u16 = 6;
+const BSS_STATUS: u16 = 9;
+const BSS_STATUS_ASSOCIATED: u32 = 1;
 const RATE_INFO_BITRATE: u16 = 2;
 const RATE_INFO_BITRATE32: u16 = 5;
 const ATTR_IFTYPE: u16 = 5;
@@ -257,27 +301,135 @@ fn width_mhz(raw: u32) -> u32 {
 }
 
 #[cfg(target_os = "linux")]
-pub fn stations(iface: &str) -> Stations {
-    let Ok(name) = std::ffi::CString::new(iface) else {
-        return Stations::default();
-    };
+fn dump_of(iface: &str, cmd: u8) -> Option<Vec<Vec<u8>>> {
+    let name = std::ffi::CString::new(iface).ok()?;
     // SAFETY: name is a nul-terminated C string that outlives the call.
     let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
     if index == 0 {
-        return Stations::default();
+        return None;
     }
-    let request = |family| {
-        message(
-            family,
-            NL80211_CMD_GET_STATION,
-            NLM_F_DUMP,
-            &attr(ATTR_IFINDEX, &index.to_ne_bytes()),
-        )
-    };
-    open()
-        .and_then(|fd| call(&fd, &request(family_id(&fd)?)))
+    let fd = open().ok()?;
+    let family = family_id(&fd).ok()?;
+    let request = message(
+        family,
+        cmd,
+        NLM_F_DUMP,
+        &attr(ATTR_IFINDEX, &index.to_ne_bytes()),
+    );
+    call(&fd, &request).ok()
+}
+
+#[cfg(target_os = "linux")]
+pub fn stations(iface: &str) -> Stations {
+    dump_of(iface, NL80211_CMD_GET_STATION)
         .map(|payloads| stations_in(&payloads))
         .unwrap_or_default()
+}
+
+#[cfg(target_os = "linux")]
+pub fn peers(iface: &str) -> Vec<Peer> {
+    dump_of(iface, NL80211_CMD_GET_STATION)
+        .map(|payloads| peers_in(&payloads))
+        .unwrap_or_default()
+}
+
+#[cfg(target_os = "linux")]
+pub fn joined(iface: &str) -> Option<Joined> {
+    let mut joined = joined_in(&dump_of(iface, NL80211_CMD_GET_SCAN)?)?;
+    joined.width_mhz = width_of(iface).unwrap_or(0);
+    Some(joined)
+}
+
+#[cfg(target_os = "linux")]
+fn width_of(iface: &str) -> Option<u32> {
+    for payload in dump_of(iface, NL80211_CMD_GET_INTERFACE)? {
+        let mut name = None;
+        let mut width = None;
+        for (kind, value) in Attrs(&payload[..]) {
+            match kind {
+                ATTR_IFNAME => name = Some(text(value)),
+                ATTR_CHANNEL_WIDTH if value.len() >= 4 => {
+                    width = Some(width_mhz(u32_of(value)));
+                }
+                _ => {}
+            }
+        }
+        if name.as_deref() == Some(iface) {
+            return width.filter(|w| *w > 0);
+        }
+    }
+    None
+}
+
+fn u32_of(v: &[u8]) -> u32 {
+    u32::from_ne_bytes([v[0], v[1], v[2], v[3]])
+}
+
+fn mac_of(value: &[u8]) -> Option<[u8; 6]> {
+    value.get(..6)?.try_into().ok()
+}
+
+fn peers_in(payloads: &[Vec<u8>]) -> Vec<Peer> {
+    payloads
+        .iter()
+        .filter_map(|payload| {
+            let mut peer = Peer::default();
+            let mut info = None;
+            for (kind, value) in Attrs(&payload[..]) {
+                match kind {
+                    ATTR_MAC => peer.mac = mac_of(value)?,
+                    ATTR_STA_INFO => info = Some(value),
+                    _ => {}
+                }
+            }
+            for (kind, value) in Attrs(info?) {
+                match kind {
+                    STA_INFO_SIGNAL if !value.is_empty() => {
+                        peer.signal_dbm = Some(i32::from(value[0] as i8));
+                    }
+                    STA_INFO_CONNECTED_TIME if value.len() >= 4 => {
+                        peer.connected_secs = u32_of(value);
+                    }
+                    STA_INFO_RX_BITRATE => peer.down_rate = rate_mbps(value).unwrap_or(0),
+                    STA_INFO_TX_BITRATE => peer.up_rate = rate_mbps(value).unwrap_or(0),
+                    _ => {}
+                }
+            }
+            Some(peer)
+        })
+        .collect()
+}
+
+fn ssid_of_ies(mut ies: &[u8]) -> Option<String> {
+    while ies.len() >= 2 {
+        let (id, len) = (ies[0], ies[1] as usize);
+        let body = ies.get(2..2 + len)?;
+        if id == 0 {
+            return Some(String::from_utf8_lossy(body).into_owned());
+        }
+        ies = &ies[2 + len..];
+    }
+    None
+}
+
+fn joined_in(payloads: &[Vec<u8>]) -> Option<Joined> {
+    payloads.iter().find_map(|payload| {
+        let bss = Attrs(&payload[..]).find_map(|(kind, v)| (kind == ATTR_BSS).then_some(v))?;
+        let mut joined = Joined::default();
+        let mut associated = false;
+        for (kind, value) in Attrs(bss) {
+            match kind {
+                BSS_BSSID => joined.bssid = mac_of(value)?,
+                BSS_FREQUENCY if value.len() >= 4 => joined.freq_mhz = u32_of(value),
+                BSS_INFORMATION_ELEMENTS => joined.ssid = ssid_of_ies(value).unwrap_or_default(),
+                BSS_STATUS if value.len() >= 4 => {
+                    associated = u32_of(value) == BSS_STATUS_ASSOCIATED;
+                }
+                _ => {}
+            }
+        }
+        associated.then_some(joined)
+    })
 }
 
 fn stations_in(payloads: &[Vec<u8>]) -> Stations {
@@ -565,6 +717,54 @@ mod tests {
             .map(|(kind, value)| (kind, value.to_vec()))
             .collect();
         assert_eq!(seen, vec![(1, vec![0xaa]), (2, vec![1, 2, 3, 4])]);
+    }
+
+    #[test]
+    fn a_peer_carries_its_signal_rates_and_time() {
+        let mut rate = attr(RATE_INFO_BITRATE32, &4330u32.to_ne_bytes());
+        let mut info = attr(STA_INFO_SIGNAL, &[(-52i8) as u8]);
+        info.extend(attr(STA_INFO_CONNECTED_TIME, &75u32.to_ne_bytes()));
+        info.extend(attr(STA_INFO_RX_BITRATE, &rate));
+        rate = attr(RATE_INFO_BITRATE, &1200u16.to_ne_bytes());
+        info.extend(attr(STA_INFO_TX_BITRATE, &rate));
+        let mut payload = attr(ATTR_MAC, &[2, 0, 0, 0xab, 0xcd, 0xef]);
+        payload.extend(attr(ATTR_STA_INFO, &info));
+        let peers = peers_in(&[payload]);
+        assert_eq!(
+            peers,
+            [Peer {
+                mac: [2, 0, 0, 0xab, 0xcd, 0xef],
+                signal_dbm: Some(-52),
+                down_rate: 433,
+                up_rate: 120,
+                connected_secs: 75,
+            }]
+        );
+        assert_eq!(mac_text(&peers[0].mac), "02:00:00:ab:cd:ef");
+    }
+
+    #[test]
+    fn only_the_associated_bss_counts_as_joined() {
+        let bss = |status: u32| {
+            let mut b = attr(BSS_BSSID, &[1, 2, 3, 4, 5, 6]);
+            b.extend(attr(BSS_FREQUENCY, &5180u32.to_ne_bytes()));
+            b.extend(attr(
+                BSS_INFORMATION_ELEMENTS,
+                &[0, 4, b'H', b'o', b'm', b'e', 1, 1, 0x82],
+            ));
+            b.extend(attr(BSS_STATUS, &status.to_ne_bytes()));
+            attr(ATTR_BSS, &b)
+        };
+        assert_eq!(joined_in(&[bss(0)]), None);
+        assert_eq!(
+            joined_in(&[bss(0), bss(BSS_STATUS_ASSOCIATED)]),
+            Some(Joined {
+                ssid: "Home".into(),
+                bssid: [1, 2, 3, 4, 5, 6],
+                freq_mhz: 5180,
+                width_mhz: 0,
+            })
+        );
     }
 
     #[test]

@@ -68,6 +68,9 @@ pub struct Core {
     pub open_page: broadcast::Sender<String>,
     pub to_car: broadcast::Sender<livi_kuksa::Wish>,
     pub relaunch: std::sync::Mutex<Option<PathBuf>>,
+    pub wifi_asks: std::sync::OnceLock<
+        tokio::sync::mpsc::UnboundedSender<crate::system::wifi_client::WifiAsk>,
+    >,
     asks: UiSenders,
     uid: u32,
     mfi_dir: PathBuf,
@@ -95,6 +98,7 @@ impl Core {
             restart: AtomicBool::new(false),
             quit_asked: AtomicBool::new(false),
             relaunch: std::sync::Mutex::new(None),
+            wifi_asks: std::sync::OnceLock::new(),
             ui_path: watch::channel(String::new()).0,
             open_page: broadcast::channel(8).0,
             to_car: broadcast::channel(64).0,
@@ -197,6 +201,13 @@ impl Core {
         if !routed {
             let _ = self.asks.commands.send(UiCommand::Media(control));
         }
+    }
+
+    fn ask_wifi(&self, ask: crate::system::wifi_client::WifiAsk) -> Result<(), String> {
+        self.wifi_asks
+            .get()
+            .and_then(|asks| asks.send(ask).ok())
+            .ok_or_else(|| "the Wi-Fi client is not available".to_string())
     }
 
     fn ask_radio(&self, ask: RadioAsk) -> Result<(), String> {
@@ -319,6 +330,13 @@ impl Core {
                 self.refresh_mfi().await
             }
             Action::DabScan => self.ask_radio(RadioAsk::Scan(Band::Dab)),
+            Action::WifiScan => self.ask_wifi(crate::system::wifi_client::WifiAsk::Scan),
+            Action::WifiConnect { ssid, password } => {
+                self.ask_wifi(crate::system::wifi_client::WifiAsk::Join { ssid, password })
+            }
+            Action::WifiForget { ssid } => {
+                self.ask_wifi(crate::system::wifi_client::WifiAsk::Forget { ssid })
+            }
             Action::FmScan => self.ask_radio(RadioAsk::Scan(Band::Fm)),
             Action::DabStopScan => self.ask_radio(RadioAsk::StopScan),
             Action::DabPlay { service_id } => {

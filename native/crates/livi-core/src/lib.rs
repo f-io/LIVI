@@ -256,6 +256,15 @@ pub async fn run(
         if cfg!(target_os = "linux") && system::wifi_ap::wanted(&core.hub.config()) {
             core.ap_ready().send_replace(false);
         }
+        if cfg!(target_os = "linux") {
+            let (asks, heard) = tokio::sync::mpsc::unbounded_channel();
+            let _ = core.wifi_asks.set(asks);
+            tokio::spawn(system::wifi_client::serve(
+                core.clone(),
+                privileged.clone(),
+                heard,
+            ));
+        }
         tokio::spawn(system::wifi_ap::follow(core.clone(), privileged));
     }
     audio::host_output::prepare(&core.hub).await;

@@ -10,7 +10,7 @@ use crate::settings::value::{at, get};
 pub const KM_PER_MILE: f64 = 1.609344;
 const SPEED_MAX_SECTIONS: f64 = 15.0;
 const DEFAULT_SPEED_SCALE_STEP: f64 = 40.0;
-const DONGLE_LINK: &str = "livi-link";
+pub const DONGLE_LINK: &str = "livi-link";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Offer {
@@ -215,13 +215,18 @@ pub fn offers(source: OptionSource, state: &Value) -> Vec<Offer> {
             .into_iter()
             .map(|c| plain(c.clone(), Value::from(c)))
             .collect(),
-        OptionSource::WifiInterfaces | OptionSource::BtAdapters => {
-            let (list, chosen) = if source == OptionSource::WifiInterfaces {
-                ("wifiInterfaces", "wifiInterface")
-            } else {
-                ("btAdapters", "btAdapter")
+        OptionSource::WifiInterfaces
+        | OptionSource::WifiClientInterfaces
+        | OptionSource::BtAdapters => {
+            let (list, chosen) = match source {
+                OptionSource::WifiInterfaces => ("wifiInterfaces", "wifiInterface"),
+                OptionSource::WifiClientInterfaces => ("wifiInterfaces", "wifiClientInterface"),
+                _ => ("btAdapters", "btAdapter"),
             };
-            let present = strings(&system[list]);
+            let mut present = strings(&system[list]);
+            if source == OptionSource::WifiClientInterfaces {
+                present.retain(|i| i != DONGLE_LINK);
+            }
             let mut out: Vec<Offer> = present
                 .iter()
                 .map(|i| adapter(i, system["interfaceModels"][i.as_str()].as_str()))
