@@ -121,6 +121,7 @@ mod output {
 }
 
 const ECHO_WINDOW: Duration = Duration::from_millis(400);
+const STABLE: Duration = Duration::from_millis(1500);
 const READ_DEBOUNCE: Duration = Duration::from_millis(120);
 const SAME: f64 = 0.005;
 
@@ -228,6 +229,8 @@ pub async fn follow(core: Arc<Core>) {
     let mut state = core.hub.watch();
     let mut mixer = Mixer::default();
     let mut following: Option<Option<String>> = None;
+    let mut starting: Option<(Option<String>, Instant)> = None;
+    let mut held = false;
     let mut applied: Option<f64> = None;
     let mut watcher: Option<output::Watch> = None;
     let (tx, mut events) = mpsc::unbounded_channel();
@@ -258,6 +261,7 @@ pub async fn follow(core: Arc<Core>) {
         }
         let target = if muted { 0.0 } else { level };
         if !linked {
+            starting = None;
             if following.take().is_some() {
                 watcher = None;
                 println!("[volume] the system volume goes its own way");
@@ -267,25 +271,8 @@ pub async fn follow(core: Arc<Core>) {
                 watcher = Some(output::watch(tx.clone()));
                 println!("[volume] watching the output for changes made outside LIVI");
             }
-            match mixer.get(device.as_deref()).await {
-                Ok(level) => {
-                    take_system_level(&core, level, "starts from the system").await;
-                    following = Some(device);
-                    applied = Some(level);
-                    last = Some(level);
-                    unreadable = false;
-                }
-                Err(Fault::Unset) => {
-                    mixer.set(target, device.as_deref()).await;
-                    following = Some(device);
-                    applied = Some(target);
-                    unreadable = false;
-                }
-                Err(_) if !unreadable => {
-                    unreadable = true;
-                    eprintln!("[volume] the system volume cannot be read, LIVI leaves it as it is");
-                }
-                Err(_) => {}
+            if !held && starting.as_ref().is_none_or(|(d, _)| *d != device) {
+                starting = Some((device, Instant::now() + STABLE));
             }
         } else if applied.is_none_or(|a| (target - a).abs() >= SAME) {
             applied = Some(target);
@@ -300,28 +287,56 @@ pub async fn follow(core: Arc<Core>) {
                 None => std::future::pending().await,
             }
         };
+        let settled = starting.as_ref().map(|(_, at)| *at);
+        let settle = async move {
+            match settled {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             changed = state.changed() => {
                 if changed.is_err() {
                     return;
                 }
+                held = false;
             }
             Some(event) = events.recv() => match event {
-                OutputEvent::Changed => read_at = Some(Instant::now() + READ_DEBOUNCE),
+                OutputEvent::Changed => match &mut starting {
+                    Some((_, at)) => *at = Instant::now() + STABLE,
+                    None => read_at = Some(Instant::now() + READ_DEBOUNCE),
+                },
                 OutputEvent::New => {
                     let Some(device) = mixer.missing.clone() else { continue };
-                    if let Ok(level) = output::get(&device).await {
+                    if output::get(&device).await.is_ok() {
                         println!("[volume] {device} is back");
                         mixer.missing = None;
-                        applied = Some(level);
-                        last = Some(level);
-                        take_system_level(&core, level, "starts from the system").await;
+                        following = None;
                     }
                 }
             },
+            () = settle => {
+                let Some((device, _)) = starting.take() else { continue };
+                match mixer.get(device.as_deref()).await {
+                    Ok(level) if (level - target).abs() < SAME => {}
+                    Ok(_) | Err(Fault::Unset) => mixer.set(target, device.as_deref()).await,
+                    Err(_) => {
+                        held = true;
+                        if !unreadable {
+                            unreadable = true;
+                            eprintln!("[volume] the system volume cannot be read, LIVI leaves it as it is");
+                        }
+                        continue;
+                    }
+                }
+                following = Some(device);
+                applied = Some(target);
+                last = Some(target);
+                unreadable = false;
+            }
             () = debounce => {
                 read_at = None;
-                if mixer.own_echo() || watcher.is_none() {
+                if mixer.own_echo() || watcher.is_none() || following.is_none() {
                     continue;
                 }
                 let Ok(level) = mixer.get(following.as_ref().and_then(|d| d.as_deref())).await else {
