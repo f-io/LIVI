@@ -241,7 +241,7 @@ fn apply(ui: &AppWindow, update: Update) {
             (_, Page::Interaction) => {}
             (Front::Projection, Page::Projection) => {}
             (Front::Projection, _) => choose(ui, Page::Projection),
-            (Front::Livi, Page::Projection) if ui.get_phone() == PhoneState::Connected => {}
+            (Front::Livi, Page::Projection) if ui.get_phone() != PhoneState::Streaming => {}
             (_, Page::Projection) => choose(ui, Page::Media),
             _ => {}
         },
