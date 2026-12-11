@@ -557,6 +557,9 @@ pub fn wire(ui: &AppWindow, client: &Client, lang: &str) {
             act(&weak, &client, |c, state| {
                 let change = c.model.text(&c.stack, &text, state);
                 let done = change.is_some();
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<SettingsState>().set_text_invalid(!done);
+                }
                 (change.into_iter().collect(), done)
             });
             if let Some(ui) = weak.upgrade() {

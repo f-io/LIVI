@@ -13,6 +13,7 @@ use tokio::process::Command;
 
 use crate::server::Core;
 use crate::system::privileged::{Privileged, quietly, sudo, sudo_grants, systemctl};
+use crate::system::wifi_client;
 use crate::system::wifi_options::{band_of, wifi_band};
 
 const UNIT_PATH: &str = "/etc/systemd/system/livi-wifi-ap.service";
@@ -29,6 +30,7 @@ const ON_AIR_POLL: Duration = Duration::from_millis(250);
 
 pub(crate) fn wanted(cfg: &Config) -> bool {
     cfg.wifi_interface != CHOICE
+        && cfg.ap_on()
         && (cfg.wifi_dedicated_interface
             || cfg.wireless_cp_enabled
             || cfg.wireless_aa_enabled
@@ -50,8 +52,9 @@ fn ap_settings(cfg: &Config) -> String {
 
 fn link_settings(cfg: &Config) -> String {
     format!(
-        "{}|{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}|{}|{}",
         ap_settings(cfg),
+        wanted(cfg),
         cfg.wifi_dedicated_interface,
         cfg.wireless_cp_enabled,
         cfg.wireless_aa_enabled,
@@ -271,16 +274,21 @@ pub async fn follow(core: Arc<Core>, p: Privileged) {
     if reconcile(&p, &cfg).await {
         on_air(&cfg.wifi_interface).await;
     }
+    wifi_client::start(&p, &cfg).await;
     core.ap_ready().send_replace(true);
     let ran = settle(&p.helper, &core, &cfg).await;
     let mut linked = link_settings(&ran);
     let mut started_with = ap_settings(&ran);
+    let mut client = wifi_client::Applied::new(&cfg);
     while applied.changed().await.is_ok() {
         let cfg = applied.borrow_and_update().clone();
+        let client_change = client.changed(&cfg);
         if link_settings(&cfg) != linked {
             linked = link_settings(&cfg);
             reconcile(&p, &cfg).await;
+            wifi_client::start(&p, &cfg).await;
         }
+        wifi_client::apply(&p, &client_change, &cfg).await;
         if ap_settings(&cfg) == started_with || !wanted(&cfg) {
             continue;
         }

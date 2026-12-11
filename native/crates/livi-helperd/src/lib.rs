@@ -20,6 +20,10 @@ const SWITCHES: &[&str] = &[
     "--install-kiosk-unit",
     "--wifi-ap-claim",
     "--wifi-ap-teardown",
+    "--wifi-client-scan",
+    "--wifi-client-join",
+    "--wifi-client-apply",
+    "--wifi-client-forget",
     "--bt-tunnel",
     "--wifi-ap",
 ];
@@ -138,6 +142,20 @@ pub fn main() -> ExitCode {
         }
         if std::env::args().any(|a| a == "--wifi-ap-teardown") {
             return linux_main::run_wifi_ap_teardown();
+        }
+        if let Some(at) = std::env::args().position(|a| a == "--wifi-client-scan") {
+            return linux_main::run_wifi_client_scan(std::env::args().nth(at + 1));
+        }
+        if let Some(at) = std::env::args().position(|a| a == "--wifi-client-join") {
+            let mut rest = std::env::args().skip(at + 1);
+            return linux_main::run_wifi_client_join(rest.next(), rest.next());
+        }
+        if let Some(at) = std::env::args().position(|a| a == "--wifi-client-apply") {
+            let mut rest = std::env::args().skip(at + 1);
+            return linux_main::run_wifi_client_apply(rest.next(), rest.next());
+        }
+        if let Some(at) = std::env::args().position(|a| a == "--wifi-client-forget") {
+            return linux_main::run_wifi_client_forget(std::env::args().nth(at + 1));
         }
         if std::env::args().any(|a| a == "--bt-tunnel") {
             return linux_main::run_bt_tunnel();

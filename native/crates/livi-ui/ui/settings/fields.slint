@@ -192,13 +192,16 @@ export component TextBody inherits VerticalLayout {
     in property <int> max-length;
     out property <string> draft: input.text;
     callback commit(string);
+    in property <bool> invalid;
+    property <bool> touched;
+    property <bool> bad: root.invalid && !root.touched;
 
     alignment: start;
     Rectangle {
         height: 56px;
         border-radius: 8px;
-        border-width: input.has-focus || root.focused ? 2px : 1px;
-        border-color: input.has-focus || root.focused ? Theme.primary : Theme.divider;
+        border-width: root.bad || input.has-focus || root.focused ? 2px : 1px;
+        border-color: root.bad ? #f44336 : input.has-focus || root.focused ? Theme.primary : Theme.divider;
         input := TextInput {
             x: 14px;
             width: parent.width - 28px;
@@ -207,7 +210,11 @@ export component TextBody inherits VerticalLayout {
             font-size: 18px;
             vertical-alignment: center;
             single-line: true;
-            accepted => { root.commit(self.text); }
+            edited => { root.touched = true; }
+            accepted => {
+                root.touched = false;
+                root.commit(self.text);
+            }
         }
         if !root.editing: TouchArea {
             clicked => {

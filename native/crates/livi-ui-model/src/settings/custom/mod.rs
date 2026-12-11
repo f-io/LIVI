@@ -14,6 +14,7 @@ mod mfi;
 mod radio;
 mod system;
 pub mod touch;
+pub mod wifi;
 
 use livi_core_proto::message::Action;
 use serde_json::Value;
@@ -47,6 +48,10 @@ pub fn rows(page: CustomPage, state: &Value, t: &Strings, facts: &Facts) -> Opti
         CustomPage::SoftwareUpdate => system::update(state, t, facts),
         CustomPage::Restart | CustomPage::PowerOff => Vec::new(),
         CustomPage::WifiLinkInfo => system::link_speed(state, t),
+        CustomPage::WifiApPeers => wifi::peers(state, t),
+        CustomPage::WifiClientInfo => wifi::client_info(state, t),
+        CustomPage::WifiNetworks => wifi::networks(state, t),
+        CustomPage::Ethernet => wifi::ethernet(state, t),
         CustomPage::CarReadings => car::readings(state, t),
         CustomPage::DashboardLayouts => car::layouts(state, t),
         CustomPage::GpsInfo => gps::data(state, t),
@@ -67,7 +72,10 @@ pub fn rows(page: CustomPage, state: &Value, t: &Strings, facts: &Facts) -> Opti
 
 pub fn watch(page: CustomPage) -> Option<Watch> {
     match page {
-        CustomPage::WifiLinkInfo => Some(Watch::LinkSpeed),
+        CustomPage::WifiLinkInfo
+        | CustomPage::WifiApPeers
+        | CustomPage::WifiClientInfo
+        | CustomPage::Ethernet => Some(Watch::LinkSpeed),
         CustomPage::SoftwareUpdate => Some(Watch::Act(Action::CheckUpdate)),
         CustomPage::Restart => Some(Watch::Act(Action::Restart)),
         CustomPage::PowerOff => Some(Watch::Act(Action::Quit)),

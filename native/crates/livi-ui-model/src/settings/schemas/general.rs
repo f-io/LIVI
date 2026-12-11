@@ -3,6 +3,7 @@
 // Additional terms: see NOTICE
 
 use super::video;
+use crate::settings::custom;
 use crate::settings::node::{
     Choice, ClockPart, Condition, CustomPage, Label, Node, OnPick, OptionSource, OptionValue,
     Radio, Screen, Shown, choice, number_choice,
@@ -209,6 +210,62 @@ fn binding(key: &'static str, text: &'static str, binding: &'static str) -> Node
     Node::key_binding(Label::new(key, text), "bindings", binding)
 }
 
+fn wifi_client() -> Node {
+    Node::route(
+        "client",
+        Label::new("settings.wifi", "Wi-Fi"),
+        vec![
+            Node::checkbox(
+                Label::new("settings.wifiClientEnabled", "Enabled"),
+                "wifiClientEnabled",
+            )
+            .icon("wifiClientEnabled"),
+            Node::select(
+                Label::new("settings.wifiInterface", "Wi-Fi Interface"),
+                "wifiClientInterface",
+                vec![],
+            )
+            .icon("wifiClientInterface")
+            .display_value()
+            .options_from(OptionSource::WifiClientInterfaces)
+            .page(Label::new("settings.wifiInterface", "Wi-Fi Interface")),
+            Node::route(
+                "networks",
+                Label::new("settings.wifiNetworks", "Networks"),
+                vec![
+                    Node::custom(
+                        Label::new("settings.wifiNetworks", "Networks"),
+                        "wifiNetworks",
+                        CustomPage::WifiNetworks,
+                    ),
+                    Node::text(
+                        Label::new("settings.wifiPassword", "Wi-Fi Password"),
+                        custom::wifi::PASSWORD,
+                    )
+                    .length(Some(WIFI_PASSWORD_MIN), Some(64))
+                    .hidden(Condition::Never)
+                    .page(Label::new("settings.wifiPassword", "Wi-Fi Password")),
+                ],
+            )
+            .icon("wifiNetworks"),
+            Node::route(
+                "info",
+                Label::new("settings.wifiInfo", "Info"),
+                vec![Node::custom(
+                    Label::new("settings.wifiInfo", "Info"),
+                    "wifiClientInfo",
+                    CustomPage::WifiClientInfo,
+                )],
+            )
+            .icon("wifiInfo"),
+        ],
+    )
+    .icon("wifiClient")
+    .at_path(custom::wifi::LINK)
+    .display_value()
+    .hidden(Condition::NotLinux)
+}
+
 fn connections() -> Node {
     Node::route(
         "connections",
@@ -224,82 +281,135 @@ fn connections() -> Node {
                 .page(Label::new("settings.uiName", "UI Name")),
             Node::route(
                 "wifi",
-                Label::new("settings.wifi", "Wi-Fi"),
+                Label::new("settings.network", "Network"),
                 vec![
-                    Node::select(
-                        Label::new("settings.wifiFrequency", "Wi-Fi Frequency"),
-                        "wifiType",
-                        vec![],
-                    )
-                    .icon("wifiFrequency")
-                    .display_value()
-                    .options_from(OptionSource::WifiBands)
-                    .page(Label::new("settings.wifiFrequency", "Wi-Fi Frequency")),
-                    Node::text(
-                        Label::new("settings.wifiPassword", "Wi-Fi Password"),
-                        "wifiPassword",
-                    )
-                    .icon("wifiPassword")
-                    .length(Some(WIFI_PASSWORD_MIN), Some(WIFI_PASSWORD_MAX))
-                    .display_value()
-                    .page(Label::new("settings.wifiPassword", "Wi-Fi Password")),
-                    Node::select(
-                        Label::new("settings.wifiChannel", "Wi-Fi Channel"),
-                        "wifiChannel",
-                        vec![],
-                    )
-                    .icon("wifiChannel")
-                    .display_value()
-                    .options_from(OptionSource::WifiChannels)
-                    .page(Label::new("settings.wifiChannel", "Wi-Fi Channel")),
-                    Node::select(
-                        Label::new("settings.wifiChannelWidth", "Wi-Fi Channel Width"),
-                        "wifiChannelWidth",
+                    Node::route(
+                        "ap",
+                        Label::new("settings.wifiAp", "Access Point"),
                         vec![
-                            number_choice("20 MHz", 20.0),
-                            number_choice("40 MHz", 40.0),
-                            number_choice("80 MHz", 80.0),
+                            Node::checkbox(
+                                Label::new("settings.wifiApEnabled", "Enabled"),
+                                "wifiApEnabled",
+                            )
+                            .icon("wifiApEnabled")
+                            .hidden(Condition::Matches(&[(
+                                "wifiInterface",
+                                &[crate::settings::sources::DONGLE_LINK],
+                            )])),
+                            Node::select(
+                                Label::new("settings.wifiFrequency", "Wi-Fi Frequency"),
+                                "wifiType",
+                                vec![],
+                            )
+                            .icon("wifiFrequency")
+                            .display_value()
+                            .options_from(OptionSource::WifiBands)
+                            .page(Label::new("settings.wifiFrequency", "Wi-Fi Frequency")),
+                            Node::text(
+                                Label::new("settings.wifiPassword", "Wi-Fi Password"),
+                                "wifiPassword",
+                            )
+                            .icon("wifiPassword")
+                            .length(Some(WIFI_PASSWORD_MIN), Some(WIFI_PASSWORD_MAX))
+                            .display_value()
+                            .page(Label::new("settings.wifiPassword", "Wi-Fi Password")),
+                            Node::select(
+                                Label::new("settings.wifiChannel", "Wi-Fi Channel"),
+                                "wifiChannel",
+                                vec![],
+                            )
+                            .icon("wifiChannel")
+                            .display_value()
+                            .options_from(OptionSource::WifiChannels)
+                            .page(Label::new("settings.wifiChannel", "Wi-Fi Channel")),
+                            Node::select(
+                                Label::new("settings.wifiChannelWidth", "Wi-Fi Channel Width"),
+                                "wifiChannelWidth",
+                                vec![
+                                    number_choice("20 MHz", 20.0),
+                                    number_choice("40 MHz", 40.0),
+                                    number_choice("80 MHz", 80.0),
+                                ],
+                            )
+                            .icon("wifiChannel")
+                            .display_value()
+                            .page(Label::new(
+                                "settings.wifiChannelWidth",
+                                "Wi-Fi Channel Width",
+                            )),
+                            Node::select(
+                                Label::new("settings.wifiCountry", "Wi-Fi Country"),
+                                "country",
+                                vec![],
+                            )
+                            .icon("wifiCountry")
+                            .display_value()
+                            .options_from(OptionSource::WifiCountries)
+                            .page(Label::new("settings.wifiCountry", "Wi-Fi Country")),
+                            Node::select(
+                                Label::new("settings.wifiInterface", "Wi-Fi Interface"),
+                                "wifiInterface",
+                                vec![],
+                            )
+                            .icon("wifiInterface")
+                            .display_value()
+                            .options_from(OptionSource::WifiInterfaces)
+                            .on_pick(OnPick::SwitchDongleOn(Radio::Wifi))
+                            .page(Label::new("settings.wifiInterface", "Wi-Fi Interface")),
+                            Node::checkbox(
+                                Label::new(
+                                    "settings.wifiDedicatedInterface",
+                                    "Dedicated Interface",
+                                ),
+                                "wifiDedicatedInterface",
+                            )
+                            .icon("dedicatedInterface")
+                            .hidden(Condition::NotLinux),
+                            Node::route(
+                                "info",
+                                Label::new("settings.wifiInfo", "Info"),
+                                vec![
+                                    Node::custom(
+                                        Label::new("settings.wifiLinkSpeed", "Link Speed"),
+                                        "wifiInterface",
+                                        CustomPage::WifiLinkInfo,
+                                    ),
+                                    Node::custom(
+                                        Label::new("settings.wifiPeers", "Connected devices"),
+                                        "wifiInterface",
+                                        CustomPage::WifiApPeers,
+                                    )
+                                    .hidden(
+                                        Condition::Matches(&[(
+                                            "wifiInterface",
+                                            &[crate::settings::sources::DONGLE_LINK],
+                                        )]),
+                                    ),
+                                ],
+                            )
+                            .icon("wifiInfo"),
                         ],
                     )
-                    .icon("wifiChannel")
-                    .display_value()
-                    .page(Label::new(
-                        "settings.wifiChannelWidth",
-                        "Wi-Fi Channel Width",
-                    )),
-                    Node::select(
-                        Label::new("settings.wifiCountry", "Wi-Fi Country"),
-                        "country",
-                        vec![],
+                    .icon("wifiAp")
+                    .at_path(custom::wifi::AP_NAME)
+                    .display_value(),
+                    wifi_client(),
+                    Node::route(
+                        "ethernet",
+                        Label::new("settings.ethernet", "Ethernet"),
+                        vec![Node::custom(
+                            Label::new("settings.ethernet", "Ethernet"),
+                            "ethernet",
+                            CustomPage::Ethernet,
+                        )],
                     )
-                    .icon("wifiCountry")
+                    .icon("ethernet")
+                    .at_path(custom::wifi::ETHERNET_LINK)
                     .display_value()
-                    .options_from(OptionSource::WifiCountries)
-                    .page(Label::new("settings.wifiCountry", "Wi-Fi Country")),
-                    Node::select(
-                        Label::new("settings.wifiInterface", "Wi-Fi Interface"),
-                        "wifiInterface",
-                        vec![],
-                    )
-                    .icon("wifiInterface")
-                    .display_value()
-                    .options_from(OptionSource::WifiInterfaces)
-                    .on_pick(OnPick::SwitchDongleOn(Radio::Wifi))
-                    .page(Label::new("settings.wifiInterface", "Wi-Fi Interface")),
-                    Node::checkbox(
-                        Label::new("settings.wifiDedicatedInterface", "Dedicated Interface"),
-                        "wifiDedicatedInterface",
-                    )
-                    .icon("dedicatedInterface")
                     .hidden(Condition::NotLinux),
-                    Node::custom(
-                        Label::new("settings.wifiLinkSpeed", "Link Speed"),
-                        "wifiInterface",
-                        CustomPage::WifiLinkInfo,
-                    ),
                 ],
             )
-            .icon("wifi"),
+            .icon("network"),
             Node::select(
                 Label::new("settings.btAdapter", "Bluetooth Interface"),
                 "btAdapter",

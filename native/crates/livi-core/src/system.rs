@@ -17,4 +17,5 @@ pub mod privileged;
 pub mod serial;
 pub mod udev_rule;
 pub mod wifi_ap;
+pub mod wifi_client;
 pub mod wifi_options;

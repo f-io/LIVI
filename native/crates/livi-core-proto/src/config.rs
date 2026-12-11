@@ -23,6 +23,10 @@ pub struct Config {
     pub bt_adapter: String,
     pub wifi_interface: String,
     pub wifi_dedicated_interface: bool,
+    pub wifi_ap_enabled: bool,
+    pub wifi_client_enabled: bool,
+    pub wifi_client_interface: String,
+    pub wifi_client_pick: String,
     pub wifi_type: WifiBand,
     pub wifi_channel: u32,
     pub wifi_channel_width: u32,
@@ -667,6 +671,34 @@ impl Config {
         }
         self.couple_night_modes(asked);
     }
+
+    pub fn client_takes_ap_interface(&self) -> bool {
+        self.wifi_client_enabled
+            && !self.wifi_client_interface.is_empty()
+            && self.wifi_client_interface == self.wifi_interface
+    }
+
+    pub fn ap_on(&self) -> bool {
+        self.wifi_ap_enabled && !self.client_takes_ap_interface()
+    }
+
+    pub fn settle_wifi_roles(&mut self, before: &Config, asked: impl Fn(&str) -> bool) {
+        if before.client_takes_ap_interface()
+            && !self.client_takes_ap_interface()
+            && !asked("wifiApEnabled")
+        {
+            self.wifi_ap_enabled = true;
+        }
+        if self.client_takes_ap_interface() && self.wifi_ap_enabled {
+            let ap_asked = asked("wifiApEnabled") || asked("wifiInterface");
+            let client_asked = asked("wifiClientEnabled") || asked("wifiClientInterface");
+            if ap_asked && !client_asked {
+                self.wifi_client_enabled = false;
+            } else {
+                self.wifi_ap_enabled = false;
+            }
+        }
+    }
 }
 
 fn couple(ui: &mut bool, map: &mut bool, ui_asked: bool, map_asked: bool) {
@@ -714,6 +746,10 @@ pub fn defaults() -> Config {
         bt_adapter: "hci0".into(),
         wifi_interface: "wlan0".into(),
         wifi_dedicated_interface: false,
+        wifi_ap_enabled: true,
+        wifi_client_enabled: false,
+        wifi_client_interface: String::new(),
+        wifi_client_pick: String::new(),
         wifi_type: WifiBand::Ghz5,
         wifi_channel: 36,
         wifi_channel_width: 40,
@@ -984,6 +1020,37 @@ mod tests {
             coupled([false, true, false, false], &[]),
             light,
             "a stored dark map under a light UI turns light"
+        );
+    }
+
+    #[test]
+    fn the_client_and_the_access_point_take_turns_on_one_interface() {
+        let before = defaults();
+        let mut cfg = before.clone();
+        cfg.wifi_client_interface = "wlan0".into();
+        cfg.wifi_client_enabled = true;
+        cfg.settle_wifi_roles(&before, |k| k == "wifiClientEnabled");
+        assert!(cfg.wifi_client_enabled && !cfg.wifi_ap_enabled);
+
+        let before = cfg.clone();
+        cfg.wifi_ap_enabled = true;
+        cfg.settle_wifi_roles(&before, |k| k == "wifiApEnabled");
+        assert!(cfg.wifi_ap_enabled && !cfg.wifi_client_enabled);
+
+        cfg.wifi_client_enabled = true;
+        cfg.wifi_ap_enabled = false;
+        let before = cfg.clone();
+        cfg.wifi_client_enabled = false;
+        cfg.settle_wifi_roles(&before, |k| k == "wifiClientEnabled");
+        assert!(cfg.wifi_ap_enabled, "the access point returns");
+
+        let before = cfg.clone();
+        cfg.wifi_client_interface = "wlan1".into();
+        cfg.wifi_client_enabled = true;
+        cfg.settle_wifi_roles(&before, |k| k == "wifiClientEnabled");
+        assert!(
+            cfg.wifi_ap_enabled && cfg.wifi_client_enabled,
+            "two radios run both"
         );
     }
 

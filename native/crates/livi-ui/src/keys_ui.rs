@@ -90,6 +90,10 @@ fn settings_targets(s: &SettingsState) -> Vec<Target> {
                         }
                         out.extend((0..r.tools.row_count()).map(|j| Target::Tool(i, j)))
                     }
+                    RowKind::Pick => {
+                        out.push(Target::Row(i, RowKind::Pick));
+                        out.extend((0..r.tools.row_count()).map(|j| Target::Tool(i, j)))
+                    }
                     kind => out.push(Target::Row(i, kind)),
                 }
             }

@@ -105,16 +105,23 @@ fn fields(config: &Config) -> Map<String, Value> {
 }
 
 pub fn held(config: &Config, applied: &Config, sessions_open: bool) -> Config {
-    let applied = fields(applied);
+    let before = fields(applied);
     let mut next = fields(config);
     for (key, value) in &mut next {
         if waits(key, sessions_open)
-            && let Some(old) = applied.get(key)
+            && let Some(old) = before.get(key)
         {
             *value = old.clone();
         }
     }
-    serde_json::from_value(Value::Object(next)).unwrap_or_else(|_| config.clone())
+    let mut out: Config =
+        serde_json::from_value(Value::Object(next)).unwrap_or_else(|_| config.clone());
+    if sessions_open && out.ap_on() != applied.ap_on() {
+        out.wifi_ap_enabled = applied.wifi_ap_enabled;
+        out.wifi_client_enabled = applied.wifi_client_enabled;
+        out.wifi_client_interface = applied.wifi_client_interface.clone();
+    }
+    out
 }
 
 pub fn saved(config: &Config, applied: &Config) -> Config {
@@ -122,10 +129,11 @@ pub fn saved(config: &Config, applied: &Config) -> Config {
 }
 
 pub fn restarts_sessions(before: &Config, after: &Config) -> bool {
-    let after = fields(after);
-    fields(before)
-        .iter()
-        .any(|(key, old)| takes(key) == Takes::Restart && after.get(key) != Some(old))
+    let fresh = fields(after);
+    before.ap_on() != after.ap_on()
+        || fields(before)
+            .iter()
+            .any(|(key, old)| takes(key) == Takes::Restart && fresh.get(key) != Some(old))
 }
 
 #[cfg(test)]
@@ -162,6 +170,24 @@ mod tests {
 
         assert_eq!(saved(&edited, &applied), busy);
         assert_eq!(held(&applied, &applied, true), applied);
+    }
+
+    #[test]
+    fn the_access_point_and_client_roles_wait_together_while_sessions_run() {
+        let mut applied = defaults();
+        applied.wifi_interface = "wlan0".into();
+        let mut taken = applied.clone();
+        taken.wifi_client_enabled = true;
+        taken.wifi_client_interface = "wlan0".into();
+        taken.wifi_ap_enabled = false;
+        assert!(restarts_sessions(&applied, &taken));
+        assert_eq!(held(&taken, &applied, true), applied);
+        assert_eq!(held(&taken, &applied, false), taken);
+        let mut beside = applied.clone();
+        beside.wifi_client_enabled = true;
+        beside.wifi_client_interface = "wlan1".into();
+        assert!(!restarts_sessions(&applied, &beside));
+        assert_eq!(held(&beside, &applied, true), beside);
     }
 
     #[test]

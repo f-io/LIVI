@@ -414,6 +414,7 @@ pub fn apply_patch(current: &Config, patch: &Value) -> Result<Config, String> {
     }
     let mut next = next;
     next.settle_night_modes(|key| patch.contains_key(key));
+    next.settle_wifi_roles(current, |key| patch.contains_key(key));
     if patch.contains_key("hiddenSettings") {
         keep_known_hidden(&mut next);
     }

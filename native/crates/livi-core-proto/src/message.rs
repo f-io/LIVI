@@ -140,6 +140,14 @@ pub enum Action {
     AbortUpdate,
     DabScan,
     DabStopScan,
+    WifiScan,
+    WifiConnect {
+        ssid: String,
+        password: String,
+    },
+    WifiForget {
+        ssid: String,
+    },
     #[serde(rename_all = "camelCase")]
     DabPlay {
         service_id: u32,

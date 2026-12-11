@@ -32,8 +32,9 @@ livi-hfp.workspace = true
 thiserror.workspace = true
 
 [features]
-default = ["bluez"]
+default = ["bluez", "nm"]
 bluez = ["dep:zbus"]
+nm = ["dep:zbus"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros", "time", "sync", "test-util"] }

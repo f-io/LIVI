@@ -439,6 +439,14 @@ pub struct System {
     pub screen_mm: Option<(u32, u32)>,
     #[serde(default)]
     pub apply_pending: bool,
+    #[serde(default)]
+    pub wifi_client: WifiClient,
+    #[serde(default)]
+    pub ap_peers: Vec<WifiPeer>,
+    #[serde(default)]
+    pub interfaces: Vec<NetInterface>,
+    #[serde(default)]
+    pub ap_ssid: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -454,6 +462,114 @@ pub struct AudioDevice {
 pub struct DongleRadios {
     pub wifi: bool,
     pub bt: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WifiClient {
+    pub scanning: bool,
+    pub joining: bool,
+    pub error: Option<String>,
+    pub failed: Option<String>,
+    pub networks: Vec<WifiNetwork>,
+    pub link: Option<ClientLink>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WifiNetwork {
+    pub ssid: String,
+    pub security: String,
+    pub signal: u32,
+    pub freq_mhz: u32,
+    pub in_use: bool,
+    #[serde(default)]
+    pub saved: bool,
+    #[serde(default)]
+    pub away: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientSecurity {
+    Open,
+    Owe,
+    Psk,
+    Sae,
+}
+
+impl ClientSecurity {
+    pub fn of_scan(security: &str) -> Option<Self> {
+        let has = |word: &str| security.split_whitespace().any(|w| w == word);
+        if has("802.1X") || has("WEP") {
+            None
+        } else if has("WPA1") || has("WPA2") {
+            Some(Self::Psk)
+        } else if has("WPA3") {
+            Some(Self::Sae)
+        } else if has("OWE") {
+            Some(Self::Owe)
+        } else if security.trim().is_empty() || security.trim() == "--" {
+            Some(Self::Open)
+        } else {
+            None
+        }
+    }
+
+    pub fn of_key_mgmt(name: &str) -> Option<Self> {
+        [Self::Open, Self::Owe, Self::Psk, Self::Sae]
+            .into_iter()
+            .find(|s| s.key_mgmt() == name)
+    }
+
+    pub fn key_mgmt(self) -> &'static str {
+        match self {
+            Self::Open => "none",
+            Self::Owe => "owe",
+            Self::Psk => "wpa-psk",
+            Self::Sae => "sae",
+        }
+    }
+
+    pub fn needs_password(self) -> bool {
+        matches!(self, Self::Psk | Self::Sae)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ClientLink {
+    pub ssid: String,
+    pub bssid: String,
+    pub signal_dbm: Option<i32>,
+    pub freq_mhz: u32,
+    pub width_mhz: u32,
+    pub down_rate: u32,
+    pub up_rate: u32,
+    pub ip: Option<String>,
+    pub dhcp: bool,
+    pub gateway: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct NetInterface {
+    pub name: String,
+    pub up: bool,
+    pub mac: String,
+    pub speed_mbps: Option<u32>,
+    pub ipv4: Vec<String>,
+    pub dhcp: bool,
+    pub gateway: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WifiPeer {
+    pub mac: String,
+    pub signal_dbm: Option<i32>,
+    pub down_rate: u32,
+    pub up_rate: u32,
+    pub connected_secs: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
