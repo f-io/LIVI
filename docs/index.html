@@ -328,21 +328,19 @@
       <p>
         CarPlay requires the accessory to authenticate against the phone. The usual way is an Apple
         <strong>MFi authentication coprocessor</strong>, a hardware chip that cannot be emulated and that
-        LIVI neither ships nor bypasses. Two routes:
+        LIVI neither ships nor bypasses. Three routes:
       </p>
       <ul>
-        <li><strong>On the board</strong>: a coprocessor wired to the I²C bus</li>
-        <li><strong>Over the network</strong>: a <a href="https://github.com/f-io/LIVI/blob/main/LIVI-LINK.md">LIVI Link</a></li>
+        <li>MFi coprocessor on the I²C bus</li>
+        <li><a href="https://github.com/f-io/LIVI/blob/main/LIVI-LINK.md">LIVI Link</a></li>
+        <li>Certificate import</li>
       </ul>
       <p>
-        Both routes work on Linux. A Mac has no I²C bus to put a coprocessor on, so there the LIVI Link is
-        the only one.
+        Certificate import is supported under Settings → General → MFi → Certificate. The files are not
+        part of LIVI and are neither shipped nor distributed with it.
       </p>
       <p>
         LIVI does not support Apple's Basic Accessory Authentication on macOS, but may in the future.
-      </p>
-      <p>
-        Without one of these, native CarPlay is unavailable. All Android Auto paths work regardless.
       </p>
 
       <h2>AirPlay 2 Audio</h2>

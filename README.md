@@ -60,22 +60,15 @@ Wireless CarPlay requires a Bluetooth and a Wi-Fi interface. Both can come from 
 
 ## MFi Authentication
 
-CarPlay requires the accessory to authenticate against the phone. The usual way is an Apple **MFi authentication coprocessor**, a hardware chip that cannot be emulated and that LIVI neither ships nor bypasses. Two routes:
+CarPlay requires the accessory to authenticate against the phone. The usual way is an Apple **MFi authentication coprocessor**, a hardware chip that cannot be emulated and that LIVI neither ships nor bypasses. Three routes:
 
-- **On the board**: a coprocessor wired to the I²C bus
-- **Over the network**: a [LIVI Link](LIVI-LINK.md)
+- MFi coprocessor on the I²C bus
+- [LIVI Link](LIVI-LINK.md)
+- Certificate import
 
-Both routes work on Linux. A Mac has no I²C bus to put a coprocessor on, so there the LIVI Link is the only one.
+Certificate import is supported under Settings → General → MFi → Certificate. The files are not part of LIVI and are neither shipped nor distributed with it.
 
-LIVI does not support Apple's Basic Accessory Authentication on MacOS, but may in the future.
-
-For a chip on the board, LIVI looks on every I²C bus. Configuration (`config.json`):
-
-| Key                   | Default | Description                      |
-| --------------------- | ------- | -------------------------------- |
-| `carPlayMfiPowerGpio` | `21`    | GPIO that powers the coprocessor |
-
-Without one of these, native CarPlay is unavailable. All Android Auto paths work regardless.
+LIVI does not support Apple's Basic Accessory Authentication on macOS, but may in the future.
 
 ## AirPlay 2 Audio
 
@@ -209,14 +202,7 @@ LIVI reads a GNSS receiver on a serial port. The fix is published as
 
 Any receiver speaking **NMEA-0183** works. On **u-blox** modules LIVI additionally polls
 UBX for the module identity and the RF front end. Development and testing were done with
-a **NEO-M9N**. Configuration (`config.json`):
-
-| Key           | Default        | Description                                    |
-| ------------- | -------------- | ---------------------------------------------- |
-| `gpsEnabled`  | `false`        | Read the receiver                              |
-| `gpsDevice`   | `/dev/ttyAMA0` | Serial device                                  |
-| `gpsBaudRate` | `38400`        | NEO-M9N default; older modules use `9600`      |
-| `timezone`    | `""`           | Last zone derived from a fix, applied at start |
+a **NEO-M9N**. Configure under Settings → General → GPS. The NEO-M9N uses 38400 baud by default, older modules 9600.
 
 The receiver also serves as a **time source**. Its satellite clock sets the system time, ahead of the time a phone offers at CarPlay session start, and the fix position selects the system timezone, so daylight saving follows the tz database instead of a manual switch.
 
