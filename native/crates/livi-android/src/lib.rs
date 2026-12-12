@@ -162,6 +162,9 @@ fn core(app: &AndroidApp) -> Result<PathBuf, String> {
                     false
                 }
             };
+            if restart && call(jni_str!("exit"), true).is_ok() {
+                return;
+            }
             let _ = CORE_EXIT.set(restart);
             let _ = slint::invoke_from_event_loop(|| {
                 let _ = slint::quit_event_loop();

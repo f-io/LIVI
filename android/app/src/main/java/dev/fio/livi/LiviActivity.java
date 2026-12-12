@@ -346,8 +346,9 @@ public class LiviActivity extends NativeActivity {
         runOnUiThread(() -> {
             if (restart) {
                 startActivity(Intent.makeRestartActivityTask(getComponentName()));
+            } else {
+                finishAndRemoveTask();
             }
-            finishAndRemoveTask();
             Runtime.getRuntime().exit(0);
         });
     }
