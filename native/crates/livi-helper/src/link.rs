@@ -134,18 +134,21 @@ impl LinkPresence {
     }
 }
 
-pub async fn relay_stations(bcast: Broadcaster) {
+pub async fn relay_stations<W>(bcast: Broadcaster, ap: &'static str, watch: W)
+where
+    W: Fn(&mut dyn FnMut(bool, &str)) -> std::io::Result<()> + Clone + Send + 'static,
+{
     loop {
-        let events = bcast.clone();
+        let (events, watch) = (bcast.clone(), watch.clone());
         let _ = tokio::task::spawn_blocking(move || {
-            livi_link_host::ap::watch_stations(|joined, mac| {
+            watch(&mut |joined, mac| {
                 let event = if joined {
                     StationEvent::Joined
                 } else {
                     StationEvent::Left
                 };
                 println!(
-                    "[helper] {mac} {} the dongle's access point",
+                    "[helper] {mac} {} {ap}",
                     if joined { "joined" } else { "left" }
                 );
                 events.push_json(
@@ -219,4 +222,33 @@ pub fn follow_link(
             left.push_json(HelperEvent::from(HelperKind::Link { up: false }).to_line());
         },
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn every_access_point_reports_who_joins_and_leaves() {
+        let bcast = Broadcaster::default();
+        let mut events = bcast.subscribe();
+        let relay = tokio::spawn(relay_stations(bcast, "the access point", |on| {
+            on(true, "aa:bb:cc:dd:ee:ff");
+            on(false, "aa:bb:cc:dd:ee:ff");
+            Ok(())
+        }));
+        for expected in [StationEvent::Joined, StationEvent::Left] {
+            let line = tokio::time::timeout(Duration::from_secs(5), events.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            let wanted = HelperEvent::from(HelperKind::Wifi {
+                event: expected,
+                mac: "aa:bb:cc:dd:ee:ff".into(),
+                ip: None,
+            });
+            assert_eq!(line, wanted.to_line());
+        }
+        relay.abort();
+    }
 }

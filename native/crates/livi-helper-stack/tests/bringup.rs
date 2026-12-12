@@ -359,6 +359,55 @@ async fn a_wired_phone_is_started_again_only_after_its_offer() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_phone_on_bluetooth_is_started_again_once_its_last_start_is_old() {
+    let (accessory, mut phone) = pair();
+    let (tx, mut rx) = mpsc::channel(32);
+    let again = Arc::new(Notify::new());
+    let vehicle = Vehicle::default();
+    let cp = CpConfig {
+        start_again: Some(again.clone()),
+        ..cp_config()
+    };
+    tokio::spawn(run_accessory(
+        accessory,
+        MockAuth { cert: vec![0x01] },
+        identity(),
+        cp,
+        tx,
+        vehicle.feed(),
+    ));
+    phone.send(StartIdentification {}.encode()).await.unwrap();
+    phone.expect(0x1D01).await;
+    phone
+        .send(IdentificationAccepted {}.encode())
+        .await
+        .unwrap();
+    phone
+        .send(AuthenticationSucceeded {}.encode())
+        .await
+        .unwrap();
+    while rx.recv().await != Some(BringupEvent::Subscribed) {}
+    let offer = CarPlayAvailability {
+        wired_attributes: None,
+        wireless_attributes: None,
+    };
+    phone.send(offer.encode()).await.unwrap();
+    assert!(matches!(rx.recv().await, Some(BringupEvent::Failed(_))));
+    assert!(matches!(
+        rx.recv().await,
+        Some(BringupEvent::Incoming { msg_id: 0x4300, .. })
+    ));
+
+    again.notify_one();
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    assert!(rx.try_recv().is_err(), "the first start is still fresh");
+
+    tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+    again.notify_one();
+    assert!(matches!(rx.recv().await, Some(BringupEvent::Failed(_))));
+}
+
 #[tokio::test]
 async fn identification_retries_without_droppable_field() {
     let (accessory, mut phone) = pair();

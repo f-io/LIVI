@@ -7,6 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use livi_wifi::ap_config::{self, HOST_CONF, Standards, Wanted};
+use livi_wifi::hostapd::Station;
 use livi_wifi::{Band, Channel, Radio};
 
 const HOSTAPD_CTRL: &str = "/var/run/hostapd";
@@ -425,6 +426,18 @@ fn hostapd_state(iface: &str) -> String {
         .unwrap_or("")
         .trim()
         .to_string()
+}
+
+pub fn watch_stations(iface: &str, on: &mut dyn FnMut(bool, &str)) -> std::io::Result<()> {
+    let ctrl = std::path::Path::new(HOSTAPD_CTRL).join(iface);
+    livi_wifi::hostapd::watch(&ctrl, |station| {
+        match station {
+            Some(Station::Joined(mac)) => on(true, &mac),
+            Some(Station::Left(mac)) => on(false, &mac),
+            None => {}
+        }
+        true
+    })
 }
 
 fn dhcp_listening() -> bool {

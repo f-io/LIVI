@@ -41,8 +41,9 @@ impl Projection {
             CpEvent::Presence {
                 id,
                 wired,
+                waiting,
                 presence,
-            } => self.presence(id, wired, presence),
+            } => self.presence(id, wired, waiting, presence),
             CpEvent::Disconnected { id } => self.close_by_link(Link::Cp(id)),
             CpEvent::AudioActive {
                 id,
@@ -80,6 +81,9 @@ impl Projection {
                     ..Default::default()
                 };
                 self.devices.registry.note_wifi(&ids, connected);
+                if connected {
+                    self.joined(&ids);
+                }
                 self.publish();
             }
             CpEvent::HelperPresence(HelperPresence::Device { ids, name }) => {
@@ -189,7 +193,13 @@ impl Projection {
         }
     }
 
-    pub(super) fn presence(&mut self, id: SessionId, wired: bool, presence: Presence) {
+    pub(super) fn presence(
+        &mut self,
+        id: SessionId,
+        wired: bool,
+        waiting: bool,
+        presence: Presence,
+    ) {
         match presence {
             Presence::Device {
                 bt_mac,
@@ -220,6 +230,10 @@ impl Projection {
                     wired,
                 };
                 self.devices.registry.note_device(&seen);
+                if waiting {
+                    self.wait_for(Link::Cp(id), transport(wired), &ids);
+                    return;
+                }
                 if let Some(i) = self.by_identity(&ids)
                     && self.sessions[i].link != Link::Cp(id)
                 {
@@ -229,6 +243,7 @@ impl Projection {
                     self.changed();
                 }
                 let index = self.upsert(Link::Cp(id), transport(wired), &ids);
+                self.arrived(Link::Cp(id), &ids);
                 self.note_controller(id);
                 self.auto_activate(index);
             }
@@ -246,6 +261,7 @@ impl Projection {
                 let Some(ids) = self
                     .sessions
                     .iter()
+                    .chain(&self.waiting)
                     .find(|s| s.link == Link::Cp(id))
                     .map(|s| s.device.clone())
                 else {
@@ -263,8 +279,22 @@ impl Projection {
         }
     }
 
+    fn joined(&self, ids: &Ids) {
+        if let Some(phone) = self.devices.registry.by_ids(ids)
+            && let Some(mac) = phone.bt_mac()
+            && self.session_of(&phone.ids()).is_none()
+        {
+            self.devices.start_wireless(mac.to_string());
+        }
+    }
+
     pub(super) fn metadata(&mut self, link: Link, event: HelperKind) {
-        let Some(entry) = self.by_link(link) else {
+        let Some(entry) = self
+            .sessions
+            .iter_mut()
+            .chain(&mut self.waiting)
+            .find(|s| s.link == link)
+        else {
             return;
         };
         match event {

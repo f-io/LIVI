@@ -284,7 +284,20 @@ fn serve(start: HelperStart, host: Host) -> Held {
     crate::link::follow_link(link.clone(), auth.clone(), own_chip, bcast.clone(), gone);
     tokio::spawn(crate::link::identify_on_link(link.clone(), auth.clone()));
     if dongle_ap {
-        tokio::spawn(crate::link::relay_stations(bcast.clone()));
+        tokio::spawn(crate::link::relay_stations(
+            bcast.clone(),
+            "the dongle's access point",
+            |on| livi_link_host::ap::watch_stations(on),
+        ));
+    }
+    #[cfg(target_os = "linux")]
+    if !dongle_ap {
+        let iface = crate::ap_iface(&start.settings.wifi_iface);
+        tokio::spawn(crate::link::relay_stations(
+            bcast.clone(),
+            "the access point",
+            move |on| livi_helper_stack::wifi_ap::watch_stations(&iface, on),
+        ));
     }
     if over_dongle && !kernel_bt {
         let arrivals = crate::dongle::start_bluetooth(
