@@ -6,6 +6,7 @@
 
 mod devices;
 mod endpoint;
+mod played;
 mod sink;
 mod src;
 mod stream;

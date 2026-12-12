@@ -3,13 +3,15 @@
 // Additional terms: see NOTICE
 
 use std::ptr;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Instant;
 
 use gstreamer as gst;
 use gstreamer_audio as gst_audio;
 use ndk_sys as ffi;
 
 use crate::devices::resolve;
+use crate::played::Played;
 
 const UNSPECIFIED: i32 = 0;
 const TIMEOUT_NS: i64 = 1_000_000_000;
@@ -42,6 +44,8 @@ pub(crate) struct Stream {
     inner: *mut ffi::AAudioStream,
     direction: Direction,
     bpf: usize,
+    draining: Mutex<()>,
+    played: Mutex<Played>,
 }
 
 // SAFETY: an AAudioStream is not tied to the thread that opened it.
@@ -143,10 +147,14 @@ impl Stream {
                 ffi::AAudioStreamBuilder_openStream(builder.0, &mut inner),
             )?;
         }
+        // SAFETY: inner is the stream openStream just returned.
+        let burst = unsafe { ffi::AAudioStream_getFramesPerBurst(inner) };
         let stream = Self {
             inner,
             direction,
             bpf: info.bpf() as usize,
+            draining: Mutex::new(()),
+            played: Mutex::new(Played::new(rate, burst)),
         };
         // SAFETY: inner is the stream openStream just returned.
         checked("start", unsafe { ffi::AAudioStream_requestStart(inner) })?;
@@ -172,6 +180,7 @@ impl Stream {
     }
 
     fn resume(&self) {
+        let _settled = self.draining.lock().unwrap_or_else(|e| e.into_inner());
         // SAFETY: inner is an open stream for the life of self.
         let state = unsafe { ffi::AAudioStream_getState(self.inner) } as u32;
         if matches!(
@@ -211,12 +220,19 @@ impl Stream {
     }
 
     pub(crate) fn queued(&self) -> u32 {
+        let mut played = self.played.lock().unwrap_or_else(|e| e.into_inner());
         // SAFETY: inner is an open stream for the life of self.
-        let queued = unsafe {
-            ffi::AAudioStream_getFramesWritten(self.inner)
-                - ffi::AAudioStream_getFramesRead(self.inner)
+        let (written, read) = unsafe {
+            (
+                ffi::AAudioStream_getFramesWritten(self.inner),
+                ffi::AAudioStream_getFramesRead(self.inner),
+            )
         };
-        u32::try_from(queued.max(0)).unwrap_or(u32::MAX)
+        let read = match self.direction {
+            Direction::Output => played.at(read, Instant::now()),
+            Direction::Input => read,
+        };
+        u32::try_from((written - read).max(0)).unwrap_or(u32::MAX)
     }
 
     fn settle(&self, passing: u32) {
@@ -234,6 +250,7 @@ impl Stream {
     }
 
     pub(crate) fn drain(&self) {
+        let _draining = self.draining.lock().unwrap_or_else(|e| e.into_inner());
         // SAFETY: inner is an open stream for the life of self.
         unsafe {
             match self.direction {
@@ -242,6 +259,10 @@ impl Stream {
                     self.settle(ffi::AAUDIO_STREAM_STATE_PAUSING);
                     ffi::AAudioStream_requestFlush(self.inner);
                     self.settle(ffi::AAUDIO_STREAM_STATE_FLUSHING);
+                    self.played
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .reset();
                 }
                 Direction::Input => {
                     ffi::AAudioStream_requestStop(self.inner);
