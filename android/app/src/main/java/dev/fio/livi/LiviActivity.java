@@ -428,6 +428,9 @@ public class LiviActivity extends NativeActivity {
             Uri uri = data.getData();
             new Thread(() -> copy(uri)).start();
         }
+        if (request == LiviStorage.TREE_REQUEST && result == RESULT_OK && data != null) {
+            LiviStorage.granted(this, data);
+        }
     }
 
     private void copy(Uri uri) {
@@ -459,6 +462,18 @@ public class LiviActivity extends NativeActivity {
 
     private String pagePhone(String peer, String uuid) {
         return LiviBluetooth.page(peer, uuid);
+    }
+
+    private String[] removable() {
+        return LiviStorage.roots(this);
+    }
+
+    private String[] removableList(String root, String path) {
+        return LiviStorage.list(this, root, path);
+    }
+
+    private int removableOpen(String root, String path) {
+        return LiviStorage.open(this, root, path);
     }
 
     private String[] hotspot(String name, String passphrase, int frequency) {

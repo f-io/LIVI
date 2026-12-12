@@ -66,7 +66,7 @@ fn roots(s: &State) -> Vec<(PathBuf, VolumeKind)> {
         .volumes
         .iter()
         .filter(|v| matches!(v.kind, VolumeKind::Local | VolumeKind::Removable))
-        .filter_map(|v| Some((std::fs::canonicalize(&v.path).ok()?, v.kind)))
+        .filter_map(|v| Some((crate::removable::canonical(Path::new(&v.path))?, v.kind)))
         .collect()
 }
 
@@ -78,7 +78,7 @@ fn hidden(name: &str) -> bool {
     name.starts_with('.')
 }
 
-fn file_url(path: &Path) -> String {
+pub(crate) fn file_url(path: &Path) -> String {
     let mut url = String::from("file://");
     for b in path.to_string_lossy().bytes() {
         if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
@@ -97,23 +97,19 @@ fn by_name(a: &Entry, b: &Entry) -> std::cmp::Ordering {
 }
 
 fn list(dir: &Path) -> Vec<Entry> {
-    let Ok(read) = std::fs::read_dir(dir) else {
+    let Some(read) = crate::removable::read_dir(dir) else {
         return Vec::new();
     };
     let mut out: Vec<Entry> = read
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let kind = e.file_type().ok()?;
-            let path = e.path();
-            let folder = kind.is_dir();
-            (!hidden(&name) && (folder || (kind.is_file() && crate::library::playable(&path))))
-                .then(|| Entry {
-                    name,
-                    video: crate::library::watchable(&path),
-                    path: path.to_string_lossy().into_owned(),
-                    folder,
-                })
+        .into_iter()
+        .filter_map(|(name, folder)| {
+            let path = dir.join(&name);
+            (!hidden(&name) && (folder || crate::library::playable(&path))).then(|| Entry {
+                name,
+                video: crate::library::watchable(&path),
+                path: path.to_string_lossy().into_owned(),
+                folder,
+            })
         })
         .collect();
     out.sort_by(by_name);
@@ -126,6 +122,14 @@ fn tracks(dir: &Path) -> Vec<PathBuf> {
         .filter(|e| !e.folder)
         .map(|e| PathBuf::from(e.path))
         .collect()
+}
+
+fn heading(dir: &Path, s: &State) -> String {
+    s.library
+        .volumes
+        .iter()
+        .find(|v| Path::new(&v.path) == dir && !v.name.is_empty())
+        .map_or_else(|| crate::library::name(dir), |v| v.name.clone())
 }
 
 fn folder(path: &str, s: &State) -> Option<Folder> {
@@ -150,7 +154,7 @@ fn folder(path: &str, s: &State) -> Option<Folder> {
             ..Folder::default()
         });
     }
-    let dir = std::fs::canonicalize(path).ok()?;
+    let dir = crate::removable::canonical(Path::new(path))?;
     let (root, kind) = root_of(&dir, &roots)?;
     let parent = if dir == root {
         (kind == VolumeKind::Local && locals.len() > 1).then(String::new)
@@ -159,7 +163,7 @@ fn folder(path: &str, s: &State) -> Option<Folder> {
     };
     Some(Folder {
         path: dir.to_string_lossy().into_owned(),
-        name: crate::library::name(&dir),
+        name: heading(&dir, s),
         parent,
         entries: list(&dir),
     })
@@ -191,6 +195,7 @@ struct Player {
     audio: Audio,
     plane: Arc<VideoPlane>,
     video: Option<u64>,
+    held: Option<crate::removable::Opened>,
     closing: Option<u8>,
     files: Vec<PathBuf>,
     queue: Queue,
@@ -268,7 +273,7 @@ impl Player {
 
     async fn play(&mut self, path: &str, s: &State) {
         self.resume = None;
-        let Ok(file) = std::fs::canonicalize(path) else {
+        let Some(file) = crate::removable::canonical(Path::new(path)) else {
             return;
         };
         if let Some((_, kind)) = root_of(&file, &roots(s))
@@ -354,16 +359,25 @@ impl Player {
         let Some(id) = self.audio.stream else {
             return;
         };
+        let Some(opened) = crate::removable::open(&file) else {
+            return;
+        };
         self.gst
-            .play_file(id, &file.to_string_lossy(), f64::from(self.pos_ms) / 1000.0);
+            .play_file(id, &opened.uri, f64::from(self.pos_ms) / 1000.0);
+        self.held = Some(opened);
         self.started();
     }
 
     fn watch(&mut self, file: &Path, s: &State) {
         self.audio.close(&self.gst);
+        self.release();
         let device = s.config.audio_output_device.clone().unwrap_or_default();
         let from = self.pos_ms;
-        self.video = self.plane.play(self.plane.turn(), &file_url(file), &device);
+        let Some(opened) = crate::removable::open(file) else {
+            return;
+        };
+        self.video = self.plane.play(self.plane.turn(), &opened.uri, &device);
+        self.held = Some(opened);
         if self.video.is_none() {
             return;
         }
@@ -390,6 +404,13 @@ impl Player {
             self.plane.stop();
         }
         self.video = None;
+        self.release();
+    }
+
+    fn release(&mut self) {
+        if let Some(opened) = self.held.take() {
+            opened.release();
+        }
     }
 
     fn pause(&mut self) {
@@ -398,13 +419,16 @@ impl Player {
             self.plane.set_rate(0.0);
         } else {
             self.audio.close(&self.gst);
+            self.release();
         }
         self.playing = false;
         self.show();
     }
 
     fn close(&mut self) {
-        if self.owns_plane() {
+        if self.held.as_ref().is_some_and(|o| o.lent()) {
+            self.leave_plane();
+        } else if self.owns_plane() && self.closing.is_none() {
             self.plane.set_rate(0.0);
             self.closing = Some(0);
         }
@@ -483,6 +507,7 @@ impl Player {
 
     fn lost_plane(&mut self) {
         self.video = None;
+        self.release();
         self.playing = false;
         self.active = false;
         self.show();
@@ -575,6 +600,7 @@ pub async fn run(
         folder: None,
         resume: resume.filter(|r| r.player == Some(state::Player::Files)),
         wants: false,
+        held: None,
     };
     let mut volumes = Vec::new();
     if p.resume.is_some() {
@@ -724,6 +750,7 @@ mod tests {
         assert_eq!(album.entries.len(), 2);
         let root = folder(&dir.to_string_lossy(), &s).unwrap();
         assert_eq!(root.parent, None, "the volume is the top");
+        assert_eq!(root.name, "MUSIC");
         assert!(folder(&dir.join("Artist/..").join("..").to_string_lossy(), &s).is_none());
         let _ = std::fs::remove_dir_all(dir);
     }

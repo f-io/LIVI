@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -58,13 +57,10 @@ fn sink(push: Push) -> Option<gst::Element> {
 }
 
 impl FileDecoder {
-    pub fn open(path: &Path, from: f64, push: Push) -> Option<Self> {
+    pub fn open(uri: &str, from: f64, push: Push) -> Option<Self> {
         crate::player::ensure_init();
-        let uri = gst::glib::filename_to_uri(path, None)
-            .inspect_err(|e| eprintln!("[file] {} has no uri: {e}", path.display()))
-            .ok()?;
         let playbin = gst::ElementFactory::make("playbin3")
-            .property("uri", uri.as_str())
+            .property("uri", uri)
             .build()
             .inspect_err(|e| eprintln!("[file] no playbin3: {e}"))
             .ok()?;

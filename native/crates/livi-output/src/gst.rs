@@ -85,13 +85,8 @@ impl Outside for Gst {
     type UrlPlayer = platform::Url;
     type FilePlayer = FileDecoder;
 
-    fn open_file(
-        &self,
-        path: &str,
-        from: f64,
-        push: livi_audio::file::Push,
-    ) -> Option<FileDecoder> {
-        FileDecoder::open(std::path::Path::new(path), from, push)
+    fn open_file(&self, uri: &str, from: f64, push: livi_audio::file::Push) -> Option<FileDecoder> {
+        FileDecoder::open(uri, from, push)
     }
     type Camera = platform::Camera;
     type Ears = Ears;

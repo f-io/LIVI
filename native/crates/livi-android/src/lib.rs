@@ -12,6 +12,7 @@ mod hotspot;
 mod logcat;
 mod media;
 mod planes;
+mod storage;
 mod update;
 mod volume;
 
@@ -146,6 +147,7 @@ fn core(app: &AndroidApp) -> Result<PathBuf, String> {
         }),
         ..Resources::in_process()
     };
+    livi_core::removable::provide(Box::new(storage::Shared));
     let instance = Instance::claim(paths)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
