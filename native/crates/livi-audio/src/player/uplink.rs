@@ -8,7 +8,7 @@ use gstreamer_app as gst_app;
 use crate::uplink::{Counters, RTP_HEADER_LEN, UplinkCodec, seal_packet, to_wire_pcm};
 use gst::prelude::*;
 use livi_crypto::ChaCha;
-use std::net::{IpAddr, SocketAddr, SocketAddrV6, UdpSocket};
+use std::net::{IpAddr, SocketAddr, SocketAddrV6};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -120,16 +120,11 @@ impl Uplink {
             );
             return None;
         };
-        let socket = UdpSocket::bind(if target.is_ipv4() {
-            "0.0.0.0:0"
-        } else {
-            "[::]:0"
-        })
-        .ok()?;
+        let socket = livi_netstack::SyncDatagram::bind_any(0).ok()?;
         let label = cfg.label.clone();
         let send_failed = AtomicBool::new(false);
         let send = move |pkt: &[u8]| {
-            if let Err(e) = socket.send_to(pkt, target)
+            if let Err(e) = socket.send_to(pkt, &target)
                 && !send_failed.swap(true, Ordering::Relaxed)
             {
                 eprintln!("[cp_mic:{label}] cannot send to {target}: {e}");

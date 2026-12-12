@@ -3,38 +3,14 @@
 // Additional terms: see NOTICE
 
 use std::fs;
-use std::io;
-use std::os::fd::{FromRawFd, OwnedFd};
 use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::{AtomicU16, Ordering};
 
-use nusb::Device;
+use livi_netstack::host::{Host, Kind};
 
-use super::{
-    FRAME_BUF, Link, NcmBridge, NcmFunction, find_ncm_function, format_mac, host_mac, open_usb,
-    read_within, write_all,
-};
+use super::NcmBridge;
 use crate::Error;
 use crate::linux::{find_iphones, open_by_address};
-
-static TAP_SEQ: AtomicU16 = AtomicU16::new(0);
-
-struct Tap(OwnedFd);
-
-impl Link for Tap {
-    fn deliver(&self, frame: &[u8]) -> io::Result<Option<Vec<u8>>> {
-        write_all(&self.0, frame).map(|()| None)
-    }
-
-    fn next(&self) -> io::Result<Option<Vec<u8>>> {
-        let mut buf = vec![0u8; FRAME_BUF];
-        Ok(read_within(&self.0, &mut buf)?.filter(|n| *n > 0).map(|n| {
-            buf.truncate(n);
-            buf
-        }))
-    }
-}
 
 fn kernel_ncm_iface(sysfs: &Path) -> Option<String> {
     let root = sysfs.canonicalize().ok()?;
@@ -52,39 +28,6 @@ fn kernel_ncm_iface(sysfs: &Path) -> Option<String> {
         }
     }
     None
-}
-
-fn open_tap(ifname: &str) -> Result<OwnedFd, Error> {
-    const TUNSETIFF: libc::c_ulong = 0x4004_54CA;
-    const IFF_TAP: libc::c_short = 0x0002;
-    const IFF_NO_PI: libc::c_short = 0x1000;
-
-    // SAFETY: the path is a nul-terminated C string literal.
-    let fd = unsafe { libc::open(c"/dev/net/tun".as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) };
-    if fd < 0 {
-        return Err(Error::Io {
-            what: "open /dev/net/tun".into(),
-            source: std::io::Error::last_os_error(),
-        });
-    }
-    // SAFETY: an all-zero ifreq is valid, it is plain integers and unions of them.
-    let mut ifr: libc::ifreq = unsafe { std::mem::zeroed() };
-    for (i, b) in ifname.as_bytes().iter().take(15).enumerate() {
-        ifr.ifr_name[i] = *b as libc::c_char;
-    }
-    ifr.ifr_ifru.ifru_flags = IFF_TAP | IFF_NO_PI;
-    // SAFETY: fd was opened above and ifr is the ifreq TUNSETIFF expects.
-    if unsafe { libc::ioctl(fd, TUNSETIFF as _, &mut ifr) } < 0 {
-        let e = std::io::Error::last_os_error();
-        // SAFETY: fd was opened above and is closed once, nothing else owns it.
-        unsafe { libc::close(fd) };
-        return Err(Error::Io {
-            what: format!("TUNSETIFF {ifname}"),
-            source: e,
-        });
-    }
-    // SAFETY: fd was opened above and is owned by nothing else.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
 fn run_cmd(program: &str, args: &[&str]) -> bool {
@@ -165,47 +108,25 @@ fn link_local_profile(ifname: &str) {
 }
 
 impl NcmBridge {
-    pub fn start(serial: &str) -> Result<Self, Error> {
+    pub fn start(serial: &str, host: &Host) -> Result<Self, Error> {
         let dev = find_iphones()
             .into_iter()
             .find(|d| d.serial == serial)
             .ok_or_else(|| Error::NotFound(serial.to_string()))?;
-
         let device = open_by_address(dev.bus, dev.address)?;
-        let func = find_ncm_function(&device).ok_or(Error::NoNcmFunction)?;
-        Self::bridge(&device, &func).or_else(|e| {
-            eprintln!("[ncm] no bridge ({e}), the kernel's interface it is");
-            let ifname = kernel_ncm_iface(&dev.sysfs).ok_or(e)?;
-            println!("[ncm] using kernel cdc_ncm interface {ifname}");
-            link_local_profile(&ifname);
-            Ok(Self::system(ifname))
-        })
+        Self::over(&device, serial, host, Kind::Phone)
     }
+}
 
-    fn bridge(device: &Device, func: &NcmFunction) -> Result<Self, Error> {
-        let usb = open_usb(device, func)?;
-        let host_mac = host_mac(device, func).map(|mac| format_mac(&mac));
-
-        let ifname = format!("cpusb{}", TAP_SEQ.fetch_add(1, Ordering::SeqCst));
-        let tap = open_tap(&ifname)?;
-
-        if let Some(mac) = &host_mac {
-            run_cmd("ip", &["link", "set", &ifname, "address", mac]);
-        }
-        run_cmd("nmcli", &["device", "set", &ifname, "managed", "no"]);
-        let _ = fs::write(format!("/proc/sys/net/ipv6/conf/{ifname}/accept_dad"), "0");
-        run_cmd("ip", &["link", "set", &ifname, "up"]);
-
-        println!(
-            "[ncm] up on {ifname}: if{}/{} ep=0x{:02x}/0x{:02x} mac={}",
-            func.control,
-            func.data,
-            func.ep_in,
-            func.ep_out,
-            host_mac.as_deref().unwrap_or("?")
-        );
-        Ok(Self::up(ifname, usb, Tap(tap)))
-    }
+pub fn kernel_ncm(serial: &str) -> Result<String, Error> {
+    let dev = find_iphones()
+        .into_iter()
+        .find(|d| d.serial == serial)
+        .ok_or_else(|| Error::NotFound(serial.to_string()))?;
+    let ifname = kernel_ncm_iface(&dev.sysfs).ok_or(Error::NoNcmFunction)?;
+    println!("[ncm] using kernel cdc_ncm interface {ifname}");
+    link_local_profile(&ifname);
+    Ok(ifname)
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ files = ["dep:base64", "dep:p256", "dep:rsa"]
 
 [dependencies]
 livi-net.workspace = true
+livi-netstack.workspace = true
 base64 = { workspace = true, optional = true }
 p256 = { version = "0.14.0", features = ["pkcs8"], optional = true }
 rsa = { version = "0.10.0", features = ["pkcs1v15"], optional = true }

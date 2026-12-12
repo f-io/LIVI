@@ -48,6 +48,7 @@ pub fn session_cp(cp: &CpConfig, dongle_ap: bool) -> CpConfig {
     }
     CpConfig {
         ap_mac: livi_link_host::ap::mac().or_else(|| cp.ap_mac.clone()),
+        av_address: livi_link_host::link::address(),
         ..cp.clone()
     }
 }

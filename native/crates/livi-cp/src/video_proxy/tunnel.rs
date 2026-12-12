@@ -9,12 +9,12 @@ use std::pin::Pin;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use crate::net::Stream;
 use foreign_types::ForeignType;
 use openssl::ex_data::Index;
 use openssl::ssl::{Ssl, SslContext, SslMethod, SslVerifyMode, SslVersion};
 use openssl_sys as ffi;
 use tokio::io::AsyncWriteExt;
-use tokio::net::TcpStream;
 use tokio_openssl::SslStream;
 
 use super::ProxyOffer;
@@ -127,14 +127,8 @@ impl ProxyOffer {
         Ok(ssl)
     }
 
-    pub(crate) async fn connect(
-        &self,
-        target: &str,
-    ) -> io::Result<(SslStream<TcpStream>, Vec<u8>)> {
-        let tcp =
-            tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(SocketAddr::V6(self.at)))
-                .await
-                .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+    pub(crate) async fn connect(&self, target: &str) -> io::Result<(SslStream<Stream>, Vec<u8>)> {
+        let tcp = Stream::connect(SocketAddr::V6(self.at), CONNECT_TIMEOUT).await?;
         let mut tls = SslStream::new(self.tls()?, tcp).map_err(io::Error::other)?;
         Pin::new(&mut tls)
             .connect()

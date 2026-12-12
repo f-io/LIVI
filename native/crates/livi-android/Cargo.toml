@@ -9,7 +9,7 @@ name = "livi"
 crate-type = ["cdylib"]
 
 [target.'cfg(target_os = "android")'.dependencies]
-iap2-usbmux.workspace = true
+livi-netstack = { workspace = true, features = ["host"] }
 jni = "0.22.4"
 libc.workspace = true
 livi-aaudio.workspace = true

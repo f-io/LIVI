@@ -20,13 +20,13 @@ use livi_cp::airplay::{
 };
 use livi_cp::helper_sock::HelperSock;
 use livi_cp::identity::Identity;
+use livi_cp::net::Listener;
 use livi_cp::pairings::Pairings;
 use livi_media::output::{AudioCodec, AudioOpts, Output};
 use livi_media::planes::MainPlane;
 use livi_output_proto::PLANE_AIRPLAY;
 use livi_output_proto::audio::aac_raw_key;
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
 use tokio::sync::{Notify, mpsc};
 
 use crate::hub::Hub;
@@ -72,7 +72,7 @@ const FEATURES: u64 = VIDEO
     | AUDIO_MEDIA_DATA_CONTROL;
 
 pub struct Receiver {
-    listener: TcpListener,
+    listener: Listener,
     port: u16,
     device_id: String,
     source_version: String,

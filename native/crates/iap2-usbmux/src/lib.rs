@@ -21,9 +21,6 @@ pub use pipe::PhoneInfo;
 mod backend;
 pub use backend::{ensure_carplay_config, find_iphones, reset, restore_default_config};
 
-#[cfg(any(target_os = "linux", target_os = "android", test))]
-pub(crate) type Mac = [u8; 6];
-
 pub fn short(serial: &str) -> &str {
     &serial[..8.min(serial.len())]
 }
@@ -48,16 +45,9 @@ pub use mux::{LOCKDOWN_PORT, MuxHost, MuxStream};
 mod device;
 pub use device::{MuxDevice, MuxRegistry, socket_path};
 
-#[cfg(any(target_os = "android", test))]
-mod ether;
-
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod ncm;
-#[cfg(target_os = "android")]
-pub use ether::{FromPhone, Ip};
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub use ncm::NcmBridge;
 #[cfg(target_os = "linux")]
-pub use ncm::drop_name_bound_profiles;
-#[cfg(target_os = "android")]
-pub use ncm::{Link, OpenTun, Port, TunRequest, Tunnel};
+pub use ncm::{drop_name_bound_profiles, kernel_ncm};

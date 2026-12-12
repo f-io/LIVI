@@ -6,10 +6,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::net::{Listener, Stream};
 use livi_core_proto::helper_events::{CallPhase as Phase, HelperEvent, HelperKind, StationEvent};
 use livi_core_proto::ids::{Ids, norm_mac, same_mac};
-use socket2::{SockRef, TcpKeepalive};
-use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -253,7 +252,7 @@ struct Manager<M: Media> {
 }
 
 pub fn start<M: Media>(
-    listener: Option<TcpListener>,
+    listener: Option<Listener>,
     ctx: Arc<StackCtx<M>>,
     events: mpsc::UnboundedSender<CpEvent>,
 ) -> CpHandle {
@@ -263,7 +262,7 @@ pub fn start<M: Media>(
 }
 
 async fn run<M: Media>(
-    listener: Option<TcpListener>,
+    listener: Option<Listener>,
     ctx: Arc<StackCtx<M>>,
     mut cmds: mpsc::UnboundedReceiver<CpCmd>,
     events: mpsc::UnboundedSender<CpEvent>,
@@ -340,12 +339,11 @@ impl<M: Media> Manager<M> {
         });
     }
 
-    fn spawn(&mut self, sock: TcpStream) {
+    fn spawn(&mut self, sock: Stream) {
         let peer = sock.peer_addr().map(|a| host_of(&a)).unwrap_or_default();
         let local = sock.local_addr().map(|a| host_of(&a)).unwrap_or_default();
         println!("[CpManager] control connection from {peer}");
-        let _ =
-            SockRef::from(&sock).set_tcp_keepalive(&TcpKeepalive::new().with_time(KEEPALIVE_IDLE));
+        let _ = sock.set_tcp_keepalive(&socket2::TcpKeepalive::new().with_time(KEEPALIVE_IDLE));
         if let Some(udid) = self.cable_udid(&local) {
             self.came_over(&udid);
         }
@@ -1086,8 +1084,8 @@ mod tests {
     use std::sync::Mutex;
 
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    use tokio::net::UnixListener;
     use tokio::net::unix::OwnedWriteHalf;
+    use tokio::net::{TcpStream, UnixListener};
     use tokio::sync::watch;
 
     use super::*;

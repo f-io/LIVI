@@ -4,13 +4,13 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
-use std::net::TcpStream;
 use std::os::fd::{AsRawFd, RawFd};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use livi_net::tunnel::{self, PACKET_MAX};
+use livi_netstack::SyncStream;
 
 use crate::link;
 
@@ -61,7 +61,9 @@ pub fn tunnel(on_adapter: &(impl Fn(u16) + Sync)) -> Result<bool, TunnelError> {
     stream
         .set_nodelay(true)
         .map_err(|e| failed(format!("nodelay: {e}")))?;
-    if let Err(e) = tunnel::notice_loss(&stream, Some(GIVE_UP)) {
+    if let Some(tcp) = stream.tcp()
+        && let Err(e) = tunnel::notice_loss(tcp, Some(GIVE_UP))
+    {
         eprintln!("[bt] tunnel timeout: {e}");
     }
     let mut dev = OpenOptions::new()
@@ -80,7 +82,7 @@ pub fn tunnel(on_adapter: &(impl Fn(u16) + Sync)) -> Result<bool, TunnelError> {
     Ok(made.load(Ordering::Relaxed))
 }
 
-fn pump(dev: File, stream: TcpStream, named: &(impl Fn(u16) + Sync)) {
+fn pump(dev: File, stream: SyncStream, named: &(impl Fn(u16) + Sync)) {
     let (Ok(out), Ok(reader)) = (stream.try_clone(), dev.try_clone()) else {
         eprintln!("[bt] cannot split the tunnel");
         return;
@@ -95,7 +97,7 @@ fn pump(dev: File, stream: TcpStream, named: &(impl Fn(u16) + Sync)) {
     });
 }
 
-fn out_bound(dev: File, out: &Mutex<TcpStream>, stop: &AtomicBool, named: &impl Fn(u16)) {
+fn out_bound(dev: File, out: &Mutex<SyncStream>, stop: &AtomicBool, named: &impl Fn(u16)) {
     let mut buf = [0u8; PACKET_MAX];
     while !stop.load(Ordering::Relaxed) {
         if !readable(dev.as_raw_fd(), POLL_MS) {
@@ -125,7 +127,7 @@ fn out_bound(dev: File, out: &Mutex<TcpStream>, stop: &AtomicBool, named: &impl 
     }
 }
 
-fn send(out: &Mutex<TcpStream>, pkt: &[u8]) -> std::io::Result<()> {
+fn send(out: &Mutex<SyncStream>, pkt: &[u8]) -> std::io::Result<()> {
     out.lock().unwrap().write_all(&tunnel::frame(pkt))
 }
 
@@ -145,7 +147,7 @@ fn unblock(index: u16) {
     }
 }
 
-fn in_bound(mut dev: File, stream: &TcpStream, out: &Mutex<TcpStream>) {
+fn in_bound(mut dev: File, stream: &SyncStream, out: &Mutex<SyncStream>) {
     let mut input = stream;
     let mut buf = [0u8; PACKET_MAX];
     let mut own_orders = 0u32;

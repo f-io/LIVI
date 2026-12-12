@@ -3,32 +3,22 @@
 // Additional terms: see NOTICE
 
 use std::io;
-use std::net::{Ipv6Addr, SocketAddr, SocketAddrV6};
+use std::net::{SocketAddr, SocketAddrV6};
 
-use socket2::{Domain, Protocol, Socket, Type};
+pub use livi_netstack::tcp::{ReadHalf, WriteHalf};
+pub use livi_netstack::{Datagram, Listener, Stream};
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::net::{TcpListener, UdpSocket};
 
-fn any(kind: Type, proto: Protocol, port: u16) -> io::Result<Socket> {
-    let sock = Socket::new(Domain::IPV6, kind, Some(proto))?;
-    sock.set_only_v6(false)?;
-    sock.set_nonblocking(true)?;
-    sock.bind(&SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)).into())?;
-    Ok(sock)
+pub fn tcp_listener() -> io::Result<Listener> {
+    Listener::bind_any()
 }
 
-pub fn tcp_listener() -> io::Result<TcpListener> {
-    let sock = any(Type::STREAM, Protocol::TCP, 0)?;
-    sock.listen(16)?;
-    TcpListener::from_std(sock.into())
+pub fn udp_socket() -> io::Result<Datagram> {
+    Datagram::bind_any(0)
 }
 
-pub fn udp_socket() -> io::Result<UdpSocket> {
-    udp_socket_at(0)
-}
-
-pub fn udp_socket_at(port: u16) -> io::Result<UdpSocket> {
-    UdpSocket::from_std(any(Type::DGRAM, Protocol::UDP, port)?.into())
+pub fn udp_socket_at(port: u16) -> io::Result<Datagram> {
+    Datagram::bind_any(port)
 }
 
 pub fn v6(addr: SocketAddr) -> SocketAddr {

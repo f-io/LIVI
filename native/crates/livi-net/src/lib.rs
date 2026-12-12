@@ -3,8 +3,10 @@
 // Additional terms: see NOTICE
 
 use std::io;
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::time::Duration;
+
+use livi_netstack::SyncStream;
 
 pub mod bridge;
 pub mod ca;
@@ -13,10 +15,10 @@ pub mod dhcp;
 pub mod port;
 pub mod tunnel;
 
-pub fn connect(addr: impl ToSocketAddrs, timeout: Duration) -> io::Result<TcpStream> {
+pub fn connect(addr: impl ToSocketAddrs, timeout: Duration) -> io::Result<SyncStream> {
     let mut last = None;
     for candidate in ipv4_first(addr.to_socket_addrs()?) {
-        match TcpStream::connect_timeout(&candidate, timeout) {
+        match SyncStream::connect(candidate, timeout) {
             Ok(stream) => return Ok(stream),
             Err(e) => last = Some(e),
         }
@@ -72,7 +74,10 @@ mod tests {
             .unwrap();
         let addrs = [closed, open.local_addr().unwrap()];
         let stream = connect(&addrs[..], TIMEOUT).unwrap();
-        assert_eq!(stream.peer_addr().unwrap(), open.local_addr().unwrap());
+        assert_eq!(
+            stream.tcp().unwrap().peer_addr().unwrap(),
+            open.local_addr().unwrap()
+        );
     }
 
     #[test]
@@ -81,12 +86,14 @@ mod tests {
             .unwrap()
             .local_addr()
             .unwrap();
-        let err = connect(closed, TIMEOUT).unwrap_err();
+        let Err(err) = connect(closed, TIMEOUT) else {
+            panic!("connected")
+        };
         assert_eq!(err.kind(), io::ErrorKind::ConnectionRefused);
         let none: &[SocketAddr] = &[];
-        assert_eq!(
-            connect(none, TIMEOUT).unwrap_err().kind(),
-            io::ErrorKind::NotFound
-        );
+        let Err(err) = connect(none, TIMEOUT) else {
+            panic!("connected")
+        };
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 }

@@ -163,7 +163,7 @@ fn start() -> (Stack, livi_bt_host::Inbox, Phone, std::path::PathBuf) {
         std::thread::current().id()
     ));
     let (stack, inbox) = Stack::start(
-        host_end,
+        livi_netstack::SyncStream::Tcp(host_end),
         Config {
             name: "LIVI".into(),
             keys: keys.clone(),
@@ -198,7 +198,7 @@ fn a_phone_opens_hands_free_and_talks_over_it() {
 
     let keys = std::env::temp_dir().join(format!("livi-bt-phone-{}", std::process::id()));
     let (stack, inbox) = Stack::start(
-        host_end,
+        livi_netstack::SyncStream::Tcp(host_end),
         Config {
             name: "LIVI".into(),
             keys: keys.clone(),

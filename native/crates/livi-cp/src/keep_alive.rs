@@ -34,7 +34,7 @@ impl KeepAlive {
     }
 }
 
-async fn beacons(sock: tokio::net::UdpSocket, heard: Arc<Mutex<Option<Instant>>>) {
+async fn beacons(sock: net::Datagram, heard: Arc<Mutex<Option<Instant>>>) {
     let mut buf = [0u8; 512];
     while sock.recv_from(&mut buf).await.is_ok() {
         *heard.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());

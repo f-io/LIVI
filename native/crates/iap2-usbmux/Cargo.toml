@@ -14,10 +14,12 @@ tokio-util = { workspace = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 nusb.workspace = true
 libc.workspace = true
+livi-netstack = { workspace = true, features = ["host"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 nusb-android.workspace = true
 libc.workspace = true
+livi-netstack = { workspace = true, features = ["host"] }
 
 [lints]
 workspace = true

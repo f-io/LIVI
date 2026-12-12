@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::net::Shutdown;
 use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -12,6 +12,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use livi_net::tunnel::{self, PACKET_MAX};
+use livi_netstack::SyncStream;
 
 use crate::Error;
 use crate::hci::{self, Addr, Event, text};
@@ -87,7 +88,7 @@ pub struct Stack {
 }
 
 struct Shared {
-    tunnel: Mutex<TcpStream>,
+    tunnel: Mutex<SyncStream>,
     state: Mutex<State>,
     changed: Condvar,
     outlets: Mutex<Option<Outlets>>,
@@ -876,7 +877,7 @@ fn call_pump(shared: &Shared, handle: u16, socket: &UnixDatagram) {
     }
 }
 
-fn read_tunnel(shared: &Arc<Shared>, mut stream: TcpStream) {
+fn read_tunnel(shared: &Arc<Shared>, mut stream: SyncStream) {
     let mut buf = [0u8; PACKET_MAX];
     loop {
         match tunnel::receive(&mut stream, &mut buf) {
@@ -953,7 +954,7 @@ fn write_acl(shared: &Shared) {
 }
 
 impl Stack {
-    pub fn start(tunnel: TcpStream, cfg: Config) -> Result<(Stack, Inbox), Error> {
+    pub fn start(tunnel: SyncStream, cfg: Config) -> Result<(Stack, Inbox), Error> {
         let reader = tunnel.try_clone().map_err(Error::Tunnel)?;
         let (incoming, incoming_rx) = mpsc::channel();
         let (calls, calls_rx) = mpsc::channel();

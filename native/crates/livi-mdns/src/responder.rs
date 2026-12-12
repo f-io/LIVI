@@ -42,7 +42,24 @@ impl Responder {
         socket.set_multicast_hops_v6(HOPS)?;
         socket.set_read_timeout(Some(WAKE))?;
         let socket: UdpSocket = socket.into();
-        let group = SocketAddrV6::new(GROUP, PORT, 0, index);
+        Self::serving(
+            Kernel(socket),
+            SocketAddrV6::new(GROUP, PORT, 0, index),
+            service,
+        )
+    }
+
+    pub fn on_link(scope: u32, service: Service) -> io::Result<Self> {
+        let socket = livi_netstack::SyncDatagram::link_only(PORT, &[GROUP])?;
+        socket.set_read_timeout(Some(WAKE))?;
+        Self::serving(
+            Link(socket),
+            SocketAddrV6::new(GROUP, PORT, 0, scope),
+            service,
+        )
+    }
+
+    fn serving(socket: impl Wire, group: SocketAddrV6, service: Service) -> io::Result<Self> {
         let run = Arc::new(AtomicBool::new(true));
         let thread = std::thread::Builder::new().name("mdns".into()).spawn({
             let run = run.clone();
@@ -55,6 +72,35 @@ impl Responder {
     }
 }
 
+trait Wire: Send + 'static {
+    fn send(&self, packet: &[u8], to: SocketAddr);
+    fn recv(&self, packet: &mut [u8]) -> Option<(usize, SocketAddr)>;
+}
+
+struct Kernel(UdpSocket);
+
+impl Wire for Kernel {
+    fn send(&self, packet: &[u8], to: SocketAddr) {
+        let _ = self.0.send_to(packet, to);
+    }
+
+    fn recv(&self, packet: &mut [u8]) -> Option<(usize, SocketAddr)> {
+        self.0.recv_from(packet).ok()
+    }
+}
+
+struct Link(livi_netstack::SyncDatagram);
+
+impl Wire for Link {
+    fn send(&self, packet: &[u8], to: SocketAddr) {
+        let _ = self.0.send_to(packet, &to);
+    }
+
+    fn recv(&self, packet: &mut [u8]) -> Option<(usize, SocketAddr)> {
+        self.0.recv_from(packet).ok()
+    }
+}
+
 impl Drop for Responder {
     fn drop(&mut self) {
         self.run.store(false, Ordering::SeqCst);
@@ -64,25 +110,27 @@ impl Drop for Responder {
     }
 }
 
-fn serve(socket: &UdpSocket, group: SocketAddrV6, service: &Service, run: &AtomicBool) {
+fn serve(socket: &impl Wire, group: SocketAddrV6, service: &Service, run: &AtomicBool) {
     let records = service.records();
     let mut announced = 0;
     let mut packet = [0u8; 1500];
     while run.load(Ordering::SeqCst) {
         if announced < ANNOUNCEMENTS {
-            let _ = socket.send_to(&records, group);
+            socket.send(&records, group.into());
             announced += 1;
         }
-        let Ok((len, from)) = socket.recv_from(&mut packet) else {
+        let Some((len, from)) = socket.recv(&mut packet) else {
             continue;
         };
+        if let SocketAddr::V6(v6) = from
+            && livi_netstack::is_link_scope(group.scope_id())
+            && v6.scope_id() != group.scope_id()
+        {
+            continue;
+        }
         match service.asked(&packet[..len]) {
-            Some(true) => {
-                let _ = socket.send_to(&records, from);
-            }
-            Some(false) => {
-                let _ = socket.send_to(&records, group);
-            }
+            Some(true) => socket.send(&records, from),
+            Some(false) => socket.send(&records, group.into()),
             None => {}
         }
     }

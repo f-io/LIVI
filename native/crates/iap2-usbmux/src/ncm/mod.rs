@@ -6,23 +6,18 @@
 mod android;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "android")]
-mod tunnel;
 
 #[cfg(target_os = "linux")]
-pub use linux::drop_name_bound_profiles;
-#[cfg(target_os = "android")]
-pub use tunnel::{OpenTun, Port, TunRequest, Tunnel};
+pub use linux::{drop_name_bound_profiles, kernel_ncm};
 
-use std::io;
 use std::net::Ipv6Addr;
 use std::num::NonZeroU8;
-use std::os::fd::{AsRawFd, OwnedFd};
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use livi_netstack::host::{Host, Kind, LinkPort, Mac};
 use nusb::descriptors::TransferType;
 use nusb::descriptors::language_id::US_ENGLISH;
 use nusb::transfer::{
@@ -30,16 +25,16 @@ use nusb::transfer::{
 };
 use nusb::{Device, Endpoint, Interface, MaybeFuture};
 
-use crate::ntb::{build_ntb, parse_ntb};
-use crate::{Error, Mac};
+use crate::Error;
+use crate::ntb::{NtbOut, build_ntbs, parse_ntb};
 
 const NCM_CONTROL_CLASS: u8 = 0x02;
 const NCM_CONTROL_SUBCLASS: u8 = 0x0d;
 const NCM_DATA_CLASS: u8 = 0x0a;
 const CS_INTERFACE: u8 = 0x24;
 const ETHERNET_FUNCTIONAL: u8 = 0x0f;
-const FRAME_BUF: usize = 4096;
 const USB_READ_BUF: usize = 32768;
+const READS_IN_FLIGHT: usize = 4;
 const POLL: Duration = Duration::from_millis(500);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -53,51 +48,55 @@ const PACKET_FILTER: u16 = 0x000e;
 const NTB_INPUT_SIZE: u32 = 16384;
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(1);
 
-pub trait Link: Send + Sync + 'static {
-    fn deliver(&self, frame: &[u8]) -> io::Result<Option<Vec<u8>>>;
-    fn next(&self) -> io::Result<Option<Vec<u8>>>;
-}
-
 pub struct NcmBridge {
-    pub ifname: String,
-    pub address: Option<Ipv6Addr>,
+    pub address: Ipv6Addr,
+    pub scope: u32,
     run: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
-    _control: Option<Interface>,
+    _port: Arc<LinkPort>,
+    _control: Interface,
 }
 
 impl NcmBridge {
-    fn up(ifname: String, usb: Usb, link: impl Link) -> Self {
+    pub fn over(device: &Device, serial: &str, host: &Host, kind: Kind) -> Result<Self, Error> {
+        let func = find_ncm_function(device).ok_or(Error::NoNcmFunction)?;
+        let usb = open_usb(device, &func)?;
+        let mac = host_mac(device, &func).unwrap_or_else(|| made_up_mac(serial));
+        let port = Arc::new(host.add_link(mac, kind));
+        println!(
+            "[ncm] up: if{}/{} ep=0x{:02x}/0x{:02x} mac={} ip={}%{}",
+            func.control,
+            func.data,
+            func.ep_in,
+            func.ep_out,
+            format_mac(&mac),
+            port.address(),
+            port.scope()
+        );
+        Ok(Self::up(usb, port))
+    }
+
+    fn up(usb: Usb, port: Arc<LinkPort>) -> Self {
         let run = Arc::new(AtomicBool::new(true));
-        let link = Arc::new(link);
-        let out = Arc::new(Sender {
-            ep: Mutex::new(usb.ep_out),
-            seq: AtomicU16::new(0),
-        });
+        let out = Sender {
+            ep: usb.ep_out,
+            seq: 0,
+            ntb_out: usb.ntb_out,
+        };
         let mut threads = vec![
-            spawn_from_phone(usb.ep_in, link.clone(), out.clone(), run.clone()),
-            spawn_to_phone(link, out, run.clone()),
+            spawn_from_phone(usb.ep_in, port.clone(), run.clone()),
+            spawn_to_phone(port.clone(), out, run.clone()),
         ];
         if let Some(ep) = usb.ep_notify {
             threads.push(spawn_notifications(ep, run.clone()));
         }
         Self {
-            ifname,
-            address: None,
+            address: port.address(),
+            scope: port.scope(),
             run,
             threads,
-            _control: Some(usb.control),
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn system(ifname: String) -> Self {
-        Self {
-            ifname,
-            address: None,
-            run: Arc::new(AtomicBool::new(false)),
-            threads: Vec::new(),
-            _control: None,
+            _port: port,
+            _control: usb.control,
         }
     }
 }
@@ -109,6 +108,14 @@ impl Drop for NcmBridge {
             let _ = thread.join();
         }
     }
+}
+
+fn made_up_mac(serial: &str) -> Mac {
+    let mut mac = [0x02, 0, 0, 0, 0, 0];
+    for (i, b) in serial.bytes().enumerate() {
+        mac[1 + i % 5] ^= b;
+    }
+    mac
 }
 
 struct NcmFunction {
@@ -190,6 +197,7 @@ fn format_mac(mac: &Mac) -> String {
 
 struct Usb {
     control: Interface,
+    ntb_out: NtbOut,
     ep_in: Endpoint<Bulk, In>,
     ep_out: Endpoint<Bulk, Out>,
     ep_notify: Option<Endpoint<Interrupt, In>>,
@@ -206,7 +214,7 @@ fn claim(device: &Device, number: u8) -> Result<Interface, Error> {
 fn open_usb(device: &Device, func: &NcmFunction) -> Result<Usb, Error> {
     let control = claim(device, func.control)?;
     let data = claim(device, func.data)?;
-    ncm_setup(&control, func.control);
+    let ntb_out = ncm_setup(&control, func.control);
     data.set_alt_setting(1)
         .wait()
         .map_err(Error::usb("NCM alt setting"))?;
@@ -230,6 +238,7 @@ fn open_usb(device: &Device, func: &NcmFunction) -> Result<Usb, Error> {
         .and_then(|a| control.endpoint::<Interrupt, In>(a).ok());
     Ok(Usb {
         control,
+        ntb_out,
         ep_in,
         ep_out,
         ep_notify,
@@ -259,7 +268,7 @@ fn class_out(
         .map_err(|e| format!("request 0x{request:02x}: {e}"))
 }
 
-fn ncm_setup(control: &Interface, iface: u8) {
+fn ncm_setup(control: &Interface, iface: u8) -> NtbOut {
     let params = control
         .control_in(
             ControlIn {
@@ -273,9 +282,13 @@ fn ncm_setup(control: &Interface, iface: u8) {
             CONTROL_TIMEOUT,
         )
         .wait();
-    if let Err(e) = params {
-        eprintln!("[ncm] NTB parameters: {e}");
-    }
+    let ntb_out = match params {
+        Ok(p) => NtbOut::from_parameters(&p).unwrap_or_default(),
+        Err(e) => {
+            eprintln!("[ncm] NTB parameters: {e}");
+            NtbOut::default()
+        }
+    };
     let steps: [(u8, &[u8]); 3] = [
         (SET_CRC_MODE, &[]),
         (SET_NTB_FORMAT, &[]),
@@ -286,24 +299,29 @@ fn ncm_setup(control: &Interface, iface: u8) {
             eprintln!("[ncm] {e}");
         }
     }
+    println!(
+        "[ncm] out blocks up to {} bytes, {} datagrams, offset {} mod {}",
+        ntb_out.max_size, ntb_out.max_datagrams, ntb_out.remainder, ntb_out.divisor
+    );
+    ntb_out
 }
 
 struct Sender {
-    ep: Mutex<Endpoint<Bulk, Out>>,
-    seq: AtomicU16,
+    ep: Endpoint<Bulk, Out>,
+    seq: u16,
+    ntb_out: NtbOut,
 }
 
 impl Sender {
-    fn send(&self, frame: &[u8]) -> Result<(), TransferError> {
-        let seq = self.seq.fetch_add(1, Ordering::Relaxed);
-        let ntb = build_ntb(frame, seq);
-        let mut out = Buffer::new(ntb.len());
-        out.extend_from_slice(&ntb);
-        self.ep
-            .lock()
-            .unwrap()
-            .transfer_blocking(out, WRITE_TIMEOUT)
-            .status
+    fn send(&mut self, frames: &[Vec<u8>]) -> Result<(), TransferError> {
+        let blocks = build_ntbs(frames, &self.ntb_out, self.seq);
+        self.seq = self.seq.wrapping_add(blocks.len() as u16);
+        for ntb in blocks {
+            let mut out = Buffer::new(ntb.len());
+            out.extend_from_slice(&ntb);
+            self.ep.transfer_blocking(out, WRITE_TIMEOUT).status?;
+        }
+        Ok(())
     }
 }
 
@@ -321,51 +339,40 @@ fn spawn_notifications(mut ep: Endpoint<Interrupt, In>, run: Arc<AtomicBool>) ->
 
 fn spawn_from_phone(
     mut ep_in: Endpoint<Bulk, In>,
-    link: Arc<impl Link>,
-    out: Arc<Sender>,
+    port: Arc<LinkPort>,
     run: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     std::thread::spawn(move || {
-        while run.load(Ordering::SeqCst) {
-            let completion = ep_in.transfer_blocking(Buffer::new(USB_READ_BUF), POLL);
-            match completion.status {
-                Ok(()) => {}
-                Err(TransferError::Cancelled) => continue,
-                Err(e) => {
-                    if run.load(Ordering::SeqCst) {
-                        eprintln!("[ncm] usb read ended: {e}");
-                    }
-                    return;
-                }
-            }
-            for frame in parse_ntb(&completion.buffer) {
-                match link.deliver(&frame) {
-                    Ok(None) => {}
-                    Ok(Some(answer)) => {
-                        let _ = out.send(&answer);
-                    }
-                    Err(e) => {
-                        eprintln!("[ncm] local write ended: {e}");
-                        return;
-                    }
-                }
-            }
+        while ep_in.pending() < READS_IN_FLIGHT {
+            let buf = ep_in.allocate(USB_READ_BUF);
+            ep_in.submit(buf);
         }
+        while run.load(Ordering::SeqCst) {
+            let Some(mut completion) = ep_in.wait_next_complete(POLL) else {
+                continue;
+            };
+            if let Err(e) = completion.status {
+                if run.load(Ordering::SeqCst) {
+                    eprintln!("[ncm] usb read ended: {e}");
+                }
+                break;
+            }
+            port.deliver_all(parse_ntb(&completion.buffer));
+            completion.buffer.clear();
+            ep_in.submit(completion.buffer);
+        }
+        ep_in.cancel_all();
     })
 }
 
-fn spawn_to_phone(link: Arc<impl Link>, out: Arc<Sender>, run: Arc<AtomicBool>) -> JoinHandle<()> {
+fn spawn_to_phone(port: Arc<LinkPort>, mut out: Sender, run: Arc<AtomicBool>) -> JoinHandle<()> {
     std::thread::spawn(move || {
         while run.load(Ordering::SeqCst) {
-            let frame = match link.next() {
-                Ok(Some(frame)) => frame,
-                Ok(None) => continue,
-                Err(e) => {
-                    eprintln!("[ncm] local read ended: {e}");
-                    return;
-                }
-            };
-            match out.send(&frame) {
+            let frames = Vec::from(port.next_all(POLL));
+            if frames.is_empty() {
+                continue;
+            }
+            match out.send(&frames) {
                 Ok(()) | Err(TransferError::Cancelled) => {}
                 Err(e) => {
                     if run.load(Ordering::SeqCst) {
@@ -376,47 +383,6 @@ fn spawn_to_phone(link: Arc<impl Link>, out: Arc<Sender>, run: Arc<AtomicBool>) 
             }
         }
     })
-}
-
-fn read_within(fd: &OwnedFd, buf: &mut [u8]) -> io::Result<Option<usize>> {
-    let mut pfd = libc::pollfd {
-        fd: fd.as_raw_fd(),
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    // SAFETY: pfd is one valid pollfd for an fd that stays open for the call.
-    let ready = unsafe { libc::poll(&mut pfd, 1, POLL.as_millis() as libc::c_int) };
-    if ready < 0 {
-        let e = io::Error::last_os_error();
-        return if e.kind() == io::ErrorKind::Interrupted {
-            Ok(None)
-        } else {
-            Err(e)
-        };
-    }
-    if ready == 0 {
-        return Ok(None);
-    }
-    // SAFETY: fd stays open for the call and buf is writable for buf.len() bytes.
-    let n = unsafe { libc::read(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
-    if n < 0 {
-        let e = io::Error::last_os_error();
-        return match e.kind() {
-            io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock => Ok(None),
-            _ => Err(e),
-        };
-    }
-    Ok(Some(n as usize))
-}
-
-fn write_all(fd: &OwnedFd, buf: &[u8]) -> io::Result<()> {
-    // SAFETY: fd stays open for the call and buf is readable for buf.len() bytes.
-    let n = unsafe { libc::write(fd.as_raw_fd(), buf.as_ptr().cast(), buf.len()) };
-    if n < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
 }
 
 #[cfg(test)]

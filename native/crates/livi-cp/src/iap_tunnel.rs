@@ -5,8 +5,8 @@
 use std::io;
 use std::sync::Arc;
 
+use crate::net::Stream;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio::sync::{Mutex, mpsc};
 use tokio::task::JoinHandle;
 
@@ -153,7 +153,7 @@ fn package(kind: u32, message_type: u32, reply_token: u64, body: &[u8]) -> Vec<u
 async fn read(
     name: &str,
     log_skips: bool,
-    mut sock: TcpStream,
+    mut sock: Stream,
     key: [u8; 32],
     out: mpsc::Sender<Vec<u8>>,
 ) {
@@ -199,7 +199,7 @@ async fn read(
 
 async fn duplex(
     name: &str,
-    sock: TcpStream,
+    sock: Stream,
     (read_key, write_key): ([u8; 32], [u8; 32]),
     deliver: &Deliver,
     outgoing: &mut mpsc::UnboundedReceiver<Vec<u8>>,
@@ -256,6 +256,8 @@ async fn duplex(
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
+
+    use tokio::net::TcpStream;
 
     use super::*;
     use livi_crypto::hkdf_sha512;

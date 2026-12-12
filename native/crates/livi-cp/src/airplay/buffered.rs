@@ -12,13 +12,12 @@ use std::time::Duration;
 
 use livi_crypto::{ChaCha, TAG_LEN, nonce64};
 use tokio::io::AsyncReadExt;
-use tokio::net::TcpStream;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use super::{AirplayCodec, AirplayFormat, AirplayMedia, CONNECT_WITHIN, TAG};
-use crate::net;
+use crate::net::{self, Stream};
 
 const HEADER_LEN: usize = 12;
 const NONCE_LEN: usize = 8;
@@ -172,7 +171,7 @@ struct Player {
 }
 
 impl Player {
-    async fn run(&mut self, mut stream: TcpStream) -> io::Result<()> {
+    async fn run(&mut self, mut stream: Stream) -> io::Result<()> {
         let mut buf = vec![0u8; MAX_FRAME];
         loop {
             let len = usize::from(stream.read_u16().await?);

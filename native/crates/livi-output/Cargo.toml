@@ -12,6 +12,7 @@ path = "src/main.rs"
 livi-audio.workspace = true
 livi-video.workspace = true
 livi-output-proto.workspace = true
+livi-netstack.workspace = true
 livi-screen-stream.workspace = true
 livi-video-player.workspace = true
 realfft = "3.5.1"

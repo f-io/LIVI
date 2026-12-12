@@ -13,11 +13,11 @@ use livi_core_proto::helper::HelperSockets;
 use livi_core_proto::message::MediaControl;
 use livi_core_proto::state::{Front, PerScreen, Protocol, Screen, State};
 use livi_cp::helper_sock::HelperSock;
+use livi_cp::net::Listener;
 use livi_cp::pairings::Pairings;
 use livi_cp::stack::StackCtx;
 use livi_output_proto::{PLANE_AIRPLAY, PLANE_CLUSTER_RECV, PLANE_MAIN};
 use livi_session_io::line::Feed;
-use tokio::net::TcpListener;
 use tokio::process::Child;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
@@ -106,6 +106,13 @@ fn host_launch(res: &Resources, user_data: &Path, ui: Option<&Ui>) -> Option<Lau
         OutputBackend::InProcess(host) => return Some(Launch::InProcess(host)),
     };
     let mut env = res.gstreamer.as_deref().map(gst_env).unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    if let Some(path) = livi_netstack::client::path() {
+        env.push((
+            livi_netstack::client::ENV.into(),
+            path.to_string_lossy().into_owned(),
+        ));
+    }
     if cfg!(target_os = "linux") {
         if let Ok(preload) = std::env::var("LIVI_GST_PRELOAD") {
             env.push(("LD_PRELOAD".into(), preload));
@@ -149,6 +156,10 @@ impl Services {
             &identity.pairing_id,
             || crate::system::hwaddr::accessory_id(&cfg.wifi_interface),
         );
+        #[cfg(target_os = "linux")]
+        if matches!(res.helper, Some(Helper::Process(_))) {
+            livi_netstack::client::at(paths.helper.netstack.clone());
+        }
         let airplay = carplay_listener();
         let airplay_port = airplay
             .as_ref()
@@ -448,7 +459,7 @@ fn probe_codecs(
     rx
 }
 
-fn carplay_listener() -> Option<TcpListener> {
+fn carplay_listener() -> Option<Listener> {
     match livi_cp::net::tcp_listener() {
         Ok(listener) => {
             let port = livi_cp::net::local_port(listener.local_addr());
@@ -466,7 +477,7 @@ struct CarPlay {
     airplay_events: mpsc::UnboundedReceiver<crate::projection::ApEvent>,
     video: Arc<VideoPlane>,
     airplay_audio: Arc<crate::projection::airplay::ApAudio>,
-    listener: Option<TcpListener>,
+    listener: Option<Listener>,
     identity: livi_cp::identity::Identity,
     accessory: String,
     user_data: PathBuf,

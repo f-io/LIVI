@@ -27,6 +27,7 @@ livi-i18n.workspace = true
 iap2-mfi = { workspace = true, features = ["files"] }
 livi-aa-stack.workspace = true
 livi-cp.workspace = true
+livi-netstack.workspace = true
 livi-link-host.workspace = true
 livi-output-proto.workspace = true
 livi-media.workspace = true
