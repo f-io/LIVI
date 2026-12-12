@@ -192,6 +192,7 @@ pub enum Helper {
 
 pub struct Spec {
     pub helper: Helper,
+    pub ready: Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>,
     pub start: Box<dyn Fn() -> HelperStart + Send + Sync>,
     pub restart: Arc<Notify>,
     pub use_sudo: bool,
@@ -263,7 +264,13 @@ fn forward_lines(child: &mut Child) {
     }
 }
 
-async fn run(spec: Spec, stop: watch::Receiver<bool>) {
+async fn run(mut spec: Spec, mut stop: watch::Receiver<bool>) {
+    if let Some(ready) = spec.ready.take() {
+        tokio::select! {
+            _ = ready => {}
+            _ = stop.changed() => return,
+        }
+    }
     match spec.helper.clone() {
         Helper::Process(bin) => run_process(&bin, spec, stop).await,
         Helper::InProcess(helper) => run_in_process(helper, spec, stop).await,
@@ -468,6 +475,7 @@ mod tests {
         let bin = script(&dir, &format!("echo x >> {}", count.display()));
         let sup = HelperSupervisor::start(Spec {
             helper: Helper::Process(bin),
+            ready: None,
             start: Box::new(|| start("")),
             restart: Arc::new(Notify::new()),
             use_sudo: false,
@@ -497,6 +505,7 @@ mod tests {
         let bin = script(&dir, "exec sleep 30");
         let sup = HelperSupervisor::start(Spec {
             helper: Helper::Process(bin),
+            ready: None,
             start: Box::new(|| start("1")),
             restart: Arc::new(Notify::new()),
             use_sudo: false,
@@ -523,6 +532,7 @@ mod tests {
         let built = n.clone();
         let sup = HelperSupervisor::start(Spec {
             helper: Helper::Process(bin),
+            ready: None,
             start: Box::new(move || {
                 let i = built.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 start(&i.to_string())
