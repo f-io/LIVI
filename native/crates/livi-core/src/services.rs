@@ -172,9 +172,8 @@ impl Services {
         let mirror_features = receiver
             .as_ref()
             .map(crate::projection::airplay::Receiver::features);
-        if let (Some(f), Some(codecs)) = (&mirror_features, livi_media::output::board_codecs()) {
-            crate::projection::airplay::offer_hevc(f, android_auto::codecs(&codecs).hevc);
-        }
+        let codecs = probe_codecs(host_launch(&res, user_data, None), mirror_features.clone());
+        let mut probed = codecs.clone();
         let announced = mirror_features.clone();
         let helper_restart = Arc::new(Notify::new());
         let applied = hub.applied();
@@ -187,6 +186,9 @@ impl Services {
             };
             HelperSupervisor::start(Spec {
                 helper,
+                ready: Some(Box::pin(async move {
+                    let _ = probed.wait_for(Option::is_some).await;
+                })),
                 start: Box::new(move || {
                     let cfg = applied.borrow().clone();
                     let start =
@@ -370,8 +372,7 @@ impl Services {
             accessory,
             user_data: user_data.to_path_buf(),
             sockets: paths.helper.clone(),
-            probe: host_launch(&res, user_data, None),
-            mirror_features,
+            codecs,
             debug: helper::debug(&cfg),
             helper_restart,
             publish,
@@ -426,6 +427,27 @@ impl Services {
     }
 }
 
+fn probe_codecs(
+    launch: Option<Launch>,
+    mirror: Option<Arc<AtomicU64>>,
+) -> watch::Receiver<Option<Option<livi_output_proto::Probe>>> {
+    let (tx, rx) = watch::channel(None);
+    tokio::spawn(async move {
+        let codecs = match &launch {
+            Some(launch) => livi_media::output::probe_codecs(launch).await,
+            None => livi_media::output::board_codecs(),
+        };
+        if let Some(codecs) = codecs {
+            println!("[core] output codecs {codecs}");
+            if let Some(f) = &mirror {
+                crate::projection::airplay::offer_hevc(f, android_auto::codecs(&codecs).hevc);
+            }
+        }
+        let _ = tx.send(Some(codecs));
+    });
+    rx
+}
+
 fn carplay_listener() -> Option<TcpListener> {
     match livi_cp::net::tcp_listener() {
         Ok(listener) => {
@@ -449,8 +471,7 @@ struct CarPlay {
     accessory: String,
     user_data: PathBuf,
     sockets: HelperSockets,
-    probe: Option<Launch>,
-    mirror_features: Option<Arc<AtomicU64>>,
+    codecs: watch::Receiver<Option<Option<livi_output_proto::Probe>>>,
     debug: bool,
     helper_restart: Arc<Notify>,
     publish: mpsc::UnboundedSender<serde_json::Value>,
@@ -476,22 +497,17 @@ impl CarPlay {
         );
         source.follow();
         let probing = source.clone();
-        if let Some(probe) = self.probe {
-            let mirror_features = self.mirror_features;
-            tokio::spawn(async move {
-                let Some(codecs) = livi_media::output::probe_codecs(&probe).await else {
-                    return;
-                };
-                println!("[core] output codecs {codecs}");
-                let offered = android_auto::codecs(&codecs);
-                if let Some(f) = &mirror_features {
-                    crate::projection::airplay::offer_hevc(f, offered.hevc);
-                }
-                probing.set_codecs(offered);
-                probing.set_url_video(codecs.url);
-                let _ = tokio::task::spawn_blocking(move || probing.refresh()).await;
-            });
-        }
+        let mut codecs = self.codecs;
+        tokio::spawn(async move {
+            let Ok(Some(codecs)) = codecs.wait_for(Option::is_some).await.map(|c| c.flatten())
+            else {
+                return;
+            };
+            let offered = android_auto::codecs(&codecs);
+            probing.set_codecs(offered);
+            probing.set_url_video(codecs.url);
+            let _ = tokio::task::spawn_blocking(move || probing.refresh()).await;
+        });
         let refreshing = source.clone();
         let ctx = Arc::new(StackCtx {
             identity: self.identity,
