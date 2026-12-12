@@ -9,8 +9,6 @@ pub mod ap;
 #[cfg(target_os = "linux")]
 pub mod bt;
 pub mod link;
-#[cfg(any(target_os = "android", test))]
-mod net4;
 #[cfg(target_os = "android")]
 pub mod usb_net;
 

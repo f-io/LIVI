@@ -128,7 +128,8 @@ fn heading(dir: &Path, s: &State) -> String {
     s.library
         .volumes
         .iter()
-        .find(|v| Path::new(&v.path) == dir && !v.name.is_empty())
+        .filter(|v| !v.name.is_empty())
+        .find(|v| crate::removable::canonical(Path::new(&v.path)).as_deref() == Some(dir))
         .map_or_else(|| crate::library::name(dir), |v| v.name.clone())
 }
 

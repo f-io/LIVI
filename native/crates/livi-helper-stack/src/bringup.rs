@@ -355,7 +355,10 @@ fn carplay_start_session(
             supports_mutual_authentication: mutual,
         });
     }
-    let fe80 = net::wlan_link_local(&cp.wifi_iface)?;
+    let fe80 = match &cp.av_address {
+        Some(address) => address.clone(),
+        None => net::wlan_link_local(&cp.wifi_iface)?,
+    };
     let (ssid, channel, security) = told(cp, live.as_ref());
     Some(CarPlayStartSession {
         wired_attributes: None,

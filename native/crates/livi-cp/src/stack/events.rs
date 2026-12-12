@@ -8,7 +8,7 @@ const ZOOM_IN: u64 = 0;
 const ZOOM_OUT: u64 = 1;
 
 impl<M: Media> Conn<M> {
-    pub(super) fn on_event_connection(&mut self, sock: TcpStream) {
+    pub(super) fn on_event_connection(&mut self, sock: Stream) {
         println!("[cpStack] event channel connected");
         let Some(shared) = self.pair_verify.shared_secret() else {
             return;

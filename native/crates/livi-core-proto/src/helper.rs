@@ -64,6 +64,7 @@ pub struct HelperSockets {
     pub sessions: PathBuf,
     pub module: PathBuf,
     pub mfi_chip: PathBuf,
+    pub netstack: PathBuf,
 }
 
 impl HelperSockets {
@@ -76,6 +77,7 @@ impl HelperSockets {
             sessions: dir.to_path_buf(),
             module: dir.join("module.sock"),
             mfi_chip: dir.join("mfi-chip.json"),
+            netstack: dir.join("livi-netstack.sock"),
         }
     }
 

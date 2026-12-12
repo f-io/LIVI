@@ -10,7 +10,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
-use tokio::net::UdpSocket;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
@@ -171,12 +170,12 @@ impl Ptp {
     }
 }
 
-async fn drain(sock: UdpSocket) {
+async fn drain(sock: net::Datagram) {
     let mut buf = [0u8; 256];
     while sock.recv_from(&mut buf).await.is_ok() {}
 }
 
-async fn follow(sock: UdpSocket, clocks: Arc<Mutex<Clocks>>, base: Instant) {
+async fn follow(sock: net::Datagram, clocks: Arc<Mutex<Clocks>>, base: Instant) {
     let mut buf = [0u8; 256];
     while let Ok((len, from)) = sock.recv_from(&mut buf).await {
         if from.port() != GENERAL_PORT {

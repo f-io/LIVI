@@ -75,7 +75,7 @@ final class LiviBluetooth {
             return true;
         }
         try {
-            if (!LiviVpn.awaited(() -> permitted(activity))) {
+            if (!LiviActivity.awaited(() -> permitted(activity))) {
                 Log.w(TAG, "[bt] no Bluetooth permission");
                 return false;
             }
@@ -211,7 +211,7 @@ final class LiviBluetooth {
             return true;
         }
         activity.runOnUiThread(() -> activity.startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)));
-        return LiviVpn.awaited(adapter::isEnabled);
+        return LiviActivity.awaited(adapter::isEnabled);
     }
 
     private static String link(String peer, int kind) {

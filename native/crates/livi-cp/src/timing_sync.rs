@@ -7,18 +7,17 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::net::UdpSocket;
+use crate::net::{self, Datagram};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use crate::net;
 use crate::timing::{PACKET_LEN, TimingClock};
 
 const REQUEST_EVERY: Duration = Duration::from_secs(1);
 
 pub struct TimingSync {
     clock: Arc<Mutex<TimingClock>>,
-    sock: Arc<UdpSocket>,
+    sock: Arc<Datagram>,
     heard: Arc<Mutex<Option<Instant>>>,
     port: u16,
     tasks: Vec<JoinHandle<()>>,
@@ -79,7 +78,7 @@ impl Drop for TimingSync {
 }
 
 async fn answer(
-    sock: Arc<UdpSocket>,
+    sock: Arc<Datagram>,
     clock: Arc<Mutex<TimingClock>>,
     heard: Arc<Mutex<Option<Instant>>>,
 ) {
@@ -102,6 +101,8 @@ async fn answer(
 
 #[cfg(test)]
 mod tests {
+    use tokio::net::UdpSocket;
+
     use super::*;
 
     #[tokio::test]

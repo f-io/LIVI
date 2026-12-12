@@ -1,0 +1,22 @@
+[package]
+name = "livi-netstack"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+host = ["dep:smoltcp"]
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+libc.workspace = true
+smoltcp = { workspace = true, optional = true }
+
+[dependencies]
+socket2.workspace = true
+tokio = { workspace = true, features = ["net", "time", "macros", "rt", "sync"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["net", "time", "macros", "rt", "rt-multi-thread", "io-util"] }
+
+[lints]
+workspace = true

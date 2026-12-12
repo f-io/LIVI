@@ -50,11 +50,14 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import org.freedesktop.gstreamer.GStreamer;
 
 public class LiviActivity extends NativeActivity {
     private static final float MM_PER_INCH = 25.4f;
     private static final int PERMISSIONS_REQUEST = 2;
+    private static final long CONSENT_WAIT_MS = 120_000;
+    private static final long CONSENT_POLL_MS = 500;
     private static final int PICK_REQUEST = 3;
     private static final String INSTALLED = "dev.fio.livi.INSTALLED";
 
@@ -448,8 +451,15 @@ public class LiviActivity extends NativeActivity {
         picked(picked.getPath());
     }
 
-    private int tun(String addresses, int mtu) {
-        return LiviVpn.open(this, addresses, mtu);
+    static boolean awaited(BooleanSupplier done) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + CONSENT_WAIT_MS;
+        while (!done.getAsBoolean()) {
+            if (System.currentTimeMillis() > deadline) {
+                return false;
+            }
+            Thread.sleep(CONSENT_POLL_MS);
+        }
+        return true;
     }
 
     private boolean bluetooth(String name, boolean carplay, boolean androidAuto) {

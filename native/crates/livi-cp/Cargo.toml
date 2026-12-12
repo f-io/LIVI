@@ -15,6 +15,7 @@ base64.workspace = true
 # The version the openssl crate implements, its trait is where Ssl::as_ptr comes from.
 foreign-types = { version = "0.3.2", optional = true }
 livi-core-proto.workspace = true
+livi-netstack.workspace = true
 livi-session-io.workspace = true
 num-bigint = "0.5.1"
 openssl = { version = "0.10.82", optional = true }

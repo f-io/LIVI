@@ -71,12 +71,29 @@ impl DeviceConfig {
 
 pub fn host() -> Host {
     let config = config_path();
+    let sockets = HelperSockets::system();
     Host {
-        sockets: HelperSockets::system(),
+        net: net(&sockets.netstack),
+        sockets,
         mfi: config.with_file_name("mfi"),
         lockdown: crate::lockdown_dir(),
         bt_keys: config.with_file_name("bluetooth-keys"),
     }
+}
+
+fn net(path: &std::path::Path) -> Option<std::sync::Arc<livi_netstack::host::Host>> {
+    let net = livi_netstack::host::Host::start()
+        .inspect_err(|e| eprintln!("[helper] no network stack: {e}"))
+        .ok()?;
+    match net.serve(path) {
+        Ok(()) => println!("[helper] network stack at {}", path.display()),
+        Err(e) => eprintln!(
+            "[helper] network stack not served at {}: {e}",
+            path.display()
+        ),
+    }
+    livi_netstack::client::set(net.connector());
+    Some(net)
 }
 
 pub fn run_wifi_ap() -> ExitCode {

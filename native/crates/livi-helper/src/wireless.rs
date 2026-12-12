@@ -344,5 +344,11 @@ async fn on_air_with(
         eprintln!("[wireless] {iface} has no link-local address, AirPlay is not announced");
         return Vec::new();
     };
-    crate::wired::announce(&iface, address, &session_cp(base), airplay, carplay)
+    crate::wired::announce(
+        crate::wired::Wire::Iface(&iface),
+        address,
+        &session_cp(base),
+        airplay,
+        carplay,
+    )
 }

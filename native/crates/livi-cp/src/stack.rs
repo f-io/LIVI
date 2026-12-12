@@ -8,10 +8,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::net::{Listener, ReadHalf as OwnedReadHalf, Stream, WriteHalf as OwnedWriteHalf};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::unix::{OwnedReadHalf as UnixRead, OwnedWriteHalf as UnixWrite};
-use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, mpsc, watch};
 
 use crate::auth_setup;
@@ -355,7 +354,7 @@ struct Conn<M: Media> {
     video_allowed: bool,
     video_proxy: Option<Arc<ProxyOffer>>,
     video_tunnel: Option<VideoRun>,
-    event_listener: Option<TcpListener>,
+    event_listener: Option<Listener>,
     event: Option<EventConn>,
     live: bool,
     appearance: [Option<bool>; 4],
@@ -409,7 +408,7 @@ fn sounding_sample(first: u32, since_first_s: f64, lag_ms: u32, rate: u32) -> u3
     (i64::from(first) + (played * f64::from(rate) + 0.5).floor() as i64) as u32
 }
 
-async fn accept(listener: &Option<TcpListener>) -> io::Result<(TcpStream, SocketAddr)> {
+async fn accept(listener: &Option<Listener>) -> io::Result<(Stream, SocketAddr)> {
     match listener {
         Some(l) => l.accept().await,
         None => std::future::pending().await,
@@ -553,7 +552,7 @@ fn header_number(req: &Request, name: &str) -> Option<u32> {
 }
 
 pub async fn run<M: Media>(
-    stream: TcpStream,
+    stream: Stream,
     ctx: Arc<StackCtx<M>>,
     mut cmds: mpsc::UnboundedReceiver<StackCmd>,
     events: mpsc::UnboundedSender<StackEvent>,

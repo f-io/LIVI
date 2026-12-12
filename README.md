@@ -306,8 +306,7 @@ After this, the app will launch normally and future updates will work without ad
 Install `LIVI-*-android-arm64.apk` on Android 10 or newer.
 
 - Wired and wireless CarPlay and Android Auto, wireless over the device's own Bluetooth and Wi-Fi or over a LIVI Link
-- LIVI asks once for a local VPN, it uses it to reach the iPhone and the LIVI Link over USB. Android runs one VPN at a time, so turn other VPNs off
-- The LIVI Link's web page is at http://10.10.10.1, Android does not resolve `livi-link.local` over a VPN
+- The LIVI Link's web page is at http://livi-link.local from a client on Wi-Fi
 
 ## iOS (arm64)
 

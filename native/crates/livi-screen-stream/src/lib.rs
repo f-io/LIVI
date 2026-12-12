@@ -262,79 +262,105 @@ mod tests {
 pub mod receiver {
     use super::{ScreenSink, ScreenStream};
     use glib::IOCondition;
-    use socket2::{Domain, Protocol, Socket, Type};
+    use livi_netstack::{SyncListener, SyncStream};
     use std::cell::RefCell;
     use std::io::Read;
-    use std::net::TcpListener;
     use std::os::fd::{AsRawFd, RawFd};
     use std::rc::Rc;
 
-    pub struct ScreenReceiver {
-        listener: TcpListener,
-        sources: Vec<glib::SourceId>,
-        client: Rc<RefCell<Option<std::net::TcpStream>>>,
+    const RETRY: std::time::Duration = std::time::Duration::from_secs(1);
+    const RETRYING: RawFd = -1;
+
+    #[derive(Clone)]
+    struct Parts {
+        listener: Rc<SyncListener>,
+        sources: Rc<RefCell<Vec<(RawFd, glib::SourceId)>>>,
+        client: Rc<RefCell<Option<SyncStream>>>,
         client_watch: Rc<RefCell<Option<glib::SourceId>>>,
         stream: Rc<RefCell<ScreenStream>>,
     }
 
-    fn listen_any_port() -> std::io::Result<TcpListener> {
-        let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
-        socket.set_only_v6(false)?;
-        socket.set_reuse_address(true)?;
-        socket.bind(&"[::]:0".parse::<std::net::SocketAddr>().unwrap().into())?;
-        socket.listen(1)?;
-        Ok(socket.into())
+    pub struct ScreenReceiver {
+        parts: Parts,
     }
 
     impl ScreenReceiver {
         pub fn new(key: [u8; 32], sink: Box<dyn ScreenSink>) -> std::io::Result<(Self, u16)> {
-            let listener = listen_any_port()?;
-            let port = listener.local_addr()?.port();
-            listener.set_nonblocking(true)?;
+            let listener = Rc::new(SyncListener::bind_any()?);
+            let port = listener.port()?;
 
-            let mut r = Self {
+            let parts = Parts {
                 listener,
-                sources: Vec::new(),
+                sources: Rc::default(),
                 client: Rc::new(RefCell::new(None)),
                 client_watch: Rc::new(RefCell::new(None)),
                 stream: Rc::new(RefCell::new(ScreenStream::new(key, sink))),
             };
-            r.watch_listener();
-            Ok((r, port))
+            for fd in parts.listener.fds() {
+                parts.watch_listener(fd);
+            }
+            Ok((Self { parts }, port))
+        }
+    }
+
+    impl Parts {
+        fn retry(&self) {
+            let parts = self.clone();
+            let id = glib::timeout_add_local_once(RETRY, move || {
+                parts.sources.borrow_mut().retain(|(w, _)| *w != RETRYING);
+                match parts.listener.reopen() {
+                    Ok(fd) => parts.watch_listener(fd),
+                    Err(_) => parts.retry(),
+                }
+            });
+            self.sources.borrow_mut().push((RETRYING, id));
         }
 
-        fn watch_listener(&mut self) {
-            let fd = self.listener.as_raw_fd();
-            let listener = self.listener.try_clone().expect("dup listener");
-            let client = self.client.clone();
-            let client_watch = self.client_watch.clone();
-            let stream = self.stream.clone();
-
-            let id = glib_unix::unix_fd_add_local(fd, IOCondition::IN, move |_, _| {
-                let Ok((sock, _)) = listener.accept() else {
-                    return glib::ControlFlow::Continue;
+        fn watch_listener(&self, fd: RawFd) {
+            let parts = self.clone();
+            let cond = IOCondition::IN | IOCondition::HUP | IOCondition::ERR;
+            let id = glib_unix::unix_fd_add_local(fd, cond, move |_, _| {
+                let sock = match parts.listener.accept(fd) {
+                    Ok(sock) => sock,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        return glib::ControlFlow::Continue;
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                        parts
+                            .sources
+                            .borrow_mut()
+                            .retain(|(watched, _)| *watched != fd);
+                        parts.retry();
+                        return glib::ControlFlow::Break;
+                    }
+                    Err(_) => return glib::ControlFlow::Continue,
                 };
-                if client.borrow().is_some() {
+                if parts.client.borrow().is_some() {
                     return glib::ControlFlow::Continue;
                 }
                 let _ = sock.set_nodelay(true);
                 let _ = sock.set_nonblocking(true);
-                stream.borrow_mut().reset();
+                parts.stream.borrow_mut().reset();
 
                 let cfd = sock.as_raw_fd();
-                *client.borrow_mut() = Some(sock);
-                let id = watch_client(cfd, client.clone(), client_watch.clone(), stream.clone());
-                *client_watch.borrow_mut() = Some(id);
+                *parts.client.borrow_mut() = Some(sock);
+                let id = watch_client(
+                    cfd,
+                    parts.client.clone(),
+                    parts.client_watch.clone(),
+                    parts.stream.clone(),
+                );
+                *parts.client_watch.borrow_mut() = Some(id);
                 eprintln!("[cp_screen] video data connection accepted");
                 glib::ControlFlow::Continue
             });
-            self.sources.push(id);
+            self.sources.borrow_mut().push((fd, id));
         }
     }
 
     fn watch_client(
         fd: RawFd,
-        client: Rc<RefCell<Option<std::net::TcpStream>>>,
+        client: Rc<RefCell<Option<SyncStream>>>,
         client_watch: Rc<RefCell<Option<glib::SourceId>>>,
         stream: Rc<RefCell<ScreenStream>>,
     ) -> glib::SourceId {
@@ -374,13 +400,13 @@ pub mod receiver {
 
     impl Drop for ScreenReceiver {
         fn drop(&mut self) {
-            for id in self.sources.drain(..) {
+            for (_, id) in self.parts.sources.borrow_mut().drain(..) {
                 id.remove();
             }
-            if let Some(id) = self.client_watch.borrow_mut().take() {
+            if let Some(id) = self.parts.client_watch.borrow_mut().take() {
                 id.remove();
             }
-            self.client.borrow_mut().take();
+            self.parts.client.borrow_mut().take();
         }
     }
 }

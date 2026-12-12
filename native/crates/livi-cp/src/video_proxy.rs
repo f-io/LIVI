@@ -50,7 +50,7 @@ impl ProxyOffer {
     pub(crate) async fn connect(
         &self,
         _target: &str,
-    ) -> std::io::Result<(tokio::net::TcpStream, Vec<u8>)> {
+    ) -> std::io::Result<(crate::net::Stream, Vec<u8>)> {
         Err(std::io::ErrorKind::Unsupported.into())
     }
 }

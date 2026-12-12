@@ -11,8 +11,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::tcp::OwnedWriteHalf;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpStream;
+
+use crate::net::{Listener, Stream, WriteHalf as OwnedWriteHalf};
 use tokio::sync::{Notify, mpsc};
 
 use crate::bplist::{self, Value, dict};
@@ -252,7 +253,7 @@ pub struct AirplayCtx {
     pub sample_rate: u32,
 }
 
-pub async fn serve(listener: TcpListener, ctx: Arc<AirplayCtx>) {
+pub async fn serve(listener: Listener, ctx: Arc<AirplayCtx>) {
     loop {
         match listener.accept().await {
             Ok((stream, peer)) => {
@@ -313,7 +314,7 @@ struct Conn {
     rate: u32,
 }
 
-async fn connection(stream: TcpStream, peer: SocketAddr, ctx: Arc<AirplayCtx>) {
+async fn connection(stream: Stream, peer: SocketAddr, ctx: Arc<AirplayCtx>) {
     let local = stream.local_addr().unwrap_or(peer);
     let (remote, commands) = AirplayRemote::channel();
     let (mut rd, mut wr) = stream.into_split();
@@ -910,13 +911,13 @@ fn event_port(
     port
 }
 
-async fn drain(mut stream: TcpStream) {
+async fn drain(mut stream: Stream) {
     let mut buf = vec![0u8; 4096];
     while matches!(stream.read(&mut buf).await, Ok(n) if n > 0) {}
 }
 
 async fn events(
-    stream: TcpStream,
+    stream: Stream,
     mut cipher: ControlCipher,
     mut commands: mpsc::UnboundedReceiver<AirplayCommand>,
 ) {
