@@ -76,7 +76,7 @@ impl UrlPlayer {
             .build()
             .inspect_err(|e| say(&format!("[gst_video] no playbin3: {e}")))
             .ok()?;
-        playbin.set_property_from_str("flags", "video+audio+soft-volume+buffering");
+        playbin.set_property_from_str("flags", flags(url));
         let video = video_sink(&say)?;
         let view = crate::WindowView::new();
         view.attach(window, crate::RANK_URL, Some(&video));
@@ -295,6 +295,14 @@ fn still(uri: &str, at: gst::ClockTime) -> Option<Vec<u8>> {
     })();
     let _ = pipeline.set_state(gst::State::Null);
     shot
+}
+
+fn flags(url: &str) -> &'static str {
+    if url.starts_with("file://") || url.starts_with("fd://") {
+        "video+audio+soft-volume"
+    } else {
+        "video+audio+soft-volume+buffering"
+    }
 }
 
 fn prefer_our_decoders() {

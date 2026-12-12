@@ -307,7 +307,7 @@ impl<O: Outside> Host<O> {
     }
 
     pub(super) fn open_file(&mut self, id: u32, rest: &[u8]) {
-        let Some((from, path)) = audio::parse_file_body(rest) else {
+        let Some((from, uri)) = audio::parse_file_body(rest) else {
             eprintln!("livi: file 0x{id:x} open is malformed");
             return;
         };
@@ -326,11 +326,11 @@ impl<O: Outside> Host<O> {
                 speaker.get().push_samples(pcm);
             }
         });
-        match self.outside.open_file(&path, from, push) {
+        match self.outside.open_file(&uri, from, push) {
             Some(player) => {
                 self.files.insert(id, player);
             }
-            None => eprintln!("livi: file 0x{id:x} {path} FAILED"),
+            None => eprintln!("livi: file 0x{id:x} {uri} FAILED"),
         }
     }
 }

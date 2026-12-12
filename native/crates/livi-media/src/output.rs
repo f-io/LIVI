@@ -553,8 +553,8 @@ impl Output {
         self.send(frame(OP_AUDIO_DATA, stream, samples));
     }
 
-    pub fn play_file(&self, stream: u32, path: &str, from: f64) {
-        let rest = livi_output_proto::audio::file_body(from, path);
+    pub fn play_file(&self, stream: u32, uri: &str, from: f64) {
+        let rest = livi_output_proto::audio::file_body(from, uri);
         self.send(frame(OP_FILE_OPEN, stream, &rest));
     }
 

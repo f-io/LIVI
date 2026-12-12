@@ -36,6 +36,7 @@ mod pairing;
 mod projection;
 mod queue;
 mod radio;
+pub mod removable;
 pub mod resources;
 mod server;
 mod services;
