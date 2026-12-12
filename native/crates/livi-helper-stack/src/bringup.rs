@@ -48,6 +48,8 @@ pub struct CpConfig {
     pub theme: Option<Theme>,
 }
 
+const START_FRESH: Duration = Duration::from_secs(10);
+
 pub type AskOnAir = fn() -> Option<OnAir>;
 
 #[derive(Clone)]
@@ -400,6 +402,13 @@ async fn on_air(cp: &CpConfig) -> Option<OnAir> {
     }
 }
 
+async fn announced_ap(cp: &CpConfig) -> Option<OnAir> {
+    match cp.transport {
+        Transport::Wired => None,
+        Transport::Wireless => wait_for_ap(cp).await,
+    }
+}
+
 async fn wait_for_ap(cp: &CpConfig) -> Option<OnAir> {
     let iface = &cp.wifi_iface;
     let remote = cp.ap_on_air.is_some();
@@ -491,7 +500,7 @@ pub async fn run_accessory<C: ControlChannel, A: AsyncAuth>(
 
     let mut location_types = LocationTypes::default();
     let mut status_wanted = false;
-    let mut offered = false;
+    let mut started: Option<Instant> = None;
     let mut phone_bt_mac: Option<String> = None;
     let again = cp.start_again.clone();
     loop {
@@ -501,13 +510,18 @@ pub async fn run_accessory<C: ControlChannel, A: AsyncAuth>(
                 None => break,
             },
             _ = asked(again.as_deref()) => {
-                if !offered {
+                let Some(last) = started else {
+                    continue;
+                };
+                if cp.transport == Transport::Wireless && last.elapsed() < START_FRESH {
                     continue;
                 }
                 println!("[cp] the phone hears the start once more");
-                if !send_start(&mut ch, &cp, None, mutual, &events, None).await {
+                let live = announced_ap(&cp).await;
+                if !send_start(&mut ch, &cp, live, mutual, &events, None).await {
                     break;
                 }
+                started = Some(Instant::now());
                 continue;
             }
             changed = vehicle.location.changed() => {
@@ -599,15 +613,11 @@ pub async fn run_accessory<C: ControlChannel, A: AsyncAuth>(
                 if cp.transport == Transport::Wired && cp.av_iface.is_none() {
                     cp.av_iface = late_av_iface(&cp).await;
                 }
-                let live = if cp.transport == Transport::Wired {
-                    None
-                } else {
-                    wait_for_ap(&cp).await
-                };
+                let live = announced_ap(&cp).await;
                 if !send_start(&mut ch, &cp, live, mutual, &events, Some(&frame)).await {
                     break;
                 }
-                offered = true;
+                started = Some(Instant::now());
             }
             _ => {}
         }

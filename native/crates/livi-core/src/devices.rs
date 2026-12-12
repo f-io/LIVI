@@ -643,6 +643,16 @@ impl Devices {
         }
     }
 
+    pub fn start_wireless(&self, bt_mac: String) {
+        if self.leaving {
+            return;
+        }
+        let helper = self.helper.clone();
+        tokio::spawn(async move {
+            let _ = helper.start_wireless(&bt_mac).await;
+        });
+    }
+
     pub fn seek(&self, ms: u32, bt_mac: Option<String>) {
         let helper = self.helper.clone();
         tokio::spawn(async move {

@@ -115,6 +115,12 @@ impl HelperSock {
             .map(drop)
     }
 
+    pub async fn start_wireless(&self, bt_mac: &str) -> Result<(), HelperError> {
+        self.request_ok(CpRequest::StartWireless(bt_mac.to_string()))
+            .await
+            .map(drop)
+    }
+
     pub async fn reset_wired(&self, usb_udid: &str) -> Result<(), HelperError> {
         self.request_ok(CpRequest::ResetWired(usb_udid.to_string()))
             .await
@@ -308,6 +314,7 @@ pub(crate) mod tests {
         let helper = HelperSock::new(&path);
         helper.disconnect_bt("AA:BB").await.unwrap();
         helper.start_wired("udid1").await.unwrap();
+        helper.start_wireless("AA:BB").await.unwrap();
         helper
             .send_vehicle_status(&serde_json::json!({ "range": 120 }))
             .await
@@ -323,6 +330,7 @@ pub(crate) mod tests {
             [
                 "disconnect AA:BB",
                 "start-wired udid1",
+                "start-wireless AA:BB",
                 "vehicle-status {\"range\":120}",
                 "reconnect-targets [[\"AA\",\"u\"],[\"BB\",null]]",
                 "seek 61000 AA:BB",

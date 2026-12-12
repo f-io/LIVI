@@ -180,6 +180,26 @@ struct Entry {
     navigation: Navigation,
 }
 
+impl Entry {
+    fn new(index: u32, link: Link, transport: Transport, device: &Ids) -> Self {
+        let mut entry = Self {
+            index,
+            link,
+            transport,
+            device: Ids::default(),
+            active: false,
+            video: false,
+            duck_level: 1.0,
+            duck_ramp_ms: RAMP_UP_MS,
+            now_playing: NowPlaying::default(),
+            video_playback: None,
+            navigation: Navigation::default(),
+        };
+        entry.device.merge(device);
+        entry
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Levels {
     music: f64,
@@ -422,6 +442,7 @@ pub struct Projection {
     devices: Devices,
     cluster_on: bool,
     sessions: Vec<Entry>,
+    waiting: Vec<Entry>,
     next_index: u32,
     video_owner: Option<Link>,
     levels: Levels,
@@ -652,6 +673,7 @@ impl Projection {
             devices,
             cluster_on,
             sessions: Vec::new(),
+            waiting: Vec::new(),
             next_index: 1,
             video_owner: None,
             levels: Levels::from(&cfg),

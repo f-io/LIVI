@@ -14,6 +14,7 @@ pub struct HelperState {
     reconnect_targets: Mutex<Vec<(String, Option<String>)>>,
     carkit: Mutex<Vec<SharedTag>>,
     links: Mutex<HashMap<String, usize>>,
+    wireless: Mutex<HashMap<String, Arc<Notify>>>,
     vehicle: Vehicle,
     wired: Mutex<HashMap<String, Wired>>,
     redo: Mutex<HashSet<String>>,
@@ -79,6 +80,31 @@ impl HelperState {
         wired
             .get(serial)
             .inspect(|w| w.again.notify_one())
+            .is_some()
+    }
+
+    pub fn wireless_started(&self, mac: &str) -> Arc<Notify> {
+        let again = Arc::new(Notify::new());
+        self.wireless
+            .lock()
+            .unwrap()
+            .insert(mac.to_uppercase(), again.clone());
+        again
+    }
+
+    pub fn wireless_ended(&self, mac: &str, again: &Arc<Notify>) {
+        self.wireless
+            .lock()
+            .unwrap()
+            .retain(|m, a| !(m.eq_ignore_ascii_case(mac) && Arc::ptr_eq(a, again)));
+    }
+
+    pub fn start_wireless_again(&self, mac: &str) -> bool {
+        self.wireless
+            .lock()
+            .unwrap()
+            .get(&mac.to_uppercase())
+            .inspect(|again| again.notify_one())
             .is_some()
     }
 
@@ -232,6 +258,21 @@ mod tests {
 
         state.wired_ended("00008120");
         assert!(!state.reset_wired("00008120"));
+    }
+
+    #[tokio::test]
+    async fn a_phone_on_bluetooth_is_asked_for_another_start_on_its_newest_link() {
+        let state = HelperState::default();
+        assert!(!state.start_wireless_again("0c:6a:c4:4e:f3:2a"));
+        let old = state.wireless_started("0c:6a:c4:4e:f3:2a");
+        let new = state.wireless_started("0C:6A:C4:4E:F3:2A");
+        state.wireless_ended("0C:6A:C4:4E:F3:2A", &old);
+
+        assert!(state.start_wireless_again("0c:6a:c4:4e:f3:2a"));
+        new.notified().await;
+
+        state.wireless_ended("0c:6a:c4:4e:f3:2a", &new);
+        assert!(!state.start_wireless_again("0C:6A:C4:4E:F3:2A"));
     }
 
     #[test]

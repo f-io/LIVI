@@ -85,6 +85,7 @@ pub enum CpEvent {
     Presence {
         id: SessionId,
         wired: bool,
+        waiting: bool,
         presence: Presence,
     },
     HelperPresence(HelperPresence),
@@ -335,6 +336,7 @@ impl<M: Media> Manager<M> {
         self.emit(CpEvent::Presence {
             id,
             wired: self.is_wired(id),
+            waiting: self.sessions.get(&id).is_some_and(|s| s.stack.is_none()),
             presence,
         });
     }
@@ -1340,6 +1342,7 @@ mod tests {
             CpEvent::Presence {
                 id,
                 wired: false,
+                waiting: false,
                 presence: adopted
             }
         );
@@ -1348,6 +1351,7 @@ mod tests {
             CpEvent::Presence {
                 id,
                 wired: false,
+                waiting: false,
                 presence: device("AA:BB", "cc:dd", "", "")
             }
         );
@@ -1374,6 +1378,7 @@ mod tests {
             CpEvent::Presence {
                 id,
                 wired: false,
+                waiting: false,
                 presence: Presence::Active {
                     ip: "127.0.0.1".into()
                 }
@@ -1426,6 +1431,7 @@ mod tests {
             CpEvent::Presence {
                 id,
                 wired: false,
+                waiting: false,
                 presence: Presence::Status {
                     battery_level: Some(50.0),
                     battery_charging: Some(true),
@@ -1479,6 +1485,7 @@ mod tests {
             CpEvent::Presence {
                 id: meta,
                 wired: false,
+                waiting: true,
                 presence: Presence::Device {
                     bt_mac: "EE:FF".into(),
                     wifi_mac: String::new(),

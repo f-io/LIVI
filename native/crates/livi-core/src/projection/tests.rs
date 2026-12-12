@@ -206,9 +206,26 @@ impl Rig {
         self.p.on_event(CpEvent::Presence {
             id,
             wired,
+            waiting: false,
             presence: Presence::Device {
                 bt_mac: bt.into(),
                 wifi_mac: wifi.into(),
+                ip: String::new(),
+                usb_udid: String::new(),
+                name: String::new(),
+                model: String::new(),
+            },
+        });
+    }
+
+    fn placeholder(&mut self, id: SessionId, bt: &str) {
+        self.p.on_event(CpEvent::Presence {
+            id,
+            wired: false,
+            waiting: true,
+            presence: Presence::Device {
+                bt_mac: bt.into(),
+                wifi_mac: String::new(),
                 ip: String::new(),
                 usb_udid: String::new(),
                 name: String::new(),
@@ -377,11 +394,13 @@ async fn a_held_phone_moves_up() {
     rig.p.on_event(CpEvent::Presence {
         id: 2,
         wired: false,
+        waiting: false,
         presence: Presence::Active { ip: "x".into() },
     });
     rig.p.on_event(CpEvent::Presence {
         id: 2,
         wired: false,
+        waiting: false,
         presence: Presence::Status {
             battery_level: None,
             battery_charging: None,
@@ -395,9 +414,13 @@ async fn a_held_phone_moves_up() {
 #[tokio::test]
 async fn the_connection_takes_over_its_placeholder_and_the_cable_takes_over_wireless() {
     let mut rig = Rig::new();
-    rig.device(5, false, "AA:BB", "");
+    rig.placeholder(5, "AA:BB");
+    rig.meta(5, json!({ "type": "nowplaying", "title": "Song" }));
     rig.drain();
+    assert_eq!(rig.sessions(), (None, 0, 0));
     rig.device(6, false, "aa:bb", "11:22");
+    assert!(rig.p.waiting.is_empty());
+    assert_eq!(rig.now_playing().title.as_deref(), Some("Song"));
     assert_eq!(rig.p.sessions.len(), 1);
     assert_eq!(rig.p.sessions[0].link, Link::Cp(6));
     assert!(rig.drain().contains(&CpCmd::Close { id: 5 }));
@@ -1327,6 +1350,7 @@ async fn the_phones_seen_make_the_device_list() {
     rig.p.on_event(CpEvent::Presence {
         id: 2,
         wired: false,
+        waiting: false,
         presence: Presence::Status {
             battery_level: Some(50.0),
             battery_charging: Some(true),
@@ -1925,6 +1949,52 @@ async fn closing_livi_hands_the_helper_an_empty_paging_list_and_nothing_after() 
 }
 
 #[tokio::test]
+async fn a_phone_back_on_wifi_without_a_session_stays_paged_and_hears_the_start_again() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let mut rig = Rig::new();
+    let helper = tokio::net::UnixListener::bind(rig.dir.0.join("cp-bt.sock")).unwrap();
+    let joined = || {
+        CpEvent::HelperPresence(HelperPresence::Wifi {
+            wifi_mac: "11:22".into(),
+            ip: String::new(),
+            connected: true,
+        })
+    };
+    rig.settings(|c| {
+        c.auto_conn = true;
+        c.wireless_cp_enabled = true;
+    });
+    rig.device(1, false, "AA:BB:CC:DD:EE:FF", "11:22");
+    rig.p.on_event(joined());
+    assert!(rig.p.targets().is_empty());
+
+    rig.p.on_event(CpEvent::Disconnected { id: 1 });
+    rig.placeholder(2, "AA:BB:CC:DD:EE:FF");
+    assert_eq!(rig.p.targets().len(), 1);
+    rig.p.on_event(joined());
+
+    let mut starts = 0;
+    let quiet = Duration::from_millis(500);
+    while let Ok(Ok((conn, _))) = tokio::time::timeout(quiet, helper.accept()).await {
+        let (rd, mut wr) = conn.into_split();
+        let mut line = String::new();
+        tokio::io::BufReader::new(rd)
+            .read_line(&mut line)
+            .await
+            .unwrap();
+        wr.write_all(b"{\"ok\":true}\n").await.unwrap();
+        if line.starts_with("start-wireless ") {
+            assert_eq!(line, "start-wireless aa:bb:cc:dd:ee:ff\n");
+            starts += 1;
+        }
+    }
+    assert_eq!(starts, 1, "only the phone without a session hears it");
+
+    rig.p.on_event(CpEvent::Disconnected { id: 2 });
+    assert!(rig.p.waiting.is_empty());
+}
+
+#[tokio::test]
 async fn a_seek_reaches_the_carplay_phone_in_front_by_its_bluetooth_mac() {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
     let mut rig = Rig::new();
@@ -2186,6 +2256,7 @@ async fn a_mirror_shows_what_carplay_on_the_same_phone_plays() {
     rig.p.on_event(CpEvent::Presence {
         id: 1,
         wired: false,
+        waiting: false,
         presence: Presence::Device {
             bt_mac: "aa:bb:cc:dd:ee:01".into(),
             wifi_mac: String::new(),
