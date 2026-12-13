@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 base64.workspace = true
+gx470-canbox.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 libc.workspace = true
 livi-core-client.workspace = true
@@ -20,6 +21,7 @@ livi-core-proto.workspace = true
 livi-ui-model.workspace = true
 raw-window-handle = "0.6.2"
 serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "sync"] }
 slint = { workspace = true, features = [
   "std",
   "compat-1-18",

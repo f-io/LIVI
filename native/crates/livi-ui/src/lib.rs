@@ -20,6 +20,7 @@ mod files_ui;
 mod follow;
 mod fonts;
 mod fullscreen;
+mod gx470_ui;
 mod icon_ui;
 mod icons;
 mod interaction_ui;
@@ -670,6 +671,7 @@ pub fn run(
     #[cfg(not(winit))]
     touch_ui::wire(&ui, &client);
     video_ui::wire(&ui, &client);
+    gx470_ui::wire(&ui);
     wire(&ui, &client);
     if let Some(state) = fixture {
         let mut mirror = client.mirror();

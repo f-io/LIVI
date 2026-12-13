@@ -1,0 +1,257 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres & Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+export global Gx470State {
+    in-out property <bool> dock-open: true;
+    in-out property <bool> ac-power: true;
+    in-out property <bool> ac-on: true;
+    in-out property <bool> auto-on: true;
+    in-out property <bool> dual-on: false;
+    in-out property <bool> recirc-on: true;
+    in-out property <bool> front-defrost: false;
+    in-out property <bool> rear-defrost: false;
+    in-out property <int> fan-speed: 3;
+    in-out property <string> driver-temp: "70°F";
+    in-out property <string> passenger-temp: "70°F";
+    in-out property <string> airflow-label: "Face + Feet";
+    in-out property <string> outside-temp: "72°F";
+    in-out property <string> trans-temp: "175°F";
+    in-out property <string> coolant-temp: "192°F";
+    in-out property <string> battery-volts: "14.1V";
+    in-out property <bool> dashcam-rec: true;
+    in-out property <string> mode-label: "MOCK";
+
+    callback climate-cmd(string);
+    callback set-fan-speed(int);
+    callback toggle-dashcam();
+}
+
+component Gx470Pill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <color> active-color: #2563eb;
+    in property <color> base-bg: #1c222b;
+    in property <length> font-sz: 12px;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 8px;
+    background: active ? active-color : (ta.pressed ? #2a3240 : base-bg);
+    border-width: 1px;
+    border-color: active ? active-color.brighter(0.25) : #2d3543;
+
+    Text {
+        text: label;
+        color: active ? #ffffff : #cbd5e1;
+        font-size: font-sz;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component Gx470Zone inherits Rectangle {
+    in property <string> zone-label;
+    in property <string> temp-text;
+    callback temp-up();
+    callback temp-down();
+
+    background: #141922;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: #252d3b;
+    height: 60px;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: space-between;
+
+        Rectangle {
+            width: 38px;
+            height: 40px;
+            y: 10px;
+            border-radius: 8px;
+            background: dta.pressed ? #263040 : #1d232e;
+            border-width: 1px;
+            border-color: #2d3644;
+            Text {
+                text: "▼";
+                color: #60a5fa;
+                font-size: 14px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            dta := TouchArea { clicked => { root.temp-down(); } }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: zone-label;
+                color: #64748b;
+                font-size: 9px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: temp-text;
+                color: #f8fafc;
+                font-size: 22px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+        }
+
+        Rectangle {
+            width: 38px;
+            height: 40px;
+            y: 10px;
+            border-radius: 8px;
+            background: uta.pressed ? #263040 : #1d232e;
+            border-width: 1px;
+            border-color: #2d3644;
+            Text {
+                text: "▲";
+                color: #f87171;
+                font-size: 14px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            uta := TouchArea { clicked => { root.temp-up(); } }
+        }
+    }
+}
+
+export component Gx470ClimateDock inherits Rectangle {
+    background: #0e1219;
+    border-width: 1px;
+    border-color: #202736;
+
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 4px;
+        padding-bottom: 8px;
+        spacing: 6px;
+
+        // Compact Telemetry + Collapse Bar (24px)
+        HorizontalLayout {
+            height: 24px;
+            spacing: 10px;
+
+            Text {
+                text: "TRANS " + Gx470State.trans-temp + " • COOLANT " + Gx470State.coolant-temp + " • " + Gx470State.battery-volts + " • EXT " + Gx470State.outside-temp;
+                color: #94a3b8;
+                font-size: 11px;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Rectangle {
+                width: 64px;
+                height: 22px;
+                y: 1px;
+                border-radius: 11px;
+                background: Gx470State.dashcam-rec ? #7f1d1d : #1e293b;
+                border-width: 1px;
+                border-color: Gx470State.dashcam-rec ? #ef4444 : #334155;
+                Text {
+                    text: Gx470State.dashcam-rec ? "● REC" : "○ CAM";
+                    color: Gx470State.dashcam-rec ? #fecaca : #94a3b8;
+                    font-size: 10px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea { clicked => { Gx470State.toggle-dashcam(); } }
+            }
+
+            Rectangle {
+                width: 88px;
+                height: 22px;
+                y: 1px;
+                border-radius: 6px;
+                background: #1c222b;
+                border-width: 1px;
+                border-color: #2d3543;
+                Text {
+                    text: Gx470State.dock-open ? "GX470 AC ▼" : "GX470 AC ▲";
+                    color: #e2e8f0;
+                    font-size: 10px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea { clicked => { Gx470State.dock-open = !Gx470State.dock-open; } }
+            }
+        }
+
+        if Gx470State.dock-open: VerticalLayout {
+            spacing: 6px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Gx470Zone {
+                    horizontal-stretch: 1;
+                    zone-label: "DRIVER (" + Gx470State.mode-label + ")";
+                    temp-text: Gx470State.driver-temp;
+                    temp-up => { Gx470State.climate-cmd("driver_up"); }
+                    temp-down => { Gx470State.climate-cmd("driver_down"); }
+                }
+                Gx470Zone {
+                    horizontal-stretch: 1;
+                    zone-label: Gx470State.dual-on ? "PASSENGER" : "SYNCED";
+                    temp-text: Gx470State.passenger-temp;
+                    temp-up => { Gx470State.climate-cmd("pass_up"); }
+                    temp-down => { Gx470State.climate-cmd("pass_down"); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                Gx470Pill { width: 38px; label: "−"; font-sz: 16px; clicked => { Gx470State.climate-cmd("fan_down"); } }
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    for lvl in [1, 2, 3, 4, 5, 6, 7]: Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        border-radius: 5px;
+                        background: (Gx470State.ac-power && Gx470State.fan-speed >= lvl) ? #38bdf8 : #1b212b;
+                        border-width: 1px;
+                        border-color: #2a3342;
+                        TouchArea { clicked => { Gx470State.set-fan-speed(lvl); } }
+                    }
+                }
+                Gx470Pill { width: 38px; label: "+"; font-sz: 16px; clicked => { Gx470State.climate-cmd("fan_up"); } }
+                Gx470Pill {
+                    width: 100px;
+                    label: Gx470State.airflow-label;
+                    active: Gx470State.ac-power;
+                    active-color: #1e3a5f;
+                    font-sz: 11px;
+                    clicked => { Gx470State.climate-cmd("mode_cycle"); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 5px;
+                Gx470Pill { horizontal-stretch: 1; label: "A/C"; active: Gx470State.ac-on; clicked => { Gx470State.climate-cmd("ac"); } }
+                Gx470Pill { horizontal-stretch: 1; label: "AUTO"; active: Gx470State.auto-on; active-color: #16a34a; clicked => { Gx470State.climate-cmd("auto"); } }
+                Gx470Pill { horizontal-stretch: 1; label: "DUAL"; active: Gx470State.dual-on; clicked => { Gx470State.climate-cmd("dual"); } }
+                Gx470Pill { horizontal-stretch: 1; label: "RECIRC"; active: Gx470State.recirc-on; clicked => { Gx470State.climate-cmd("recirc"); } }
+                Gx470Pill { horizontal-stretch: 1; label: "FRONT"; active: Gx470State.front-defrost; active-color: #ea580c; clicked => { Gx470State.climate-cmd("front_defrost"); } }
+                Gx470Pill { horizontal-stretch: 1; label: "REAR"; active: Gx470State.rear-defrost; active-color: #ea580c; clicked => { Gx470State.climate-cmd("rear_defrost"); } }
+                Gx470Pill { horizontal-stretch: 1; label: Gx470State.ac-power ? "OFF" : "ON"; active: !Gx470State.ac-power; active-color: #dc2626; clicked => { Gx470State.climate-cmd("power"); } }
+            }
+        }
+    }
+}

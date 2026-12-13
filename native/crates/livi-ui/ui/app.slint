@@ -20,8 +20,9 @@ import { MaskData, ViewArea } from "mask.slint";
 import { TouchCalibration, TouchCalibrationState } from "touch_calibration.slint";
 import { Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow } from "keyboard.slint";
 import { InteractionPage, InteractionState, InteractionChoice } from "interaction.slint";
+import { Gx470State, Gx470ClimateDock } from "gx470_climate.slint";
 
-export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SpectrumState, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData, MediaSource, MediaText, Press, DabState, StationData, SourceData, Band, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice }
+export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SpectrumState, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData, MediaSource, MediaText, Press, DabState, StationData, SourceData, Band, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice, Gx470State }
 
 export component AppWindow inherits Window {
     in-out property <Page> page: Page.media;
@@ -98,15 +99,16 @@ export component AppWindow inherits Window {
         root.wake-nav();
     }
 
-    title: "LIVI";
+    title: "LIVI (2009 GX470)";
     default-font-family: "Roboto";
-    preferred-width: 1280px;
-    preferred-height: 720px;
+    preferred-width: 540px;
+    preferred-height: 960px;
     min-width: 320px;
     min-height: 200px;
     background: transparent;
 
     in property <bool> keep-safe-area: true;
+    property <length> gx470-dock-height: Gx470State.dock-open ? 224px : 32px;
     property <length> inset-left: root.keep-safe-area ? self.safe-area-insets.left : 0px;
     property <length> inset-top: root.keep-safe-area ? self.safe-area-insets.top : 0px;
     property <length> inset-right: root.keep-safe-area ? self.safe-area-insets.right : 0px;
@@ -114,7 +116,7 @@ export component AppWindow inherits Window {
     out property <length> content-left: root.inset-left;
     out property <length> content-top: root.inset-top;
     out property <length> content-width: self.width - root.inset-left - root.inset-right;
-    out property <length> content-height: self.height - root.inset-top - root.inset-bottom;
+    out property <length> content-height: self.height - root.inset-top - root.inset-bottom - root.gx470-dock-height;
     property <length> area-left: root.content-left + root.view-area.left * 1phx;
     property <length> area-top: root.content-top + root.view-area.top * 1phx;
     property <length> area-width: max(1px, root.content-width - (root.view-area.left + root.view-area.right) * 1phx);
@@ -276,6 +278,13 @@ export component AppWindow inherits Window {
     if TouchCalibrationState.active: TouchCalibration {
         width: root.width;
         height: root.height;
+    }
+
+    Gx470ClimateDock {
+        x: root.content-left;
+        y: root.height - root.inset-bottom - root.gx470-dock-height;
+        width: root.content-width;
+        height: root.gx470-dock-height;
     }
 }
 

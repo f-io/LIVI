@@ -1,0 +1,14 @@
+[package]
+name = "gx470-canbox"
+version = "0.1.0"
+edition = "2021"
+description = "2009 Lexus GX470 Raise/SimpleSoft UART AC & telemetry driver with mock simulator and LIVI bridge"
+
+[dependencies]
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-serial = "5"
+tracing = "0.1"
