@@ -1,9 +1,14 @@
 name: livi-link
-run-name: "livi-link → ${{ github.ref_name }}"
+run-name: "livi-link → ${{ inputs.branch }}"
 
 on:
   workflow_dispatch:
     inputs:
+      branch:
+        description: "Branch to build and commit to"
+        required: true
+        type: string
+        default: dev
       v821b_aic8800d80:
         description: "Build v821b_aic8800d80 (riscv32, musl, mainline kernel)"
         type: boolean
@@ -54,6 +59,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
 
       - name: Setup Rust
         run: |
@@ -83,6 +90,8 @@ jobs:
       TOP: ${{ github.workspace }}/build/bundle-sanity
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
 
       - name: Fake mtd1/mtd3 for pack-bundle
         run: |
@@ -149,6 +158,8 @@ jobs:
       ASSET_DIR: native/crates/livi-link-provision/assets/bindshell
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
 
       - name: Install zig
         shell: bash
@@ -193,15 +204,18 @@ jobs:
           apt-get install -y --no-install-recommends \
             ca-certificates curl git xz-utils build-essential file rsync
 
-      - uses: actions/checkout@v7
+      - id: checkout
+        uses: actions/checkout@v7
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ inputs.branch }}
 
       - name: Firmware version
         shell: bash
+        env:
+          COMMIT: ${{ steps.checkout.outputs.commit }}
         run: |
           set -euo pipefail
-          export LIVI_BUILD="${GITHUB_SHA::7}"
+          export LIVI_BUILD="${COMMIT::7}"
           source scripts/firmware/version.sh
           echo "LIVI_VERSION=$LIVI_VERSION" >> "$GITHUB_ENV"
           echo "LIVI_BUILD=$LIVI_BUILD" >> "$GITHUB_ENV"
@@ -386,9 +400,10 @@ jobs:
       contents: write
       actions: write
     steps:
-      - uses: actions/checkout@v7
+      - id: checkout
+        uses: actions/checkout@v7
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ inputs.branch }}
 
       - name: Download v821b_aic8800d80 artifact
         continue-on-error: true
@@ -470,7 +485,7 @@ jobs:
       - name: Publish the provisioning tool
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LIVI_BUILD: ${{ github.sha }}
+          LIVI_BUILD: ${{ steps.checkout.outputs.commit }}
         run: LIVI_BUILD="${LIVI_BUILD::7}" sh scripts/assets.sh publish provision provision
 
       - name: Commit and push
@@ -509,6 +524,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUILT: ${{ needs.targets.outputs.any }}
+          BRANCH: ${{ inputs.branch }}
           CHANNELS: ${{ inputs.pages == 'release' && 'nightly release' || 'nightly' }}
         run: bash scripts/pages-channel.sh livi-link "$CHANNELS" "$(echo "$BUILT" | tr -d '"' | tr , ' ')"
 
@@ -543,6 +559,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
 
       - name: Fetch the published firmware bundles
         run: sh scripts/assets.sh fetch livi-link

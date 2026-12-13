@@ -66,7 +66,7 @@ for channel in $CHANNELS; do
     echo "$channel on Pages already has these files"
     continue
   fi
-  git -C "$work" commit -qm "chore($PRODUCT): $channel from ${GITHUB_REF_NAME:-local} (${here::8})"
+  git -C "$work" commit -qm "chore($PRODUCT): $channel from ${BRANCH:-local} (${here::8})"
   git -C "$work" push -q origin "$branch"
   changed=1
 done

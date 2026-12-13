@@ -1,9 +1,14 @@
 name: livi-os
-run-name: "livi-os → ${{ github.ref_name }}"
+run-name: "livi-os → ${{ inputs.branch }}"
 
 on:
   workflow_dispatch:
     inputs:
+      branch:
+        description: "Branch to build and commit to"
+        required: true
+        type: string
+        default: dev
       f133b_xfh:
         description: "Build f133b_xfh (F133-B XFH head unit, riscv64, musl, mainline kernel)"
         type: boolean
@@ -64,15 +69,18 @@ jobs:
             gcc-riscv64-linux-gnu binutils-riscv64-linux-gnu bc bison flex libssl-dev libelf-dev \
             device-tree-compiler liblz4-1 squashfs-tools python3 meson ninja-build cmake pkg-config perl
 
-      - uses: actions/checkout@v7
+      - id: checkout
+        uses: actions/checkout@v7
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ inputs.branch }}
 
       - name: Firmware version
         shell: bash
+        env:
+          COMMIT: ${{ steps.checkout.outputs.commit }}
         run: |
           set -euo pipefail
-          export LIVI_BUILD="${GITHUB_SHA::7}"
+          export LIVI_BUILD="${COMMIT::7}"
           source scripts/firmware/version.sh
           echo "LIVI_VERSION=$LIVI_VERSION" >> "$GITHUB_ENV"
           echo "LIVI_BUILD=$LIVI_BUILD" >> "$GITHUB_ENV"
@@ -195,7 +203,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ inputs.branch }}
 
       - name: Download the built bundles
         continue-on-error: true
@@ -232,5 +240,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUILT: ${{ needs.targets.outputs.any }}
+          BRANCH: ${{ inputs.branch }}
           CHANNELS: ${{ inputs.pages == 'release' && 'nightly release' || 'nightly' }}
         run: bash scripts/pages-channel.sh livi-os "$CHANNELS" "$(echo "$BUILT" | tr -d '"' | tr , ' ')"
