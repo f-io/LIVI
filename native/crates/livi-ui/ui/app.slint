@@ -31,8 +31,8 @@ export component AppWindow inherits Window {
     in property <PhoneState> phone;
     in property <string> clock;
     in property <bool> right-hand;
-    in property <int> stream-width: 1280;
-    in property <int> stream-height: 720;
+    in property <int> stream-width: 1080;
+    in property <int> stream-height: 1920;
     in property <MaskData> main-mask;
     in property <ViewArea> view-area;
     in property <bool> video-shown;
@@ -73,6 +73,7 @@ export component AppWindow inherits Window {
     callback spectrum-changed(bool);
 
     property <bool> nav-hidden: (root.page == Page.projection && root.phone == PhoneState.streaming) || (root.page == Page.media && root.local-video);
+    property <bool> full-projection: root.page == Page.projection && root.phone == PhoneState.streaming;
     property <bool> nav-asleep;
 
     public function wake-nav() {
@@ -147,9 +148,9 @@ export component AppWindow inherits Window {
 
     HorizontalLayout {
         x: root.nav-hidden ? root.content-left : root.area-left;
-        y: root.nav-hidden ? root.content-top : root.area-top;
+        y: root.full-projection ? root.inset-top : (root.nav-hidden ? root.content-top : root.area-top);
         width: root.nav-hidden ? root.content-width : root.area-width;
-        height: root.nav-hidden ? root.content-height : root.area-height;
+        height: root.full-projection ? (root.height - root.inset-top - root.inset-bottom) : (root.nav-hidden ? root.content-height : root.area-height);
         if !root.right-hand && !root.nav-hidden: Nav {
             tabs: root.tabs;
             active: root.page;

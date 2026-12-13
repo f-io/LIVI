@@ -134,6 +134,9 @@ export component Gx470ClimateDock inherits Rectangle {
     border-width: 1px;
     border-color: #202736;
 
+    // Swallow taps on the dock background so they don't pass through to CarPlay / AA behind it.
+    TouchArea {}
+
     VerticalLayout {
         padding-left: 10px;
         padding-right: 10px;
