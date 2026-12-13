@@ -164,6 +164,7 @@ pub fn main() -> ExitCode {
             return linux_main::run_wifi_ap();
         }
         leave_with_core();
+        let _gateway = linux_main::share_over_link();
         run(linux_main::host())
     }
     #[cfg(target_os = "macos")]

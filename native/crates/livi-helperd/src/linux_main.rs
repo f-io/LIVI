@@ -81,6 +81,23 @@ pub fn host() -> Host {
     }
 }
 
+pub fn share_over_link() -> livi_helper_stack::gateway::Gateway {
+    use livi_helper_stack::gateway::{Gateway, Phones, shares_in};
+    use livi_link_host::link;
+
+    let mut told = livi_link_host::ap::Gateway::default();
+    Gateway::start(
+        || {
+            (DeviceConfig::load().text("wifiInterface") == link::CHOICE).then_some(())?;
+            let iface = link::host_iface()?;
+            let address = livi_helper_stack::net::ipv4_of(&iface)?;
+            Some(Phones { iface, address })
+        },
+        shares_in(config_path()),
+        move |now| told.tell(now),
+    )
+}
+
 fn net(path: &std::path::Path) -> Option<std::sync::Arc<livi_netstack::host::Host>> {
     let net = livi_netstack::host::Host::start()
         .inspect_err(|e| eprintln!("[helper] no network stack: {e}"))
@@ -107,7 +124,7 @@ pub fn run_wifi_ap() -> ExitCode {
         country: dc.text("country"),
         ap_ip: std::env::var("LIVI_AP_IP").unwrap_or_else(|_| "10.10.0.1".into()),
     };
-    livi_helper_stack::wifi_ap::run(cfg)
+    livi_helper_stack::wifi_ap::run(cfg, &config_path())
 }
 
 pub fn run_wifi_ap_status() -> ExitCode {

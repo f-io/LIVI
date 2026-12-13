@@ -52,6 +52,7 @@
     "wifiIp": "IP",
     "network": "Netzwerk",
     "ethernet": "Ethernet",
+    "internetShared": "Internet teilen",
     "netGateway": "Gateway",
     "netMac": "MAC",
     "netStatic": "Statisch",

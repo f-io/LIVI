@@ -210,6 +210,14 @@ fn binding(key: &'static str, text: &'static str, binding: &'static str) -> Node
     Node::key_binding(Label::new(key, text), "bindings", binding)
 }
 
+fn shared(path: &'static str) -> Node {
+    Node::checkbox(
+        Label::new("settings.internetShared", "Share Internet"),
+        path,
+    )
+    .icon("internetShared")
+}
+
 fn wifi_client() -> Node {
     Node::route(
         "client",
@@ -229,6 +237,7 @@ fn wifi_client() -> Node {
             .display_value()
             .options_from(OptionSource::WifiClientInterfaces)
             .page(Label::new("settings.wifiInterface", "Wi-Fi Interface")),
+            shared("wifiClientShared"),
             Node::route(
                 "networks",
                 Label::new("settings.wifiNetworks", "Networks"),
@@ -397,11 +406,14 @@ fn connections() -> Node {
                     Node::route(
                         "ethernet",
                         Label::new("settings.ethernet", "Ethernet"),
-                        vec![Node::custom(
-                            Label::new("settings.ethernet", "Ethernet"),
-                            "ethernet",
-                            CustomPage::Ethernet,
-                        )],
+                        vec![
+                            shared("ethernetShared"),
+                            Node::custom(
+                                Label::new("settings.ethernet", "Ethernet"),
+                                "ethernet",
+                                CustomPage::Ethernet,
+                            ),
+                        ],
                     )
                     .icon("ethernet")
                     .at_path(custom::wifi::ETHERNET_LINK)

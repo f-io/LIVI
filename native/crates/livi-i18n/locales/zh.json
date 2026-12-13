@@ -52,6 +52,7 @@
     "wifiIp": "IP",
     "network": "网络",
     "ethernet": "以太网",
+    "internetShared": "共享网络",
     "netGateway": "网关",
     "netMac": "MAC",
     "netStatic": "静态",

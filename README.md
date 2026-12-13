@@ -86,6 +86,8 @@ The Wi-Fi page sets the band, password, channel and country for the access point
 
 Dedicated Interface reserves the Wi-Fi adapter for the access point and brings it up during boot, out of NetworkManager's hands. Without it the access point is started on demand and the interface is handed back afterwards, which keeps it available for normal networking but costs a moment on the first connection.
 
+With Share Internet in the Wi-Fi or Ethernet settings, the host's uplink is shared with clients connected to the access point.
+
 Configure under Settings → General → Connections.
 
 <p align="center">
@@ -335,7 +337,7 @@ Make sure the following packages and tools are installed on your system before b
 - **pkg-config**, **cmake** (AWS-LC build), **libwayland-dev** + **libxkbcommon-dev** (Linux only: the embedded Wayland compositor links both)
 - **libfontconfig1-dev** (Linux only: the UI looks up fonts through fontconfig)
 - **libudev-dev**, **libinput-dev**, **libseat-dev**, **libgbm-dev** (Linux only: the compositor drives the display directly)
-- runtime packages for native CarPlay and wireless Android Auto: **bluez**, **libspa-0.2-bluetooth**, **hostapd**, **dnsmasq-base**, **iw**, **rfkill**, **avahi-daemon**, **avahi-utils**, **pulseaudio-utils**
+- runtime packages for native CarPlay and wireless Android Auto: **bluez**, **libspa-0.2-bluetooth**, **hostapd**, **nftables**, **iw**, **rfkill**, **avahi-daemon**, **avahi-utils**, **pulseaudio-utils**
 
 On Debian/Ubuntu/Raspberry Pi OS, install everything with:
 
@@ -346,7 +348,7 @@ sudo apt-get install -y git build-essential \
   libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
   libwayland-dev libxkbcommon-dev libfontconfig1-dev \
   libudev-dev libinput-dev libseat-dev libgbm-dev \
-  fuse3 bluez libspa-0.2-bluetooth hostapd dnsmasq-base iw rfkill avahi-daemon avahi-utils \
+  fuse3 bluez libspa-0.2-bluetooth hostapd nftables iw rfkill avahi-daemon avahi-utils \
   pulseaudio-utils
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 ```
@@ -363,7 +365,7 @@ sudo dnf install -y git gcc gcc-c++ make \
   wayland-devel libxkbcommon-devel fontconfig-devel \
   libinput-devel libseat-devel mesa-libgbm-devel \
   fuse3 fuse3-libs \
-  bluez hostapd dnsmasq iw avahi avahi-tools pulseaudio-utils
+  bluez hostapd nftables iw avahi avahi-tools pulseaudio-utils
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 ```
 

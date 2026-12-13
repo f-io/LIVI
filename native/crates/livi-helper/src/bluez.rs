@@ -120,6 +120,10 @@ pub async fn serve(b: Bluetooth, mut stop: watch::Receiver<bool>) -> Result<(), 
         bt_mac,
     }));
 
+    tokio::spawn(livi_helper_stack::lost_bond::watch(
+        conn.clone(),
+        adapter.clone(),
+    ));
     tokio::spawn(reconnect::run(
         reconnect::Bluez {
             conn: conn.clone(),

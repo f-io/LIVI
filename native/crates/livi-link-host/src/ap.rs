@@ -113,6 +113,44 @@ pub fn watch_stations(mut on: impl FnMut(bool, &str)) -> std::io::Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+pub struct Gateway {
+    said: Option<(String, std::time::Instant)>,
+    refused: bool,
+}
+
+#[cfg(target_os = "linux")]
+impl Gateway {
+    const REMIND: Duration = Duration::from_secs(30);
+
+    pub fn tell(&mut self, now: Option<livi_net::dhcp::Router>) {
+        let Some(router) = now else {
+            if self.said.take().is_some() {
+                let _ = talk(&["gateway off".into()], TIMEOUT);
+            }
+            self.refused = false;
+            return;
+        };
+        let line = format!("gateway {}", router.line());
+        let fresh = self
+            .said
+            .as_ref()
+            .is_some_and(|(said, at)| *said == line && at.elapsed() < Self::REMIND);
+        if fresh || self.refused {
+            return;
+        }
+        match talk(std::slice::from_ref(&line), TIMEOUT) {
+            Ok(_) => self.said = Some((line, std::time::Instant::now())),
+            Err(TalkError::Refused { .. }) => {
+                eprintln!("[gateway] the LIVI Link needs newer firmware to share the internet");
+                self.refused = true;
+            }
+            Err(_) => {}
+        }
+    }
+}
+
 pub fn status_field(key: &str) -> Option<String> {
     status()?.remove(key)
 }

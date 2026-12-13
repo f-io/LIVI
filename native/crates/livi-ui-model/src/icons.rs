@@ -20,6 +20,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("wifiInfo", "InfoOutlined"),
     ("wifiPeers", "SignalCellularAlt"),
     ("network", "LanOutlined"),
+    ("internetShared", "PublicOutlined"),
     ("ethernet", "SettingsEthernetOutlined"),
     ("btInterface", "BluetoothOutlined"),
     ("dedicatedInterface", "LanOutlined"),

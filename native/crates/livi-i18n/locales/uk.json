@@ -52,6 +52,7 @@
     "wifiIp": "IP",
     "network": "Мережа",
     "ethernet": "Ethernet",
+    "internetShared": "Спільний доступ до інтернету",
     "netGateway": "Шлюз",
     "netMac": "MAC",
     "netStatic": "Статична",

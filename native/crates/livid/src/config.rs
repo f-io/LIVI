@@ -7,7 +7,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use livi_base::checksum::crc32;
-use livi_base::run::{HOSTAPD_BASE, LED_CONFIG, UPDATE_CONF};
+use livi_base::run::{DHCP_LEASES, HOSTAPD_BASE, LED_CONFIG, UPDATE_CONF};
 
 const MAGIC: &[u8; 4] = b"LVCF";
 const VERSION_V1: u16 = 1;
@@ -29,6 +29,9 @@ const ENTRY_BT_KEYS: &str = "bt-keys";
 const ENTRY_UPDATE: &str = "update.conf";
 const ENTRY_RADIO: &str = "radio.conf";
 const ENTRY_WLAN_MAC: &str = "wlan-mac";
+const ENTRY_LEASES: &str = "leases";
+
+const LOCK: &str = "/tmp/livi/config.lock";
 
 fn mtd_dev() -> std::io::Result<&'static str> {
     static DEV: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
@@ -76,6 +79,7 @@ fn cmd_load() -> i32 {
                     ENTRY_UPDATE => UPDATE_CONF,
                     ENTRY_RADIO => TMPFS_RADIO,
                     ENTRY_WLAN_MAC => TMPFS_WLAN_MAC,
+                    ENTRY_LEASES => DHCP_LEASES,
                     _ => {
                         eprintln!("[livid config load] skipping unknown entry {:?}", e.name);
                         continue;
@@ -130,6 +134,8 @@ fn seed_if_missing(target: &str, default: &str) {
 }
 
 fn cmd_save() -> i32 {
+    let lock = fs::File::create(LOCK);
+    let _held = lock.as_ref().map(fs::File::lock);
     let mut entries: Vec<Entry> = Vec::new();
     for (name, path) in [
         (ENTRY_LED, LED_CONFIG),
@@ -138,6 +144,7 @@ fn cmd_save() -> i32 {
         (ENTRY_UPDATE, UPDATE_CONF),
         (ENTRY_RADIO, TMPFS_RADIO),
         (ENTRY_WLAN_MAC, TMPFS_WLAN_MAC),
+        (ENTRY_LEASES, DHCP_LEASES),
     ] {
         match fs::read(path) {
             Ok(data) if !data.is_empty() && data.len() <= MAX_ENTRY => {

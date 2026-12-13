@@ -27,6 +27,7 @@ livi-i18n.workspace = true
 iap2-mfi = { workspace = true, features = ["files"] }
 livi-aa-stack.workspace = true
 livi-cp.workspace = true
+livi-net.workspace = true
 livi-netstack.workspace = true
 livi-link-host.workspace = true
 livi-output-proto.workspace = true
@@ -68,7 +69,6 @@ zbus = { workspace = true, features = ["tokio"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 livi-aaudio.workspace = true
-livi-net.workspace = true
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 livi-raon = { workspace = true, optional = true }

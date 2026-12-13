@@ -26,6 +26,25 @@ pub fn connect(addr: impl ToSocketAddrs, timeout: Duration) -> io::Result<SyncSt
     Err(last.unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, "resolves to no address")))
 }
 
+#[cfg(target_os = "linux")]
+const USB_LINKS: [&str; 5] = ["cdc_ncm", "cdc_ether", "rndis_host", "cdc_eem", "ipheth"];
+
+#[cfg(target_os = "linux")]
+pub fn wired(iface: &str) -> bool {
+    let sys = std::path::Path::new("/sys/class/net").join(iface);
+    let driver = std::fs::read_link(sys.join("device/driver")).ok();
+    let driver = driver
+        .as_ref()
+        .and_then(|d| d.file_name())
+        .and_then(|d| d.to_str());
+    driver.is_some_and(|d| !USB_LINKS.contains(&d)) && !sys.join("wireless").exists()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn wired(_: &str) -> bool {
+    false
+}
+
 fn ipv4_first(addrs: impl Iterator<Item = SocketAddr>) -> Vec<SocketAddr> {
     let mut addrs: Vec<SocketAddr> = addrs.collect();
     addrs.sort_by_key(SocketAddr::is_ipv6);

@@ -21,7 +21,7 @@ brctl addif br0 usb0
 ifconfig br0 10.10.10.1 netmask 255.255.255.0 mtu 1500 up
 echo '[livi] br0 10.10.10.1/24 up (usb0 attached)'
 
-/usr/bin/livi-netd br0 10.10.10.1 100 199 livi-link >/tmp/livi/netd.log 2>&1 &
+/usr/bin/livi-netd br0 10.10.10.1 2 251 livi-link >/tmp/livi/netd.log 2>&1 &
 echo "[livi] netd/br0 pid=$!"
 /usr/bin/livi-httpd >/tmp/livi/httpd.log 2>&1 &
 echo "[livi] httpd pid=$! :80"

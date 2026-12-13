@@ -11,8 +11,6 @@ use livi_wifi::hostapd::Station;
 use livi_wifi::{Band, Channel, Radio};
 
 const HOSTAPD_CTRL: &str = "/var/run/hostapd";
-pub const DNSMASQ_CONF: &str = "/tmp/livi-dnsmasq.conf";
-const DNSMASQ_LEASES: &str = "/tmp/livi-dnsmasq.leases";
 const HOSTAPD_LOG: &str = "/tmp/livi-hostapd.log";
 const NM_UNMANAGED_CONF: &str = "/etc/NetworkManager/conf.d/99-livi-ap-unmanaged.conf";
 const FIREWALLD_ZONE: &str = "/run/livi-ap-firewalld-zone";
@@ -127,20 +125,6 @@ fn standard_of(conf: &str) -> &'static str {
     } else {
         "802.11n"
     }
-}
-
-fn write_dnsmasq_conf(cfg: &ApConfig) -> std::io::Result<()> {
-    let base = cfg
-        .ap_ip
-        .rsplit_once('.')
-        .map(|(b, _)| b.to_string())
-        .unwrap_or_default();
-    let conf = format!(
-        "interface={}\nbind-interfaces\nport=0\ndhcp-range={base}.10,{base}.50,255.255.255.0,12h\n\
-         dhcp-leasefile={DNSMASQ_LEASES}\n",
-        cfg.iface
-    );
-    std::fs::write(DNSMASQ_CONF, conf)
 }
 
 fn run_cmd(cmd: &str, args: &[&str]) {
@@ -279,7 +263,8 @@ pub fn unmanaged_iface() -> Option<String> {
 pub fn teardown(iface: &str) {
     firewalld_restore(iface);
     run_cmd("pkill", &["-f", &format!("hostapd.*{HOST_CONF}")]);
-    run_cmd("pkill", &["-f", &format!("dnsmasq.*{DNSMASQ_CONF}")]);
+    #[cfg(target_os = "linux")]
+    crate::gateway::clear();
     run_cmd("ip", &["addr", "flush", "dev", iface, "scope", "global"]);
     keep_awake(iface, false);
     let _ = std::fs::remove_file(NM_UNMANAGED_CONF);
@@ -514,33 +499,54 @@ fn has(tool: &str) -> bool {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn serve_dhcp(_: &ApConfig) {}
+fn serve_phones(_: &ApConfig, _: &std::path::Path) {}
 
 #[cfg(target_os = "linux")]
-fn serve_dhcp(cfg: &ApConfig) {
-    let Ok(ip) = cfg.ap_ip.parse::<std::net::Ipv4Addr>() else {
+fn serve_phones(cfg: &ApConfig, config: &std::path::Path) {
+    use std::sync::{Arc, Mutex, PoisonError};
+
+    use crate::gateway::{self, Gateway, Phones};
+    use livi_net::dhcp::{POOL, Router, Server};
+
+    let Ok(address) = cfg.ap_ip.parse::<std::net::Ipv4Addr>() else {
         eprintln!("[wifi-ap] {} is no IPv4 address, no DHCP", cfg.ap_ip);
         return;
     };
     let iface = cfg.iface.clone();
+    let router: Arc<Mutex<Option<Router>>> = Arc::default();
+    let phones = Phones {
+        iface: iface.clone(),
+        address,
+    };
+    let leases = config.with_file_name("dhcp-leases");
+    let told = router.clone();
+    let gateway = Gateway::start(
+        move || Some(phones.clone()),
+        gateway::shares_in(config.to_path_buf()),
+        move |now| *told.lock().unwrap_or_else(PoisonError::into_inner) = now,
+    );
     std::thread::spawn(move || {
+        let _gateway = gateway;
         loop {
-            if let Err(e) = livi_net::dhcp::serve(&iface, ip, 10, 50) {
+            let server = Server {
+                iface: &iface,
+                address,
+                pool: POOL,
+                store: &leases,
+                router: &|| {
+                    router
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .clone()
+                },
+                on_new: &|| {},
+            };
+            if let Err(e) = server.serve() {
                 eprintln!("[wifi-ap] dhcp on {iface}: {e}");
             }
             std::thread::sleep(Duration::from_secs(2));
         }
     });
-}
-
-fn spawn_dnsmasq() -> std::io::Result<Child> {
-    Command::new(livi_base::sys::tool("dnsmasq"))
-        .args([
-            "--keep-in-foreground",
-            &format!("--conf-file={DNSMASQ_CONF}"),
-        ])
-        .stdout(Stdio::null())
-        .spawn()
 }
 
 fn last_good() -> Option<(Channel, u32)> {
@@ -557,7 +563,7 @@ fn after_refusal(cfg: &ApConfig) -> (Channel, u32) {
     }
 }
 
-pub fn run(cfg: ApConfig) -> ! {
+pub fn run(cfg: ApConfig, config: &std::path::Path) -> ! {
     println!(
         "[wifi-ap] starting — ssid={} channel={} width={}MHz iface={}",
         cfg.ssid, cfg.channel, cfg.width, cfg.iface
@@ -570,14 +576,10 @@ pub fn run(cfg: ApConfig) -> ! {
     wait_for_iface(&cfg.iface);
     let radio = radio(&cfg.iface);
     println!("[wifi-ap] {} offers {}", cfg.iface, described(&radio));
-    let dnsmasq_here = has("dnsmasq");
-    if !dnsmasq_here {
-        serve_dhcp(&cfg);
-    }
+    serve_phones(&cfg, config);
     let mut weakened: Option<String> = None;
     loop {
         run_cmd("pkill", &["-f", &format!("hostapd.*{HOST_CONF}")]);
-        run_cmd("pkill", &["-f", &format!("dnsmasq.*{DNSMASQ_CONF}")]);
         std::thread::sleep(Duration::from_millis(300));
         setup_interface(&cfg);
         if has("iw") {
@@ -586,26 +588,15 @@ pub fn run(cfg: ApConfig) -> ! {
         let conf = weakened
             .clone()
             .unwrap_or_else(|| hostapd_conf(&cfg, &radio));
-        if std::fs::write(HOST_CONF, &conf).is_err() || write_dnsmasq_conf(&cfg).is_err() {
-            eprintln!("[wifi-ap] cannot write configs, retrying");
+        if std::fs::write(HOST_CONF, &conf).is_err() {
+            eprintln!("[wifi-ap] cannot write its config, retrying");
             std::thread::sleep(Duration::from_secs(5));
             continue;
         }
-        let mut dnsmasq = match dnsmasq_here.then(spawn_dnsmasq).transpose() {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("[wifi-ap] dnsmasq spawn failed: {e}");
-                std::thread::sleep(Duration::from_secs(5));
-                continue;
-            }
-        };
         let mut hostapd = match spawn_hostapd() {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("[wifi-ap] hostapd spawn failed: {e}");
-                if let Some(d) = dnsmasq.as_mut() {
-                    let _ = d.kill();
-                }
                 std::thread::sleep(Duration::from_secs(5));
                 continue;
             }
@@ -648,10 +639,6 @@ pub fn run(cfg: ApConfig) -> ! {
                 eprintln!("[wifi-ap] hostapd exited ({st}), restarting");
                 break;
             }
-            if let Some(Ok(Some(st))) = dnsmasq.as_mut().map(Child::try_wait) {
-                eprintln!("[wifi-ap] dnsmasq exited ({st}), restarting");
-                break;
-            }
             if !has_link_local(&cfg.iface) {
                 eprintln!(
                     "[wifi-ap] {} lost its addresses, setting them again",
@@ -664,10 +651,6 @@ pub fn run(cfg: ApConfig) -> ! {
         }
         let _ = hostapd.kill();
         let _ = hostapd.wait();
-        if let Some(mut d) = dnsmasq {
-            let _ = d.kill();
-            let _ = d.wait();
-        }
         std::thread::sleep(Duration::from_secs(2));
     }
 }

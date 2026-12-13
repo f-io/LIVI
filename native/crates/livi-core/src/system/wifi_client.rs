@@ -244,16 +244,6 @@ fn dbm(signal: Option<i32>) -> Option<i32> {
     signal.filter(|s| *s < 0)
 }
 
-const USB_LINKS: [&str; 7] = [
-    "cdc_ncm",
-    "cdc_ether",
-    "rndis_host",
-    "cdc_eem",
-    "ipheth",
-    "cdc_mbim",
-    "qmi_wwan",
-];
-
 fn ip_json(args: &[&str]) -> String {
     std::process::Command::new(livi_base::sys::tool("ip"))
         .args(args)
@@ -262,12 +252,21 @@ fn ip_json(args: &[&str]) -> String {
         .unwrap_or_default()
 }
 
+fn carries(iface: &Value) -> bool {
+    let carrier = || {
+        iface["flags"]
+            .as_array()
+            .is_some_and(|f| f.iter().any(|f| f == "LOWER_UP"))
+    };
+    iface["operstate"] == "UP" || (iface["operstate"] == "UNKNOWN" && carrier())
+}
+
 pub fn interfaces_in(addrs: &str, routes: &str) -> Vec<NetInterface> {
     let addrs: Vec<Value> = serde_json::from_str(addrs).unwrap_or_default();
     let routes: Vec<Value> = serde_json::from_str(routes).unwrap_or_default();
     addrs
         .iter()
-        .filter(|a| a["link_type"] == "ether")
+        .filter(|a| a["link_type"] == "ether" || a["link_type"] == "none")
         .filter_map(|a| {
             let name = a["ifname"].as_str()?;
             let inet: Vec<&Value> = a["addr_info"]
@@ -276,7 +275,7 @@ pub fn interfaces_in(addrs: &str, routes: &str) -> Vec<NetInterface> {
                 .unwrap_or_default();
             Some(NetInterface {
                 name: name.to_string(),
-                up: a["operstate"] == "UP",
+                up: carries(a),
                 mac: a["address"].as_str().unwrap_or_default().to_string(),
                 ipv4: inet
                     .iter()
@@ -298,16 +297,6 @@ pub fn interfaces_in(addrs: &str, routes: &str) -> Vec<NetInterface> {
             })
         })
         .collect()
-}
-
-fn wired(iface: &str) -> bool {
-    let sys = std::path::Path::new("/sys/class/net").join(iface);
-    let driver = std::fs::read_link(sys.join("device/driver")).ok();
-    let driver = driver
-        .as_ref()
-        .and_then(|d| d.file_name())
-        .and_then(|d| d.to_str());
-    driver.is_some_and(|d| !USB_LINKS.contains(&d)) && !sys.join("wireless").exists()
 }
 
 fn speed_of(n: &NetInterface) -> Option<u32> {
@@ -368,7 +357,7 @@ pub async fn refresh(hub: &Hub, cfg: &Config, dongle: Option<&HashMap<String, St
         });
         let nets: Vec<NetInterface> = all
             .into_iter()
-            .filter(|n| wired(&n.name))
+            .filter(|n| livi_net::wired(&n.name))
             .map(|n| NetInterface {
                 speed_mbps: speed_of(&n),
                 ..n
@@ -408,11 +397,15 @@ mod tests {
             {"ifname":"eth0","link_type":"ether","operstate":"DOWN","address":"aa:bb","addr_info":[]},
             {"ifname":"wlan1","link_type":"ether","operstate":"UP","address":"cc:dd","addr_info":[
                 {"family":"inet","local":"10.0.20.101","prefixlen":24,"dynamic":true},
-                {"family":"inet6","local":"fe80::1","prefixlen":64}]}
+                {"family":"inet6","local":"fe80::1","prefixlen":64}]},
+            {"ifname":"wwan0","link_type":"none","operstate":"UNKNOWN",
+                "flags":["POINTOPOINT","NOARP","UP","LOWER_UP"],"addr_info":[
+                {"family":"inet","local":"100.64.1.2","prefixlen":30}]}
         ]"#;
         let routes = r#"[{"dst":"default","gateway":"10.0.20.1","dev":"wlan1"}]"#;
         let found = interfaces_in(addrs, routes);
-        assert_eq!(found.len(), 2);
+        assert_eq!(found.len(), 3);
+        assert!(found[2].up && found[2].gateway.is_none());
         assert!(!found[0].up && found[0].ipv4.is_empty());
         let w = &found[1];
         assert_eq!(
