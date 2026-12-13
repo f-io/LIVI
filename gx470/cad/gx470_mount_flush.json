@@ -1,0 +1,108 @@
+{
+  "commands": [
+    { "command": "parameters.add", "params": { "name": "panel_w", "expression": "212.3 mm" } },
+    { "command": "parameters.add", "params": { "name": "panel_h", "expression": "360.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "panel_t", "expression": "5.5 mm" } },
+    { "command": "parameters.add", "params": { "name": "glass_w", "expression": "230.2 mm" } },
+    { "command": "parameters.add", "params": { "name": "glass_h", "expression": "380.5 mm" } },
+    { "command": "parameters.add", "params": { "name": "glass_t", "expression": "2.2 mm" } },
+    { "command": "parameters.add", "params": { "name": "bezel_w", "expression": "236.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "bezel_h", "expression": "386.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "shroud_w", "expression": "240.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "shroud_h_top", "expression": "199.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "shroud_h_bot", "expression": "193.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "neck_w", "expression": "200.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "neck_h_top", "expression": "186.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "neck_h_bot", "expression": "172.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "dash_bolt_w", "expression": "184.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "dash_bolt_h", "expression": "100.0 mm" } },
+
+    { "command": "sketch.create", "params": { "plane": "XZ", "offset": -20, "name": "SkFrontFace" } },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": ["-bezel_w/2", "-bezel_h/2"], "p1": ["bezel_w/2", "bezel_h/2"], "radius": 6.5 } },
+    { "command": "sketch.finish", "params": {} },
+
+    { "command": "sketch.create", "params": { "plane": "XZ", "offset": -4, "name": "SkBezelRear" } },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": ["-shroud_w/2", "-shroud_h_top"], "p1": ["shroud_w/2", "shroud_h_bot"], "radius": 10 } },
+    { "command": "sketch.finish", "params": {} },
+
+    { "command": "solid.loft", "params": { "sections": [{ "sketch": "SkFrontFace" }, { "sketch": "SkBezelRear" }], "operation": "new", "body_name": "FrontBezel", "name": "FrontBezelLoft" } },
+
+    { "command": "sketch.create", "params": { "plane": "XZ", "offset": -20, "name": "SkGlassPocket" } },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": ["-glass_w/2 - 0.5", "-glass_h/2 - 0.5"], "p1": ["glass_w/2 + 0.5", "glass_h/2 + 0.5"], "radius": 4 } },
+    { "command": "sketch.finish", "params": {} },
+    { "command": "solid.extrude", "params": { "sketch": "SkGlassPocket", "distance": 2.5, "direction": "positive", "operation": "cut", "targets": ["FrontBezel"], "name": "FrontGlassRecess" } },
+
+    { "command": "solid.box", "params": { "length": 215.0, "width": 16.0, "height": 362.5, "center": [0, -9.5, 0], "operation": "cut", "targets": ["FrontBezel"], "name": "FrontBezelLcdCavity" } },
+    { "command": "solid.box", "params": { "length": 7.0, "width": 14.0, "height": 260.0, "center": [109.5, -8.5, 0], "operation": "cut", "targets": ["FrontBezel"], "name": "FrontBezelPcbaRelief" } },
+
+    { "command": "sketch.create", "params": { "plane": "XZ", "offset": -19.7, "name": "SkTouchGlass" } },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": ["-glass_w/2", "-glass_h/2"], "p1": ["glass_w/2", "glass_h/2"], "radius": 3.5 } },
+    { "command": "sketch.finish", "params": {} },
+    { "command": "solid.extrude", "params": { "sketch": "SkTouchGlass", "distance": "glass_t", "direction": "positive", "operation": "new", "body_name": "TouchGlass", "name": "TouchGlassExtrude" } },
+
+    { "command": "solid.box", "params": { "length": "panel_w", "width": "panel_t", "height": "panel_h", "center": [0, -14.25, 0], "operation": "new", "body_name": "DisplayPanel", "name": "DisplayPanelBox" } },
+
+    { "command": "sketch.create", "params": { "plane": "XZ", "offset": -4, "name": "SkShroudFront" } },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": ["-shroud_w/2", "-shroud_h_top"], "p1": ["shroud_w/2", "shroud_h_bot"], "radius": 10 } },
+    { "command": "sketch.finish", "params": {} },
+
+    { "command": "sketch.create", "params": { "plane": "XZ", "offset": 16, "name": "SkShroudNeck" } },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": ["-neck_w/2", "-neck_h_top"], "p1": ["neck_w/2", "neck_h_bot"], "radius": 14 } },
+    { "command": "sketch.finish", "params": {} },
+
+    { "command": "solid.loft", "params": { "sections": [{ "sketch": "SkShroudFront" }, { "sketch": "SkShroudNeck" }], "operation": "new", "body_name": "RearShroud", "name": "RearShroudLoft" } },
+    { "command": "solid.box", "params": { "length": 164, "width": 18, "height": 296, "center": [0, 11, 0], "operation": "cut", "targets": ["RearShroud"], "name": "RearShroudCavity" } },
+    { "command": "solid.box", "params": { "length": 60, "width": 14, "height": 28, "center": [0, -1, -30], "operation": "cut", "targets": ["RearShroud"], "name": "RearShroudCableSlot" } },
+
+    { "command": "solid.box", "params": { "length": 30, "width": 14, "height": 6, "center": [-57, -1, 120], "operation": "cut", "targets": ["RearShroud"], "name": "ShroudVentTop1" } },
+    { "command": "solid.box", "params": { "length": 30, "width": 14, "height": 6, "center": [-19, -1, 120], "operation": "cut", "targets": ["RearShroud"], "name": "ShroudVentTop2" } },
+    { "command": "solid.box", "params": { "length": 30, "width": 14, "height": 6, "center": [19, -1, 120], "operation": "cut", "targets": ["RearShroud"], "name": "ShroudVentTop3" } },
+    { "command": "solid.box", "params": { "length": 30, "width": 14, "height": 6, "center": [57, -1, 120], "operation": "cut", "targets": ["RearShroud"], "name": "ShroudVentTop4" } },
+    { "command": "solid.box", "params": { "length": 30, "width": 14, "height": 6, "center": [-57, -1, -120], "operation": "cut", "targets": ["RearShroud"], "name": "ShroudVentBot1" } },
+    { "command": "solid.box", "params": { "length": 30, "width": 14, "height": 6, "center": [-19, -1, -120], "operation": "cut", "targets": ["RearShroud"], "name": "ShroudVentBot2" } },
+    { "command": "solid.box", "params": { "length": 30, "width": 14, "height": 6, "center": [19, -1, -120], "operation": "cut", "targets": ["RearShroud"], "name": "ShroudVentBot3" } },
+    { "command": "solid.box", "params": { "length": 30, "width": 14, "height": 6, "center": [57, -1, -120], "operation": "cut", "targets": ["RearShroud"], "name": "ShroudVentBot4" } },
+
+    { "command": "solid.box", "params": { "length": 184, "width": 44, "height": 46, "center": [0, 36, 155], "operation": "join", "targets": ["RearShroud"], "name": "ClockDeleteHood" } },
+    { "command": "solid.box", "params": { "length": 164, "width": 44, "height": 36, "center": [0, 40, 148], "operation": "cut", "targets": ["RearShroud"], "name": "ClockDeleteHoodHollow" } },
+
+    { "command": "solid.box", "params": { "length": 12, "width": 42, "height": 128, "center": [84, 35, -10], "operation": "join", "targets": ["RearShroud"], "name": "SubDashWallR" } },
+    { "command": "solid.box", "params": { "length": 12, "width": 42, "height": 128, "center": [-84, 35, -10], "operation": "join", "targets": ["RearShroud"], "name": "SubDashWallL" } },
+    { "command": "solid.box", "params": { "length": 24, "width": 8, "height": 128, "center": [90, 52, -10], "operation": "join", "targets": ["RearShroud"], "name": "SubDashFlangeR" } },
+    { "command": "solid.box", "params": { "length": 24, "width": 8, "height": 128, "center": [-90, 52, -10], "operation": "join", "targets": ["RearShroud"], "name": "SubDashFlangeL" } },
+
+    { "command": "solid.cylinder", "params": { "diameter": 7.0, "height": 14, "base": ["dash_bolt_w / 2", 46, 40], "axis": [0, 1, 0], "operation": "cut", "targets": ["RearShroud"], "name": "DashBoltTR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 7.0, "height": 14, "base": ["-dash_bolt_w / 2", 46, 40], "axis": [0, 1, 0], "operation": "cut", "targets": ["RearShroud"], "name": "DashBoltTL" } },
+    { "command": "solid.cylinder", "params": { "diameter": 7.0, "height": 14, "base": ["dash_bolt_w / 2", 46, "40 - dash_bolt_h"], "axis": [0, 1, 0], "operation": "cut", "targets": ["RearShroud"], "name": "DashBoltBR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 7.0, "height": 14, "base": ["-dash_bolt_w / 2", 46, "40 - dash_bolt_h"], "axis": [0, 1, 0], "operation": "cut", "targets": ["RearShroud"], "name": "DashBoltBL" } },
+
+    { "command": "solid.box", "params": { "length": 158, "width": 56, "height": 5, "center": [0, 42, -71.5], "operation": "join", "targets": ["RearShroud"], "name": "Pi5Shelf" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.8, "height": 10, "base": [29, 17.5, -76], "axis": [0, 0, 1], "operation": "cut", "targets": ["RearShroud"], "name": "PiMountFR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.8, "height": 10, "base": [-29, 17.5, -76], "axis": [0, 0, 1], "operation": "cut", "targets": ["RearShroud"], "name": "PiMountFL" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.8, "height": 10, "base": [29, 66.5, -76], "axis": [0, 0, 1], "operation": "cut", "targets": ["RearShroud"], "name": "PiMountRR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.8, "height": 10, "base": [-29, 66.5, -76], "axis": [0, 0, 1], "operation": "cut", "targets": ["RearShroud"], "name": "PiMountRL" } },
+
+    { "command": "solid.box", "params": { "length": 344, "width": 10, "height": 400, "center": [0, 19, 4], "operation": "new", "body_name": "ConsoleRef", "name": "ConsoleRefPanel" } },
+    { "command": "solid.box", "params": { "length": 202, "width": 18, "height": 362, "center": [0, 19, 6], "operation": "cut", "targets": ["ConsoleRef"], "name": "ConsoleRefOpening" } },
+    { "command": "solid.box", "params": { "length": 44, "width": 14, "height": 160, "center": [132, 11, 72], "operation": "join", "targets": ["ConsoleRef"], "name": "AirVentPodR" } },
+    { "command": "solid.box", "params": { "length": 44, "width": 14, "height": 160, "center": [-132, 11, 72], "operation": "join", "targets": ["ConsoleRef"], "name": "AirVentPodL" } },
+
+    { "command": "solid.box", "params": { "length": 32, "width": 20, "height": 6, "center": [132, 11, 120], "operation": "cut", "targets": ["ConsoleRef"], "name": "VentLouverR1" } },
+    { "command": "solid.box", "params": { "length": 32, "width": 20, "height": 6, "center": [132, 11, 96], "operation": "cut", "targets": ["ConsoleRef"], "name": "VentLouverR2" } },
+    { "command": "solid.box", "params": { "length": 32, "width": 20, "height": 6, "center": [132, 11, 72], "operation": "cut", "targets": ["ConsoleRef"], "name": "VentLouverR3" } },
+    { "command": "solid.box", "params": { "length": 32, "width": 20, "height": 6, "center": [132, 11, 48], "operation": "cut", "targets": ["ConsoleRef"], "name": "VentLouverR4" } },
+    { "command": "solid.box", "params": { "length": 32, "width": 20, "height": 6, "center": [132, 11, 24], "operation": "cut", "targets": ["ConsoleRef"], "name": "VentLouverR5" } },
+
+    { "command": "solid.box", "params": { "length": 32, "width": 20, "height": 6, "center": [-132, 11, 120], "operation": "cut", "targets": ["ConsoleRef"], "name": "VentLouverL1" } },
+    { "command": "solid.box", "params": { "length": 32, "width": 20, "height": 6, "center": [-132, 11, 96], "operation": "cut", "targets": ["ConsoleRef"], "name": "VentLouverL2" } },
+    { "command": "solid.box", "params": { "length": 32, "width": 20, "height": 6, "center": [-132, 11, 72], "operation": "cut", "targets": ["ConsoleRef"], "name": "VentLouverL3" } },
+    { "command": "solid.box", "params": { "length": 32, "width": 20, "height": 6, "center": [-132, 11, 48], "operation": "cut", "targets": ["ConsoleRef"], "name": "VentLouverL4" } },
+    { "command": "solid.box", "params": { "length": 32, "width": 20, "height": 6, "center": [-132, 11, 24], "operation": "cut", "targets": ["ConsoleRef"], "name": "VentLouverL5" } },
+
+    { "command": "appearance.assign", "params": { "bodies": ["FrontBezel"], "color": "#202226" } },
+    { "command": "appearance.assign", "params": { "bodies": ["TouchGlass"], "color": "#0a0d14" } },
+    { "command": "appearance.assign", "params": { "bodies": ["DisplayPanel"], "color": "#162030" } },
+    { "command": "appearance.assign", "params": { "bodies": ["RearShroud"], "color": "#2f3339" } },
+    { "command": "appearance.assign", "params": { "bodies": ["ConsoleRef"], "color": "#64748b" } }
+  ]
+}

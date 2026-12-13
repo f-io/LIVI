@@ -1,0 +1,86 @@
+{
+  "commands": [
+    { "command": "parameters.add", "params": { "name": "panel_w", "expression": "212.3 mm" } },
+    { "command": "parameters.add", "params": { "name": "panel_h", "expression": "360.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "panel_t", "expression": "5.5 mm" } },
+    { "command": "parameters.add", "params": { "name": "aa_w", "expression": "193.6 mm" } },
+    { "command": "parameters.add", "params": { "name": "aa_h", "expression": "344.2 mm" } },
+    { "command": "parameters.add", "params": { "name": "touch_t", "expression": "2.5 mm" } },
+    { "command": "parameters.add", "params": { "name": "bezel_w", "expression": "226.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "bezel_h", "expression": "374.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "bezel_d", "expression": "16.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "back_t", "expression": "6.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "standoff_d", "expression": "48.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "dash_bolt_w", "expression": "184.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "dash_bolt_h", "expression": "100.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "pi_shelf_d", "expression": "64.0 mm" } },
+
+    { "command": "solid.box", "params": { "length": "bezel_w", "width": "bezel_d", "height": "bezel_h", "center": [0, -8, 0], "operation": "new", "body_name": "BezelFront", "name": "BezelOuter" } },
+    { "command": "solid.box", "params": { "length": "aa_w + 1.4", "width": 24, "height": "aa_h + 1.8", "center": [0, -8, 0], "operation": "cut", "targets": ["BezelFront"], "name": "BezelWindow" } },
+    { "command": "solid.box", "params": { "length": "panel_w + 2.7", "width": 10, "height": "panel_h + 2.0", "center": [0, -4.5, 0], "operation": "cut", "targets": ["BezelFront"], "name": "BezelPanelPocket" } },
+    { "command": "solid.box", "params": { "length": 6, "width": 10, "height": 260, "center": [108.5, -4.5, 0], "operation": "cut", "targets": ["BezelFront"], "name": "BezelPcbaRelief" } },
+    { "command": "solid.fillet", "params": { "body": "BezelFront", "edges": [[113, -8, 187], [-113, -8, 187], [113, -8, -187], [-113, -8, -187]], "radius": 8, "name": "BezelCornerFillet" } },
+
+    { "command": "solid.box", "params": { "length": "panel_w", "width": "panel_t", "height": "panel_h", "center": [0, -6.75, 0], "operation": "new", "body_name": "DisplayPanel", "name": "DisplayPanelBox" } },
+
+    { "command": "solid.box", "params": { "length": "bezel_w", "width": "back_t", "height": "bezel_h", "center": [0, 3, 0], "operation": "new", "body_name": "BackPlate", "name": "BackPlateBase" } },
+    { "command": "solid.fillet", "params": { "body": "BackPlate", "edges": [[113, 3, 187], [-113, 3, 187], [113, 3, -187], [-113, 3, -187]], "radius": 8, "name": "BackPlateCornerFillet" } },
+    { "command": "solid.box", "params": { "length": 54, "width": 12, "height": 24, "center": [0, 3, -35], "operation": "cut", "targets": ["BackPlate"], "name": "BackPlateCableSlot" } },
+
+    { "command": "solid.box", "params": { "length": 36, "width": 12, "height": 6, "center": [-66, 3, 145], "operation": "cut", "targets": ["BackPlate"], "name": "VentTop1" } },
+    { "command": "solid.box", "params": { "length": 36, "width": 12, "height": 6, "center": [-22, 3, 145], "operation": "cut", "targets": ["BackPlate"], "name": "VentTop2" } },
+    { "command": "solid.box", "params": { "length": 36, "width": 12, "height": 6, "center": [22, 3, 145], "operation": "cut", "targets": ["BackPlate"], "name": "VentTop3" } },
+    { "command": "solid.box", "params": { "length": 36, "width": 12, "height": 6, "center": [66, 3, 145], "operation": "cut", "targets": ["BackPlate"], "name": "VentTop4" } },
+    { "command": "solid.box", "params": { "length": 36, "width": 12, "height": 6, "center": [-66, 3, -145], "operation": "cut", "targets": ["BackPlate"], "name": "VentBot1" } },
+    { "command": "solid.box", "params": { "length": 36, "width": 12, "height": 6, "center": [-22, 3, -145], "operation": "cut", "targets": ["BackPlate"], "name": "VentBot2" } },
+    { "command": "solid.box", "params": { "length": 36, "width": 12, "height": 6, "center": [22, 3, -145], "operation": "cut", "targets": ["BackPlate"], "name": "VentBot3" } },
+    { "command": "solid.box", "params": { "length": 36, "width": 12, "height": 6, "center": [66, 3, -145], "operation": "cut", "targets": ["BackPlate"], "name": "VentBot4" } },
+
+    { "command": "solid.cylinder", "params": { "diameter": 4.5, "height": 12, "base": [50, -2, 50], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackVesaTR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 4.5, "height": 12, "base": [-50, -2, 50], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackVesaTL" } },
+    { "command": "solid.cylinder", "params": { "diameter": 4.5, "height": 12, "base": [50, -2, -50], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackVesaBR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 4.5, "height": 12, "base": [-50, -2, -50], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackVesaBL" } },
+
+    { "command": "solid.cylinder", "params": { "diameter": 3.4, "height": 12, "base": [109.5, -2, 155], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackM3_TR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 3.4, "height": 12, "base": [-109.5, -2, 155], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackM3_TL" } },
+    { "command": "solid.cylinder", "params": { "diameter": 3.4, "height": 12, "base": [109.5, -2, 0], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackM3_MR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 3.4, "height": 12, "base": [-109.5, -2, 0], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackM3_ML" } },
+    { "command": "solid.cylinder", "params": { "diameter": 3.4, "height": 12, "base": [109.5, -2, -155], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackM3_BR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 3.4, "height": 12, "base": [-109.5, -2, -155], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackM3_BL" } },
+    { "command": "solid.cylinder", "params": { "diameter": 3.4, "height": 12, "base": [0, -2, 183.5], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackM3_TC" } },
+    { "command": "solid.cylinder", "params": { "diameter": 3.4, "height": 12, "base": [0, -2, -183.5], "axis": [0, 1, 0], "operation": "cut", "targets": ["BackPlate"], "name": "BackM3_BC" } },
+
+    { "command": "solid.box", "params": { "length": 130, "width": 8, "height": 130, "center": [0, 10, 0], "operation": "new", "body_name": "DashCradle", "name": "CradleVesaFlange" } },
+    { "command": "solid.box", "params": { "length": 14, "width": "standoff_d - 4", "height": 118, "center": [52, "14 + (standoff_d - 4)/2", 0], "operation": "join", "targets": ["DashCradle"], "name": "CradleRibR" } },
+    { "command": "solid.box", "params": { "length": 14, "width": "standoff_d - 4", "height": 118, "center": [-52, "14 + (standoff_d - 4)/2", 0], "operation": "join", "targets": ["DashCradle"], "name": "CradleRibL" } },
+    { "command": "solid.box", "params": { "length": 212, "width": 8, "height": 128, "center": [0, "6 + standoff_d + 4", 0], "operation": "join", "targets": ["DashCradle"], "name": "CradleCrossbar" } },
+    { "command": "solid.box", "params": { "length": 132, "width": "pi_shelf_d", "height": 5, "center": [0, 44, -56], "operation": "join", "targets": ["DashCradle"], "name": "CradlePiShelf" } },
+
+    { "command": "solid.box", "params": { "length": 54, "width": 14, "height": 24, "center": [0, 10, -35], "operation": "cut", "targets": ["DashCradle"], "name": "CradleFlangeCableCut" } },
+    { "command": "solid.box", "params": { "length": 136, "width": 14, "height": 96, "center": [0, "6 + standoff_d + 4", 0], "operation": "cut", "targets": ["DashCradle"], "name": "CradleCrossbarCut" } },
+
+    { "command": "solid.cylinder", "params": { "diameter": 4.5, "height": 14, "base": [50, 4, 50], "axis": [0, 1, 0], "operation": "cut", "targets": ["DashCradle"], "name": "CradleVesaTR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 4.5, "height": 14, "base": [-50, 4, 50], "axis": [0, 1, 0], "operation": "cut", "targets": ["DashCradle"], "name": "CradleVesaTL" } },
+    { "command": "solid.cylinder", "params": { "diameter": 4.5, "height": 14, "base": [50, 4, -50], "axis": [0, 1, 0], "operation": "cut", "targets": ["DashCradle"], "name": "CradleVesaBR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 4.5, "height": 14, "base": [-50, 4, -50], "axis": [0, 1, 0], "operation": "cut", "targets": ["DashCradle"], "name": "CradleVesaBL" } },
+
+    { "command": "solid.cylinder", "params": { "diameter": 7.0, "height": 14, "base": ["dash_bolt_w / 2", "6 + standoff_d - 2", "dash_bolt_h / 2"], "axis": [0, 1, 0], "operation": "cut", "targets": ["DashCradle"], "name": "DashBoltTR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 7.0, "height": 14, "base": ["-dash_bolt_w / 2", "6 + standoff_d - 2", "dash_bolt_h / 2"], "axis": [0, 1, 0], "operation": "cut", "targets": ["DashCradle"], "name": "DashBoltTL" } },
+    { "command": "solid.cylinder", "params": { "diameter": 7.0, "height": 14, "base": ["dash_bolt_w / 2", "6 + standoff_d - 2", "-dash_bolt_h / 2"], "axis": [0, 1, 0], "operation": "cut", "targets": ["DashCradle"], "name": "DashBoltBR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 7.0, "height": 14, "base": ["-dash_bolt_w / 2", "6 + standoff_d - 2", "-dash_bolt_h / 2"], "axis": [0, 1, 0], "operation": "cut", "targets": ["DashCradle"], "name": "DashBoltBL" } },
+
+    { "command": "solid.cylinder", "params": { "diameter": 2.8, "height": 10, "base": [29, 19.5, -61], "axis": [0, 0, 1], "operation": "cut", "targets": ["DashCradle"], "name": "PiMountFR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.8, "height": 10, "base": [-29, 19.5, -61], "axis": [0, 0, 1], "operation": "cut", "targets": ["DashCradle"], "name": "PiMountFL" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.8, "height": 10, "base": [29, 68.5, -61], "axis": [0, 0, 1], "operation": "cut", "targets": ["DashCradle"], "name": "PiMountRR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.8, "height": 10, "base": [-29, 68.5, -61], "axis": [0, 0, 1], "operation": "cut", "targets": ["DashCradle"], "name": "PiMountRL" } },
+
+    { "command": "solid.box", "params": { "length": 216, "width": 10, "height": 280, "center": [0, 59, 0], "operation": "new", "body_name": "ConsoleRef", "name": "ConsoleRefOuter" } },
+    { "command": "solid.box", "params": { "length": 184, "width": 16, "height": 240, "center": [0, 59, 0], "operation": "cut", "targets": ["ConsoleRef"], "name": "ConsoleRefOpening" } },
+
+    { "command": "appearance.assign", "params": { "bodies": ["BezelFront"], "color": "#242629" } },
+    { "command": "appearance.assign", "params": { "bodies": ["DisplayPanel"], "color": "#10151d" } },
+    { "command": "appearance.assign", "params": { "bodies": ["BackPlate"], "color": "#383c42" } },
+    { "command": "appearance.assign", "params": { "bodies": ["DashCradle"], "color": "#7a828e" } },
+    { "command": "appearance.assign", "params": { "bodies": ["ConsoleRef"], "color": "#4b5563" } }
+  ]
+}

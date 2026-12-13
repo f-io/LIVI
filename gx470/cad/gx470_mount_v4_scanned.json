@@ -1,0 +1,191 @@
+{
+  "commands": [
+    { "command": "parameters.add", "params": { "name": "panel_w", "expression": "212.3 mm" } },
+    { "command": "parameters.add", "params": { "name": "panel_h", "expression": "360.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "panel_t", "expression": "5.5 mm" } },
+    { "command": "parameters.add", "params": { "name": "glass_w", "expression": "231.8 mm" } },
+    { "command": "parameters.add", "params": { "name": "glass_h", "expression": "387.4 mm" } },
+    { "command": "parameters.add", "params": { "name": "bezel_w", "expression": "238.8 mm" } },
+    { "command": "parameters.add", "params": { "name": "bezel_h", "expression": "394.4 mm" } },
+    { "command": "parameters.add", "params": { "name": "shroud_w", "expression": "242.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "shroud_h", "expression": "398.0 mm" } },
+    { "command": "parameters.add", "params": { "name": "neck_w", "expression": "190.0 mm" } },
+
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": { "origin": [0, 10, 132], "x_dir": [1, 0, 0], "y_dir": [0, 0.258819, 0.965926] },
+        "offset": 16,
+        "name": "SkFrontFace"
+      }
+    },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": ["-bezel_w/2", "-bezel_h/2"], "p1": ["bezel_w/2", "bezel_h/2"], "radius": 6 } },
+    { "command": "sketch.finish", "params": {} },
+
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": { "origin": [0, 10, 132], "x_dir": [1, 0, 0], "y_dir": [0, 0.258819, 0.965926] },
+        "offset": 0,
+        "name": "SkBezelRear"
+      }
+    },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": ["-shroud_w/2", "-shroud_h/2"], "p1": ["shroud_w/2", "shroud_h/2"], "radius": 9 } },
+    { "command": "sketch.finish", "params": {} },
+
+    { "command": "solid.loft", "params": { "sections": [{ "sketch": "SkFrontFace" }, { "sketch": "SkBezelRear" }], "operation": "new", "body_name": "FrontBezel", "name": "FrontBezelLoft" } },
+
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": { "origin": [0, 10, 132], "x_dir": [1, 0, 0], "y_dir": [0, 0.258819, 0.965926] },
+        "offset": 16,
+        "name": "SkGlassPocket"
+      }
+    },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": ["-glass_w/2", "-glass_h/2"], "p1": ["glass_w/2", "glass_h/2"], "radius": 4 } },
+    { "command": "sketch.finish", "params": {} },
+    { "command": "solid.extrude", "params": { "sketch": "SkGlassPocket", "distance": 2.5, "direction": "negative", "operation": "cut", "targets": ["FrontBezel"], "name": "FrontGlassPocket" } },
+
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": { "origin": [0, 10, 132], "x_dir": [1, 0, 0], "y_dir": [0, 0.258819, 0.965926] },
+        "offset": 13.5,
+        "name": "SkLcdCavity"
+      }
+    },
+    { "command": "sketch.rectangle.two_point", "params": { "p0": [-107.9, -181.2], "p1": [107.9, 181.2] } },
+    { "command": "sketch.finish", "params": {} },
+    { "command": "solid.extrude", "params": { "sketch": "SkLcdCavity", "distance": 14.0, "direction": "negative", "operation": "cut", "targets": ["FrontBezel"], "name": "FrontLcdCavity" } },
+
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": { "origin": [0, 10, 132], "x_dir": [1, 0, 0], "y_dir": [0, 0.258819, 0.965926] },
+        "offset": 11.5,
+        "name": "SkPcbaRelief"
+      }
+    },
+    { "command": "sketch.rectangle.two_point", "params": { "p0": [-113.4, -141.7], "p1": [-107.0, 141.7] } },
+    { "command": "sketch.finish", "params": {} },
+    { "command": "solid.extrude", "params": { "sketch": "SkPcbaRelief", "distance": 12.0, "direction": "negative", "operation": "cut", "targets": ["FrontBezel"], "name": "FrontPcbaRelief" } },
+
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": { "origin": [0, 10, 132], "x_dir": [1, 0, 0], "y_dir": [0, 0.258819, 0.965926] },
+        "offset": 15.8,
+        "name": "SkTouchGlass"
+      }
+    },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": [-115.1, -192.9], "p1": [115.1, 192.9], "radius": 3.5 } },
+    { "command": "sketch.finish", "params": {} },
+    { "command": "solid.extrude", "params": { "sketch": "SkTouchGlass", "distance": 2.2, "direction": "negative", "operation": "new", "body_name": "TouchGlass", "name": "TouchGlassExtrude" } },
+
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": { "origin": [0, 10, 132], "x_dir": [1, 0, 0], "y_dir": [0, 0.258819, 0.965926] },
+        "offset": 13.0,
+        "name": "SkDisplayPanel"
+      }
+    },
+    { "command": "sketch.rectangle.two_point", "params": { "p0": ["-panel_w/2", "-panel_h/2"], "p1": ["panel_w/2", "panel_h/2"] } },
+    { "command": "sketch.finish", "params": {} },
+    { "command": "solid.extrude", "params": { "sketch": "SkDisplayPanel", "distance": "panel_t", "direction": "negative", "operation": "new", "body_name": "DisplayPanel", "name": "DisplayPanelExtrude" } },
+
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": { "origin": [0, 10, 132], "x_dir": [1, 0, 0], "y_dir": [0, 0.258819, 0.965926] },
+        "offset": 0,
+        "name": "SkShroudFront"
+      }
+    },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": ["-shroud_w/2", "-shroud_h/2"], "p1": ["shroud_w/2", "shroud_h/2"], "radius": 9 } },
+    { "command": "sketch.finish", "params": {} },
+
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": { "origin": [0, 10, 132], "x_dir": [1, 0, 0], "y_dir": [0, 0.258819, 0.965926] },
+        "offset": -10,
+        "name": "SkShroudBack"
+      }
+    },
+    { "command": "sketch.rectangle.rounded", "params": { "p0": [-110, -189], "p1": [110, 189], "radius": 12 } },
+    { "command": "sketch.finish", "params": {} },
+
+    { "command": "solid.loft", "params": { "sections": [{ "sketch": "SkShroudFront" }, { "sketch": "SkShroudBack" }], "operation": "new", "body_name": "RearShroud", "name": "RearShroudCap" } },
+
+    {
+      "command": "sketch.create",
+      "params": { "plane": "YZ", "offset": 0, "name": "SkDashContour" }
+    },
+    {
+      "command": "sketch.line",
+      "params": {
+        "points": [
+          [-34.8, -50],
+          [25.0, -50],
+          [14.3, -25],
+          [3.3, 5],
+          [0.4, 35],
+          [6.1, 65],
+          [12.2, 95],
+          [24.0, 135],
+          [39.8, 170],
+          [58.8, 200],
+          [52.0, 222],
+          [38.9, 225],
+          [33.6, 205],
+          [-12.1, 35]
+        ],
+        "closed": true
+      }
+    },
+    { "command": "sketch.finish", "params": {} },
+    { "command": "solid.extrude", "params": { "sketch": "SkDashContour", "distance": "neck_w", "direction": "symmetric", "operation": "join", "targets": ["RearShroud"], "name": "DashContourCollar" } },
+
+    {
+      "command": "sketch.create",
+      "params": { "plane": "YZ", "offset": 0, "name": "SkAnchorTongue" }
+    },
+    {
+      "command": "sketch.line",
+      "params": {
+        "points": [
+          [14, 75],
+          [68, 75],
+          [68, 175],
+          [94, 184],
+          [94, 206],
+          [48, 206],
+          [10, 120]
+        ],
+        "closed": true
+      }
+    },
+    { "command": "sketch.finish", "params": {} },
+    { "command": "solid.extrude", "params": { "sketch": "SkAnchorTongue", "distance": 172, "direction": "symmetric", "operation": "join", "targets": ["RearShroud"], "name": "ClockNavAnchor" } },
+
+    { "command": "solid.box", "params": { "length": 152, "width": 52, "height": 122, "center": [0, 40, 136], "operation": "cut", "targets": ["RearShroud"], "name": "Pi5Cavity" } },
+    { "command": "solid.box", "params": { "length": 60, "width": 30, "height": 34, "center": [0, 14, 110], "operation": "cut", "targets": ["RearShroud"], "name": "CablePassthrough" } },
+    { "command": "solid.box", "params": { "length": 22, "width": 36, "height": 125, "center": [0, 48, 225], "operation": "cut", "targets": ["RearShroud"], "name": "DashcamCsiSlot" } },
+
+    { "command": "solid.box", "params": { "length": 48, "width": 22, "height": 38, "center": [0, 66, 282], "operation": "join", "targets": ["RearShroud"], "name": "DashcamPod" } },
+    { "command": "solid.fillet", "params": { "body": "RearShroud", "edges": [[24, 70, 301], [-24, 70, 301], [24, 70, 263], [-24, 70, 263]], "radius": 5, "name": "DashcamPodFillet" } },
+    { "command": "solid.box", "params": { "length": 28, "width": 16, "height": 27, "center": [0, 64, 282], "operation": "cut", "targets": ["RearShroud"], "name": "DashcamPcbPocket" } },
+    { "command": "solid.cylinder", "params": { "diameter": 16.0, "height": 20, "base": [0, 62, 282], "axis": [0, 1, 0], "operation": "cut", "targets": ["RearShroud"], "name": "DashcamLensBore" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.2, "height": 14, "base": [10.5, 54, 288.25], "axis": [0, 1, 0], "operation": "cut", "targets": ["RearShroud"], "name": "CamMountTR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.2, "height": 14, "base": [-10.5, 54, 288.25], "axis": [0, 1, 0], "operation": "cut", "targets": ["RearShroud"], "name": "CamMountTL" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.2, "height": 14, "base": [10.5, 54, 275.75], "axis": [0, 1, 0], "operation": "cut", "targets": ["RearShroud"], "name": "CamMountBR" } },
+    { "command": "solid.cylinder", "params": { "diameter": 2.2, "height": 14, "base": [-10.5, 54, 275.75], "axis": [0, 1, 0], "operation": "cut", "targets": ["RearShroud"], "name": "CamMountBL" } },
+
+    { "command": "appearance.assign", "params": { "bodies": ["FrontBezel"], "color": "#202226" } },
+    { "command": "appearance.assign", "params": { "bodies": ["TouchGlass"], "color": "#0a0d14" } },
+    { "command": "appearance.assign", "params": { "bodies": ["DisplayPanel"], "color": "#162030" } },
+    { "command": "appearance.assign", "params": { "bodies": ["RearShroud"], "color": "#2c3036" } }
+  ]
+}
