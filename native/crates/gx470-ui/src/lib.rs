@@ -98,6 +98,9 @@ thread_local! {
     static LAST_MAIN_MASK: Cell<Option<livi_ui_model::mask::Mask>> = const { Cell::new(None) };
 }
 
+pub(crate) const DOCK_OPEN_LOGICAL: f32 = 188.0;
+pub(crate) const DOCK_COLLAPSED_LOGICAL: f32 = 60.0;
+
 pub(crate) fn dock_view_area_bottom(
     win_logical: (f32, f32),
     stream: (u32, u32),
@@ -127,7 +130,15 @@ fn active_dock_bottom(ui: &AppWindow, open: bool) -> u32 {
     let logical = physical.to_logical(scale);
     let sw = u32::try_from(ui.get_stream_width()).unwrap_or(0);
     let sh = u32::try_from(ui.get_stream_height()).unwrap_or(0);
-    dock_view_area_bottom((logical.width, logical.height), (sw, sh), if open { 224.0 } else { 44.0 })
+    dock_view_area_bottom(
+        (logical.width, logical.height),
+        (sw, sh),
+        if open {
+            DOCK_OPEN_LOGICAL
+        } else {
+            DOCK_COLLAPSED_LOGICAL
+        },
+    )
 }
 
 fn mask_data(mask: Option<livi_ui_model::mask::Mask>) -> MaskData {
@@ -165,7 +176,11 @@ fn sync_dock_view_area(ui: &AppWindow) {
     let logical = physical.to_logical(scale);
     let sw = u32::try_from(ui.get_stream_width()).unwrap_or(0);
     let sh = u32::try_from(ui.get_stream_height()).unwrap_or(0);
-    let needed = dock_view_area_bottom((logical.width, logical.height), (sw, sh), 224.0);
+    let needed = dock_view_area_bottom(
+        (logical.width, logical.height),
+        (sw, sh),
+        DOCK_OPEN_LOGICAL,
+    );
     if needed == 0 || SYNCED_BOTTOM.get() == Some(needed) {
         return;
     }
@@ -292,10 +307,10 @@ fn apply_look(ui: &AppWindow, look: Look) {
     let theme = ui.global::<Theme>();
     theme.set_dark(look.dark);
     if look.dark {
-        theme.set_primary_override(rgb_or(look.primary, [0xf5, 0x9e, 0x0b]));
-        theme.set_highlight_override(rgb_or(look.highlight, [0x38, 0xbd, 0xf8]));
-        theme.set_background_override(rgb_or(look.background, [0x09, 0x0c, 0x11]));
-        theme.set_text_override(rgb_or(look.text, [0xf8, 0xfa, 0xfc]));
+        theme.set_primary_override(rgb_or(look.primary, [0xc8, 0xa9, 0x7e]));
+        theme.set_highlight_override(rgb_or(look.highlight, [0xe4, 0xe4, 0xe7]));
+        theme.set_background_override(rgb_or(look.background, [0x08, 0x08, 0x0a]));
+        theme.set_text_override(rgb_or(look.text, [0xf4, 0xf4, 0xf6]));
     } else {
         theme.set_primary_override(rgb(look.primary));
         theme.set_highlight_override(rgb(look.highlight));
@@ -453,6 +468,11 @@ pub fn report_page(ui: &AppWindow) {
 fn open_path(ui: &AppWindow, path: &str) {
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     let page = match parts.first().copied() {
+        None if ui.get_phone() == PhoneState::None => {
+            ui.global::<Gx470State>().set_show_home(true);
+            choose(ui, Page::Media);
+            return;
+        }
         None | Some("projection") => Page::Projection,
         Some("telemetry") => {
             ui.global::<Gx470State>().set_show_home(true);
@@ -869,21 +889,29 @@ pub fn run(
     #[cfg(target_os = "macos")]
     shape_ui::apply(&ui);
     reported(&ui, &client, ui.get_page());
+    if std::env::var("GX470_UI_DOCK").is_ok_and(|v| v == "collapsed") {
+        ui.global::<Gx470State>().set_dock_open(false);
+    }
     if let Ok(page) = std::env::var("LIVI_UI_PAGE") {
-        let page = match page.as_str() {
-            "projection" => Page::Projection,
-            "settings" => Page::Settings,
-            "camera" => Page::Camera,
-            _ => Page::Media,
-        };
-        ui.global::<Gx470State>().set_show_home(false);
-        choose(&ui, page);
-        if page == Page::Settings {
-            settings_ui::open_path(
-                &ui,
-                &client,
-                &std::env::var("LIVI_UI_SETTINGS").unwrap_or_default(),
-            );
+        if page == "home" {
+            ui.global::<Gx470State>().set_show_home(true);
+            choose(&ui, Page::Media);
+        } else {
+            let page = match page.as_str() {
+                "projection" => Page::Projection,
+                "settings" => Page::Settings,
+                "camera" => Page::Camera,
+                _ => Page::Media,
+            };
+            ui.global::<Gx470State>().set_show_home(false);
+            choose(&ui, page);
+            if page == Page::Settings {
+                settings_ui::open_path(
+                    &ui,
+                    &client,
+                    &std::env::var("LIVI_UI_SETTINGS").unwrap_or_default(),
+                );
+            }
         }
     }
     if let Ok(path) = std::env::var("GX470_UI_SNAPSHOT").or_else(|_| std::env::var("LIVI_UI_SNAPSHOT")) {
@@ -900,8 +928,21 @@ mod tests {
 
     #[test]
     fn computes_dock_view_area_bottom_for_portrait_and_landscape() {
-        assert_eq!(dock_view_area_bottom((540.0, 960.0), (1080, 1920), 224.0), 448);
-        assert_eq!(dock_view_area_bottom((450.0, 800.0), (1080, 1920), 224.0), 538);
-        assert_eq!(dock_view_area_bottom((540.0, 960.0), (1280, 720), 224.0), 0);
+        assert_eq!(
+            dock_view_area_bottom((540.0, 960.0), (1080, 1920), DOCK_OPEN_LOGICAL),
+            376
+        );
+        assert_eq!(
+            dock_view_area_bottom((540.0, 960.0), (1080, 1920), DOCK_COLLAPSED_LOGICAL),
+            120
+        );
+        assert_eq!(
+            dock_view_area_bottom((450.0, 800.0), (1080, 1920), DOCK_OPEN_LOGICAL),
+            452
+        );
+        assert_eq!(
+            dock_view_area_bottom((540.0, 960.0), (1280, 720), DOCK_OPEN_LOGICAL),
+            0
+        );
     }
 }

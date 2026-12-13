@@ -46,20 +46,14 @@ fn preview_fixture() -> Value {
             "total": 0
         },
         "nowPlaying": {
-            "title": "Cruisin' GX470",
-            "artist": "Preview Audio Source",
-            "album": "Off-Road Mix",
-            "app": "LIVI Media",
-            "durationMs": 215000.0,
-            "elapsedMs": 48000.0,
-            "playing": false,
-            "player": "phone",
-            "can": {
-                "pause": true,
-                "next": true,
-                "previous": true,
-                "seek": true
-            }
+            "title": "Midnight City",
+            "artist": "M83",
+            "album": "Hurry Up, We're Dreaming",
+            "app": "CarPlay",
+            "durationMs": 243000.0,
+            "elapsedMs": 82000.0,
+            "playing": true,
+            "player": "phone"
         },
         "devices": [
             {

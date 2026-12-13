@@ -83,7 +83,7 @@ export component AppWindow inherits Window {
         && root.page != Page.camera
         && root.page != Page.interaction
         && !(root.page == Page.media && root.local-video);
-    property <length> header-height: root.show-header ? 34px : 0px;
+    property <length> header-height: root.show-header ? 44px : 0px;
 
     public function wake-nav() {}
 
@@ -96,7 +96,7 @@ export component AppWindow inherits Window {
     background: transparent;
 
     in property <bool> keep-safe-area: true;
-    property <length> gx470-dock-height: Gx470State.dock-open ? 224px : 44px;
+    property <length> gx470-dock-height: Gx470State.dock-open ? 188px : 60px;
     property <length> inset-left: root.keep-safe-area ? self.safe-area-insets.left : 0px;
     property <length> inset-top: root.keep-safe-area ? self.safe-area-insets.top : 0px;
     property <length> inset-right: root.keep-safe-area ? self.safe-area-insets.right : 0px;
@@ -123,50 +123,47 @@ export component AppWindow inherits Window {
         y: root.inset-top;
         width: root.content-width;
         height: root.header-height;
-        background: #0b0f16;
-        border-width: 1px;
-        border-color: GxTheme.border;
+        background: GxTheme.bg;
+
+        Rectangle {
+            x: 0px;
+            y: parent.height - 1px;
+            width: parent.width;
+            height: 1px;
+            background: GxTheme.hairline;
+        }
 
         HorizontalLayout {
             padding-left: 12px;
-            padding-right: 8px;
+            padding-right: 16px;
             spacing: 8px;
 
-            Text {
-                text: root.page == Page.projection ? "PROJECTION"
-                    : (root.page == Page.media ? "MEDIA & RADIO"
-                    : "SETTINGS");
-                color: GxTheme.accent-amber;
-                font-size: 11px;
-                font-weight: 700;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-            }
-
-            Text {
-                text: root.clock;
-                color: GxTheme.text-secondary;
-                font-size: 11px;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-
             Rectangle {
-                width: 58px;
-                height: 24px;
-                y: 5px;
-                border-radius: 6px;
-                background: home-ta.pressed ? GxTheme.control-pressed : GxTheme.control;
-                border-width: 1px;
-                border-color: GxTheme.border-strong;
-                Text {
-                    text: "Home";
-                    color: GxTheme.text-primary;
-                    font-size: 10px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                width: 72px;
+                height: root.header-height;
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    Rectangle {
+                        width: 12px;
+                        Image {
+                            width: 12px;
+                            height: 12px;
+                            x: 0px;
+                            y: (parent.height - self.height) / 2;
+                            source: @image-url("../../livi-ui/ui/icons/ArrowBackIosOutlined.svg");
+                            colorize: home-ta.pressed ? GxTheme.text-primary : GxTheme.text-secondary;
+                        }
+                    }
+                    Text {
+                        text: "Home";
+                        color: home-ta.pressed ? GxTheme.text-primary : GxTheme.text-secondary;
+                        font-size: 13px;
+                        font-weight: 400;
+                        vertical-alignment: center;
+                    }
                 }
+
                 home-ta := TouchArea {
                     clicked => {
                         Gx470State.show-home = true;
@@ -174,6 +171,28 @@ export component AppWindow inherits Window {
                         root.page-chosen(Page.media);
                     }
                 }
+            }
+
+            Text {
+                text: root.page == Page.projection ? "Phone Projection"
+                    : (root.page == Page.media ? "Media"
+                    : "Settings");
+                color: GxTheme.text-primary;
+                font-size: 14px;
+                font-weight: 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Text {
+                width: 72px;
+                text: root.clock;
+                color: GxTheme.text-secondary;
+                font-size: 13px;
+                font-weight: 400;
+                horizontal-alignment: right;
+                vertical-alignment: center;
             }
         }
     }
@@ -197,6 +216,7 @@ export component AppWindow inherits Window {
             artwork: root.artwork;
             has-artwork: root.has-artwork;
             playing: root.playing;
+            progress: root.progress;
             open-page(p) => {
                 Gx470State.show-home = false;
                 root.page = p;

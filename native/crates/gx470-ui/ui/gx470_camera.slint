@@ -11,139 +11,198 @@ export component Gx470CameraView inherits Rectangle {
 
     background: root.camera-found ? transparent : GxTheme.bg;
 
+    // Perspective trapezoid parking guidelines
     if root.camera-found && Gx470State.guidelines-on: Rectangle {
-        x: root.width * 0.16;
-        y: root.height * 0.42;
-        width: root.width * 0.68;
-        height: root.height * 0.5;
+        x: root.width * 0.12;
+        y: root.height * 0.44;
+        width: root.width * 0.76;
+        height: root.height * 0.48;
         background: transparent;
 
-        Rectangle {
-            x: 0px;
-            y: 0px;
-            width: 3px;
-            height: parent.height;
-            background: #22c55e88;
-        }
-        Rectangle {
-            x: parent.width - 3px;
-            y: 0px;
-            width: 3px;
-            height: parent.height;
-            background: #22c55e88;
-        }
-        Rectangle {
-            x: 0px;
-            y: parent.height - 4px;
+        Path {
             width: parent.width;
-            height: 4px;
-            background: #ef4444aa;
+            height: parent.height;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: #4ca674aa;
+            stroke-width: 2px;
+            fill: transparent;
+
+            MoveTo { x: 24; y: 0; }
+            LineTo { x: 2; y: 100; }
+
+            MoveTo { x: 76; y: 0; }
+            LineTo { x: 98; y: 100; }
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: #d97742aa;
+            stroke-width: 2px;
+            fill: transparent;
+
+            MoveTo { x: 15; y: 42; }
+            LineTo { x: 85; y: 42; }
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: #d94848cc;
+            stroke-width: 2.5px;
+            fill: transparent;
+
+            MoveTo { x: 5; y: 88; }
+            LineTo { x: 95; y: 88; }
         }
     }
 
+    // Minimal empty state when no camera is attached
     if !root.camera-found: Rectangle {
-        width: min(root.width - 40px, 400px);
-        height: 172px;
+        width: min(root.width - 48px, 380px);
+        height: 168px;
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
         border-radius: GxTheme.radius-lg;
         background: GxTheme.surface;
         border-width: 1px;
-        border-color: GxTheme.border;
+        border-color: GxTheme.hairline;
 
         VerticalLayout {
             alignment: center;
             spacing: 10px;
-            padding: 20px;
+            padding: 24px;
 
-            Text {
-                text: "REAR CAMERA";
-                color: GxTheme.accent-amber;
-                font-size: 11px;
-                font-weight: 700;
-                horizontal-alignment: center;
+            Rectangle {
+                height: 34px;
+                Image {
+                    width: 34px;
+                    height: 34px;
+                    x: (parent.width - self.width) / 2;
+                    y: 0px;
+                    source: @image-url("../../livi-ui/ui/icons/CameraAltOutlined.svg");
+                    colorize: GxTheme.text-muted;
+                }
             }
+
             Text {
                 text: root.no-camera;
                 color: GxTheme.text-primary;
-                font-size: 18px;
-                font-weight: 700;
+                font-size: 16px;
+                font-weight: 500;
                 horizontal-alignment: center;
             }
+
             Text {
                 text: "Connect a USB or composite reverse camera to view live video.";
                 color: GxTheme.text-secondary;
                 font-size: 12px;
+                font-weight: 400;
                 horizontal-alignment: center;
                 wrap: word-wrap;
             }
         }
     }
 
+    // Floating translucent top bar
     Rectangle {
-        x: 14px;
-        y: 14px;
-        width: root.width - 28px;
-        height: 46px;
+        x: 16px;
+        y: 16px;
+        width: root.width - 32px;
+        height: 48px;
         border-radius: GxTheme.radius-md;
-        background: #090c11cc;
+        background: #08080acc;
         border-width: 1px;
-        border-color: GxTheme.border;
+        border-color: GxTheme.hairline;
 
         HorizontalLayout {
-            padding-left: 14px;
+            padding-left: 16px;
             padding-right: 10px;
             spacing: 8px;
 
             Text {
-                text: "REAR CAMERA";
+                text: "Rear Camera";
                 color: GxTheme.text-primary;
-                font-size: 12px;
-                font-weight: 700;
+                font-size: 14px;
+                font-weight: 500;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
 
             Rectangle {
-                width: 96px;
-                height: 30px;
-                y: 8px;
-                border-radius: GxTheme.radius-sm;
-                background: Gx470State.guidelines-on ? #1e3a5f : GxTheme.control;
+                width: 54px;
+                height: 28px;
+                y: 10px;
+                border-radius: 14px;
+                background: rec-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
                 border-width: 1px;
-                border-color: Gx470State.guidelines-on ? GxTheme.accent-blue : GxTheme.border-strong;
-                Text {
-                    text: Gx470State.guidelines-on ? "Guides: ON" : "Guides: OFF";
-                    color: GxTheme.text-primary;
-                    font-size: 11px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                border-color: GxTheme.hairline;
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 5px;
+                    Rectangle {
+                        width: 5px;
+                        height: 5px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 2.5px;
+                        background: Gx470State.dashcam-rec ? GxTheme.accent-rec : #52525b;
+                    }
+                    Text {
+                        text: "REC";
+                        color: Gx470State.dashcam-rec ? #d4d4d8 : #71717a;
+                        font-size: 9px;
+                        font-weight: 500;
+                        letter-spacing: 0.6px;
+                        vertical-alignment: center;
+                    }
                 }
-                TouchArea {
-                    clicked => { Gx470State.guidelines-on = !Gx470State.guidelines-on; }
-                }
+                rec-ta := TouchArea { clicked => { Gx470State.toggle-dashcam(); } }
             }
 
             Rectangle {
-                width: 68px;
-                height: 30px;
-                y: 8px;
-                border-radius: GxTheme.radius-sm;
-                background: back-ta.pressed ? GxTheme.control-pressed : GxTheme.control;
+                width: 72px;
+                height: 28px;
+                y: 10px;
+                border-radius: 14px;
+                background: Gx470State.guidelines-on ? #ffffff18 : GxTheme.surface;
                 border-width: 1px;
-                border-color: GxTheme.border-strong;
+                border-color: Gx470State.guidelines-on ? GxTheme.hairline-strong : GxTheme.hairline;
+
                 Text {
-                    text: "Home";
-                    color: GxTheme.text-primary;
+                    text: "Guides";
+                    color: Gx470State.guidelines-on ? GxTheme.text-primary : GxTheme.text-secondary;
                     font-size: 11px;
-                    font-weight: 700;
+                    font-weight: 500;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
-                back-ta := TouchArea {
-                    clicked => { root.close(); }
+                TouchArea { clicked => { Gx470State.guidelines-on = !Gx470State.guidelines-on; } }
+            }
+
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                y: 8px;
+                border-radius: 16px;
+                background: close-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+
+                Image {
+                    width: 16px;
+                    height: 16px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/CloseOutlined.svg");
+                    colorize: GxTheme.text-primary;
                 }
+                close-ta := TouchArea { clicked => { root.close(); } }
             }
         }
     }

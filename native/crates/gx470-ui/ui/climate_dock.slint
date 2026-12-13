@@ -5,136 +5,207 @@ import { GxTheme } from "theme.slint";
 import { Gx470State } from "gx470_state.slint";
 import { Page, PhoneState } from "../../livi-ui/ui/nav.slint";
 
-component NavPill inherits Rectangle {
+component ClimateTile inherits Rectangle {
     in property <string> label;
-    in property <bool> active;
-    in property <bool> dot: false;
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <length> icon-size: 15px;
+    in property <bool> active: false;
+    in property <color> active-bg: #ffffff16;
+    in property <color> active-border: #ffffff2e;
+    in property <color> active-fg: #ffffff;
+    in property <bool> dot-mode: false;
+    in property <color> dot-color: GxTheme.accent-warm;
     callback clicked();
 
-    height: 30px;
-    border-radius: 7px;
-    background: active ? #1e3a5f : (ta.pressed ? GxTheme.control-pressed : GxTheme.control);
+    height: 48px;
+    border-radius: 11px;
+    background: ta.pressed ? GxTheme.surface-pressed : (active ? active-bg : GxTheme.surface);
     border-width: 1px;
-    border-color: active ? GxTheme.accent-blue : GxTheme.border;
+    border-color: active ? active-border : GxTheme.hairline;
+    animate background, border-color { duration: 120ms; }
 
-    HorizontalLayout {
+    if has-icon && !dot-mode: VerticalLayout {
         alignment: center;
         spacing: 3px;
-        if dot: Rectangle {
-            width: 5px;
-            height: 5px;
-            y: 12px;
-            border-radius: 2.5px;
-            background: GxTheme.accent-green;
+
+        Rectangle {
+            height: icon-size;
+            Image {
+                width: icon-size;
+                height: icon-size;
+                x: (parent.width - self.width) / 2;
+                y: 0px;
+                source: root.icon;
+                colorize: root.active ? root.active-fg : GxTheme.text-secondary;
+            }
         }
+
         Text {
-            text: label;
-            color: active ? #ffffff : GxTheme.text-secondary;
-            font-size: 10px;
-            font-weight: 700;
-            vertical-alignment: center;
+            text: root.label;
+            color: root.active ? root.active-fg : GxTheme.text-secondary;
+            font-size: 8.5px;
+            font-weight: 500;
+            letter-spacing: 0.6px;
+            horizontal-alignment: center;
+        }
+    }
+
+    if dot-mode: VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+
+        Text {
+            text: root.label;
+            color: root.active ? root.active-fg : GxTheme.text-secondary;
+            font-size: 10.5px;
+            font-weight: 500;
+            letter-spacing: 0.8px;
+            horizontal-alignment: center;
+        }
+
+        Rectangle {
+            height: 4px;
+            Rectangle {
+                width: 4px;
+                height: 4px;
+                x: (parent.width - self.width) / 2;
+                border-radius: 2px;
+                background: root.active ? root.dot-color : #ffffff18;
+            }
         }
     }
 
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
-component HvacPill inherits Rectangle {
-    in property <string> label;
+component DockIconButton inherits Rectangle {
+    in property <image> icon;
     in property <bool> active: false;
-    in property <color> active-color: #2563eb;
-    in property <length> font-sz: 11px;
+    in property <bool> show-dot: false;
+    in property <color> dot-color: GxTheme.accent-ok;
     callback clicked();
 
-    height: 34px;
-    border-radius: 7px;
-    background: active ? active-color : (ta.pressed ? GxTheme.control-pressed : GxTheme.control);
-    border-width: 1px;
-    border-color: active ? active-color.brighter(0.25) : GxTheme.border;
+    height: 46px;
+    border-radius: 12px;
+    background: ta.pressed ? #ffffff18 : (active ? #ffffff0d : transparent);
+    animate background { duration: 100ms; }
 
-    Text {
-        text: label;
-        color: active ? #ffffff : GxTheme.text-secondary;
-        font-size: font-sz;
-        font-weight: 700;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    Image {
+        width: 21px;
+        height: 21px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 - 2px;
+        source: root.icon;
+        colorize: root.active ? #ffffff : #ffffff6b;
+    }
+
+    if root.show-dot: Rectangle {
+        width: 5px;
+        height: 5px;
+        x: (parent.width + 21px) / 2 + 1px;
+        y: (parent.height - 21px) / 2 - 3px;
+        border-radius: 2.5px;
+        background: root.dot-color;
+    }
+
+    if root.active: Rectangle {
+        width: 18px;
+        height: 2.5px;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 5px;
+        border-radius: 1.25px;
+        background: GxTheme.accent-warm;
     }
 
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
-component ZoneCard inherits Rectangle {
-    in property <string> zone-label;
+component TempStepper inherits Rectangle {
     in property <string> temp-text;
-    callback temp-up();
+    in property <string> sub-label: "";
+    in property <bool> show-chevron: false;
+    in property <bool> dock-open: true;
+    in property <bool> ac-power: true;
     callback temp-down();
+    callback temp-up();
+    callback toggle-dock();
 
-    height: 54px;
-    border-radius: 10px;
-    background: GxTheme.surface;
-    border-width: 1px;
-    border-color: GxTheme.border;
+    width: 112px;
+    height: 60px;
 
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 6px;
+        spacing: 0px;
 
         Rectangle {
-            width: 36px;
-            height: 36px;
-            y: 9px;
-            border-radius: 8px;
-            background: dta.pressed ? GxTheme.control-pressed : GxTheme.control;
-            border-width: 1px;
-            border-color: GxTheme.border-strong;
-            Text {
-                text: "▼";
-                color: GxTheme.accent-blue;
-                font-size: 13px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            width: 30px;
+            height: 60px;
+            Image {
+                width: 10px;
+                height: 10px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: @image-url("../../livi-ui/ui/icons/ArrowBackIosOutlined.svg");
+                colorize: down-ta.pressed ? GxTheme.text-primary : GxTheme.text-muted;
             }
-            dta := TouchArea { clicked => { root.temp-down(); } }
-        }
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 0px;
-            Text {
-                text: zone-label;
-                color: GxTheme.text-muted;
-                font-size: 9px;
-                font-weight: 700;
-                horizontal-alignment: center;
-            }
-            Text {
-                text: temp-text;
-                color: GxTheme.text-primary;
-                font-size: 20px;
-                font-weight: 700;
-                horizontal-alignment: center;
-            }
+            down-ta := TouchArea { clicked => { root.temp-down(); } }
         }
 
         Rectangle {
-            width: 36px;
-            height: 36px;
-            y: 9px;
-            border-radius: 8px;
-            background: uta.pressed ? GxTheme.control-pressed : GxTheme.control;
-            border-width: 1px;
-            border-color: GxTheme.border-strong;
-            Text {
-                text: "▲";
-                color: #f87171;
-                font-size: 13px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            width: 52px;
+            height: 60px;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+
+                Text {
+                    text: root.ac-power ? root.temp-text : "OFF";
+                    color: root.ac-power ? GxTheme.text-primary : GxTheme.text-muted;
+                    font-size: 18px;
+                    font-weight: 400;
+                    horizontal-alignment: center;
+                }
+
+                if root.show-chevron: Rectangle {
+                    height: 11px;
+                    Image {
+                        width: 11px;
+                        height: 11px;
+                        x: (parent.width - self.width) / 2;
+                        y: 0px;
+                        source: root.dock-open
+                            ? @image-url("../../livi-ui/ui/icons/ExpandMore.svg")
+                            : @image-url("../../livi-ui/ui/icons/ExpandLess.svg");
+                        colorize: GxTheme.text-muted;
+                    }
+                }
+
+                if !root.show-chevron && root.sub-label != "": Text {
+                    text: root.sub-label;
+                    color: GxTheme.text-muted;
+                    font-size: 8px;
+                    font-weight: 500;
+                    letter-spacing: 1.0px;
+                    horizontal-alignment: center;
+                }
             }
-            uta := TouchArea { clicked => { root.temp-up(); } }
+
+            toggle-ta := TouchArea { clicked => { root.toggle-dock(); } }
+        }
+
+        Rectangle {
+            width: 30px;
+            height: 60px;
+            Image {
+                width: 10px;
+                height: 10px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: @image-url("../../livi-ui/ui/icons/ArrowForwardIosOutlined.svg");
+                colorize: up-ta.pressed ? GxTheme.text-primary : GxTheme.text-muted;
+            }
+            up-ta := TouchArea { clicked => { root.temp-up(); } }
         }
     }
 }
@@ -145,168 +216,364 @@ export component Gx470ClimateDock inherits Rectangle {
     callback select-page(Page);
     callback select-home();
 
-    background: #0b0f16;
-    border-width: 1px;
-    border-color: GxTheme.border;
+    background: GxTheme.dock-bg;
 
     // Swallow all background taps so they never pass through to CarPlay / Android Auto underneath.
     TouchArea {}
 
+    // Single top hairline
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: 1px;
+        background: GxTheme.hairline;
+    }
+
     VerticalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        padding-top: 6px;
-        padding-bottom: 6px;
-        spacing: 6px;
+        spacing: 0px;
 
-        // Top Navigation + REC + Collapse Bar (32px)
-        HorizontalLayout {
-            height: 32px;
-            spacing: 4px;
+        // Expandable Climate Drawer (128px)
+        if Gx470State.dock-open: Rectangle {
+            height: 128px;
 
-            NavPill {
-                horizontal-stretch: 1;
-                label: "Phone";
-                active: !Gx470State.show-home && root.active-page == Page.projection;
-                dot: root.phone == PhoneState.streaming;
-                clicked => { root.select-page(Page.projection); }
-            }
-            NavPill {
-                horizontal-stretch: 1;
-                label: "Home";
-                active: Gx470State.show-home;
-                clicked => { root.select-home(); }
-            }
-            NavPill {
-                horizontal-stretch: 1;
-                label: "Media";
-                active: !Gx470State.show-home && root.active-page == Page.media;
-                clicked => { root.select-page(Page.media); }
-            }
-            NavPill {
-                horizontal-stretch: 1;
-                label: "Cam";
-                active: !Gx470State.show-home && root.active-page == Page.camera;
-                clicked => { root.select-page(Page.camera); }
-            }
-            NavPill {
-                horizontal-stretch: 1;
-                label: "Setup";
-                active: !Gx470State.show-home && root.active-page == Page.settings;
-                clicked => { root.select-page(Page.settings); }
-            }
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 8px;
 
-            Rectangle {
-                width: 48px;
-                height: 30px;
-                border-radius: 7px;
-                background: Gx470State.dashcam-rec ? #7f1d1d : GxTheme.control;
-                border-width: 1px;
-                border-color: Gx470State.dashcam-rec ? GxTheme.accent-red : GxTheme.border;
-                Text {
-                    text: Gx470State.dashcam-rec ? "● REC" : "○ CAM";
-                    color: Gx470State.dashcam-rec ? #fecaca : GxTheme.text-secondary;
-                    font-size: 9px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                // Drawer Header Strip (18px)
+                Rectangle {
+                    height: 18px;
+
+                    HorizontalLayout {
+                        spacing: 4px;
+
+                        Text {
+                            text: "CLIMATE";
+                            color: GxTheme.text-muted;
+                            font-size: 9px;
+                            font-weight: 500;
+                            letter-spacing: 1.6px;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: " · ";
+                            color: GxTheme.text-muted;
+                            font-size: 9px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: Gx470State.dual-on ? "DUAL" : "SYNC";
+                            color: GxTheme.text-secondary;
+                            font-size: 9px;
+                            font-weight: 500;
+                            letter-spacing: 1.2px;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Text {
+                            text: "EXT " + Gx470State.outside-temp;
+                            color: GxTheme.text-secondary;
+                            font-size: 10px;
+                            font-weight: 400;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    // Centered grabber pill
+                    Rectangle {
+                        width: 36px;
+                        height: 3px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 1.5px;
+                        background: #ffffff30;
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            Gx470State.dock-open = false;
+                            Gx470State.dock-toggled(false);
+                        }
+                    }
                 }
-                TouchArea { clicked => { Gx470State.toggle-dashcam(); } }
-            }
 
-            Rectangle {
-                width: 48px;
-                height: 30px;
-                border-radius: 7px;
-                background: GxTheme.control;
-                border-width: 1px;
-                border-color: GxTheme.border-strong;
-                Text {
-                    text: Gx470State.dock-open ? "AC ▼" : "AC ▲";
-                    color: GxTheme.text-primary;
-                    font-size: 9px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                // Row 1: Graduated Fan Speed Capsule + Airflow Mode Capsule (42px)
+                HorizontalLayout {
+                    height: 42px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 42px;
+                        border-radius: 12px;
+                        background: GxTheme.surface;
+                        border-width: 1px;
+                        border-color: GxTheme.hairline;
+
+                        HorizontalLayout {
+                            spacing: 4px;
+
+                            Rectangle {
+                                width: 38px;
+                                height: 42px;
+                                Rectangle {
+                                    width: 12px;
+                                    height: 1.5px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    background: fan-down-ta.pressed ? #ffffff : GxTheme.text-secondary;
+                                }
+                                fan-down-ta := TouchArea { clicked => { Gx470State.climate-cmd("fan_down"); } }
+                            }
+
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                padding-top: 9px;
+                                padding-bottom: 9px;
+                                spacing: 5px;
+
+                                for lvl in [1, 2, 3, 4, 5, 6, 7]: Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 24px;
+
+                                    Rectangle {
+                                        width: parent.width;
+                                        height: 8px + lvl * 2px;
+                                        y: parent.height - self.height;
+                                        border-radius: 2px;
+                                        background: (Gx470State.ac-power && Gx470State.fan-speed >= lvl)
+                                            ? GxTheme.text-primary
+                                            : #ffffff1c;
+                                        animate background { duration: 120ms; }
+                                    }
+
+                                    TouchArea { clicked => { Gx470State.set-fan-speed(lvl); } }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 38px;
+                                height: 42px;
+                                Rectangle {
+                                    width: 12px;
+                                    height: 1.5px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    background: fan-up-ta.pressed ? #ffffff : GxTheme.text-secondary;
+                                }
+                                Rectangle {
+                                    width: 1.5px;
+                                    height: 12px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    background: fan-up-ta.pressed ? #ffffff : GxTheme.text-secondary;
+                                }
+                                fan-up-ta := TouchArea { clicked => { Gx470State.climate-cmd("fan_up"); } }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 118px;
+                        height: 42px;
+                        border-radius: 12px;
+                        background: af-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                        border-width: 1px;
+                        border-color: GxTheme.hairline;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            padding-left: 8px;
+                            padding-right: 8px;
+
+                            if Gx470State.ac-power: Rectangle {
+                                width: 4px;
+                                height: 4px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 2px;
+                                background: GxTheme.accent-warm;
+                            }
+
+                            Text {
+                                text: Gx470State.airflow-label;
+                                color: Gx470State.ac-power ? GxTheme.text-primary : GxTheme.text-muted;
+                                font-size: 11px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        af-ta := TouchArea { clicked => { Gx470State.climate-cmd("mode_cycle"); } }
+                    }
                 }
-                TouchArea {
-                    clicked => {
-                        Gx470State.dock-open = !Gx470State.dock-open;
-                        Gx470State.dock-toggled(Gx470State.dock-open);
+
+                // Row 2: 7 Refined OEM Climate Tiles (48px)
+                HorizontalLayout {
+                    height: 48px;
+                    spacing: 6px;
+
+                    ClimateTile {
+                        horizontal-stretch: 1;
+                        label: "PWR";
+                        icon: @image-url("../../livi-ui/ui/icons/PowerSettingsNewOutlined.svg");
+                        icon-size: 15px;
+                        active: !Gx470State.ac-power;
+                        active-bg: #d9484822;
+                        active-border: #d9484866;
+                        active-fg: #f07171;
+                        clicked => { Gx470State.climate-cmd("power"); }
+                    }
+                    ClimateTile {
+                        horizontal-stretch: 1;
+                        label: "A/C";
+                        icon: @image-url("../../livi-ui/ui/icons/AcUnitOutlined.svg");
+                        icon-size: 15px;
+                        active: Gx470State.ac-on;
+                        active-bg: #5ba4e522;
+                        active-border: #5ba4e566;
+                        active-fg: #7cc0fa;
+                        clicked => { Gx470State.climate-cmd("ac"); }
+                    }
+                    ClimateTile {
+                        horizontal-stretch: 1;
+                        label: "AUTO";
+                        has-icon: false;
+                        dot-mode: true;
+                        dot-color: GxTheme.accent-warm;
+                        active: Gx470State.auto-on;
+                        clicked => { Gx470State.climate-cmd("auto"); }
+                    }
+                    ClimateTile {
+                        horizontal-stretch: 1;
+                        label: "DUAL";
+                        has-icon: false;
+                        dot-mode: true;
+                        dot-color: GxTheme.accent-warm;
+                        active: Gx470State.dual-on;
+                        clicked => { Gx470State.climate-cmd("dual"); }
+                    }
+                    ClimateTile {
+                        horizontal-stretch: 1;
+                        label: "RECIRC";
+                        icon: @image-url("../../livi-ui/ui/icons/AutorenewOutlined.svg");
+                        icon-size: 15px;
+                        active: Gx470State.recirc-on;
+                        clicked => { Gx470State.climate-cmd("recirc"); }
+                    }
+                    ClimateTile {
+                        horizontal-stretch: 1;
+                        label: "FRONT";
+                        icon: @image-url("../../livi-ui/ui/icons/TelltaleWindscreenDefrost.svg");
+                        icon-size: 17px;
+                        active: Gx470State.front-defrost;
+                        active-bg: #d9774224;
+                        active-border: #d9774266;
+                        active-fg: #f0945d;
+                        clicked => { Gx470State.climate-cmd("front_defrost"); }
+                    }
+                    ClimateTile {
+                        horizontal-stretch: 1;
+                        label: "REAR";
+                        icon: @image-url("../../livi-ui/ui/icons/TelltaleRearDefrost.svg");
+                        icon-size: 17px;
+                        active: Gx470State.rear-defrost;
+                        active-bg: #d9774224;
+                        active-border: #d9774266;
+                        active-fg: #f0945d;
+                        clicked => { Gx470State.climate-cmd("rear_defrost"); }
                     }
                 }
             }
         }
 
-        if Gx470State.dock-open: VerticalLayout {
-            spacing: 6px;
+        if Gx470State.dock-open: Rectangle {
+            height: 1px;
+            background: #ffffff0d;
+        }
 
-            Text {
-                height: 16px;
-                text: "TRANS " + Gx470State.trans-temp + " • COOLANT " + Gx470State.coolant-temp
-                    + " • " + Gx470State.battery-volts + " • EXT " + Gx470State.outside-temp;
-                color: GxTheme.text-secondary;
-                font-size: 10px;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
+        // Persistent Bottom Bar (60px)
+        Rectangle {
+            height: 60px;
 
             HorizontalLayout {
-                spacing: 8px;
-                ZoneCard {
-                    horizontal-stretch: 1;
-                    zone-label: "DRIVER (" + Gx470State.mode-label + ")";
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
+
+                TempStepper {
                     temp-text: Gx470State.driver-temp;
-                    temp-up => { Gx470State.climate-cmd("driver_up"); }
+                    show-chevron: true;
+                    dock-open: Gx470State.dock-open;
+                    ac-power: Gx470State.ac-power;
                     temp-down => { Gx470State.climate-cmd("driver_down"); }
+                    temp-up => { Gx470State.climate-cmd("driver_up"); }
+                    toggle-dock => {
+                        Gx470State.dock-open = !Gx470State.dock-open;
+                        Gx470State.dock-toggled(Gx470State.dock-open);
+                    }
                 }
-                ZoneCard {
-                    horizontal-stretch: 1;
-                    zone-label: Gx470State.dual-on ? "PASSENGER" : "SYNCED";
-                    temp-text: Gx470State.passenger-temp;
-                    temp-up => { Gx470State.climate-cmd("pass_up"); }
-                    temp-down => { Gx470State.climate-cmd("pass_down"); }
-                }
-            }
 
-            HorizontalLayout {
-                spacing: 5px;
-                HvacPill { width: 36px; label: "−"; font-sz: 15px; clicked => { Gx470State.climate-cmd("fan_down"); } }
                 HorizontalLayout {
                     horizontal-stretch: 1;
                     spacing: 4px;
-                    for lvl in [1, 2, 3, 4, 5, 6, 7]: Rectangle {
+                    padding-top: 7px;
+                    padding-bottom: 7px;
+
+                    DockIconButton {
                         horizontal-stretch: 1;
-                        height: 34px;
-                        border-radius: 5px;
-                        background: (Gx470State.ac-power && Gx470State.fan-speed >= lvl)
-                            ? GxTheme.accent-blue
-                            : GxTheme.control;
-                        border-width: 1px;
-                        border-color: GxTheme.border;
-                        TouchArea { clicked => { Gx470State.set-fan-speed(lvl); } }
+                        icon: @image-url("../../livi-ui/ui/icons/HomeOutlined.svg");
+                        active: Gx470State.show-home;
+                        clicked => { root.select-home(); }
+                    }
+                    DockIconButton {
+                        horizontal-stretch: 1;
+                        icon: @image-url("../../livi-ui/ui/icons/PhoneIphoneOutlined.svg");
+                        active: !Gx470State.show-home && root.active-page == Page.projection;
+                        show-dot: root.phone != PhoneState.none;
+                        dot-color: root.phone == PhoneState.streaming ? GxTheme.accent-ok : GxTheme.accent-cool;
+                        clicked => { root.select-page(Page.projection); }
+                    }
+                    DockIconButton {
+                        horizontal-stretch: 1;
+                        icon: @image-url("../../livi-ui/ui/icons/MusicNoteOutlined.svg");
+                        active: !Gx470State.show-home && root.active-page == Page.media;
+                        clicked => { root.select-page(Page.media); }
+                    }
+                    DockIconButton {
+                        horizontal-stretch: 1;
+                        icon: @image-url("../../livi-ui/ui/icons/CameraAltOutlined.svg");
+                        active: !Gx470State.show-home && root.active-page == Page.camera;
+                        clicked => { root.select-page(Page.camera); }
+                    }
+                    DockIconButton {
+                        horizontal-stretch: 1;
+                        icon: @image-url("../../livi-ui/ui/icons/SettingsOutlined.svg");
+                        active: !Gx470State.show-home && root.active-page == Page.settings;
+                        clicked => { root.select-page(Page.settings); }
                     }
                 }
-                HvacPill { width: 36px; label: "+"; font-sz: 15px; clicked => { Gx470State.climate-cmd("fan_up"); } }
-                HvacPill {
-                    width: 96px;
-                    label: Gx470State.airflow-label;
-                    active: Gx470State.ac-power;
-                    active-color: #1e3a5f;
-                    font-sz: 10px;
-                    clicked => { Gx470State.climate-cmd("mode_cycle"); }
-                }
-            }
 
-            HorizontalLayout {
-                spacing: 5px;
-                HvacPill { horizontal-stretch: 1; label: "A/C"; active: Gx470State.ac-on; clicked => { Gx470State.climate-cmd("ac"); } }
-                HvacPill { horizontal-stretch: 1; label: "AUTO"; active: Gx470State.auto-on; active-color: #16a34a; clicked => { Gx470State.climate-cmd("auto"); } }
-                HvacPill { horizontal-stretch: 1; label: "DUAL"; active: Gx470State.dual-on; clicked => { Gx470State.climate-cmd("dual"); } }
-                HvacPill { horizontal-stretch: 1; label: "RECIRC"; active: Gx470State.recirc-on; clicked => { Gx470State.climate-cmd("recirc"); } }
-                HvacPill { horizontal-stretch: 1; label: "FRONT"; active: Gx470State.front-defrost; active-color: GxTheme.accent-orange; clicked => { Gx470State.climate-cmd("front_defrost"); } }
-                HvacPill { horizontal-stretch: 1; label: "REAR"; active: Gx470State.rear-defrost; active-color: GxTheme.accent-orange; clicked => { Gx470State.climate-cmd("rear_defrost"); } }
-                HvacPill { horizontal-stretch: 1; label: Gx470State.ac-power ? "OFF" : "ON"; active: !Gx470State.ac-power; active-color: #dc2626; clicked => { Gx470State.climate-cmd("power"); } }
+                TempStepper {
+                    temp-text: Gx470State.passenger-temp;
+                    sub-label: Gx470State.dual-on ? "PASS" : "SYNC";
+                    show-chevron: false;
+                    ac-power: Gx470State.ac-power;
+                    temp-down => { Gx470State.climate-cmd("pass_down"); }
+                    temp-up => { Gx470State.climate-cmd("pass_up"); }
+                    toggle-dock => {
+                        Gx470State.dock-open = !Gx470State.dock-open;
+                        Gx470State.dock-toggled(Gx470State.dock-open);
+                    }
+                }
             }
         }
     }

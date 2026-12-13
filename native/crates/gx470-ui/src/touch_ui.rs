@@ -22,7 +22,11 @@ thread_local! {
 }
 
 pub fn in_climate_dock(y: f64, window_height: f64, scale_factor: f64, dock_open: bool) -> bool {
-    let dock_logical = if dock_open { 224.0 } else { 44.0 };
+    let dock_logical = f64::from(if dock_open {
+        crate::DOCK_OPEN_LOGICAL
+    } else {
+        crate::DOCK_COLLAPSED_LOGICAL
+    });
     let dock_top = window_height - dock_logical * scale_factor;
     y >= dock_top
 }
@@ -137,11 +141,11 @@ mod tests {
 
     #[test]
     fn dock_hit_test_guards_bottom_region() {
-        // 1080x1920 physical at scale 2.0 => open dock is 448px tall (y >= 1472).
-        assert!(!in_climate_dock(1471.0, 1920.0, 2.0, true));
-        assert!(in_climate_dock(1472.0, 1920.0, 2.0, true));
-        // Collapsed dock is 88px tall (y >= 1832).
-        assert!(!in_climate_dock(1800.0, 1920.0, 2.0, false));
-        assert!(in_climate_dock(1832.0, 1920.0, 2.0, false));
+        // 1080x1920 physical at scale 2.0 => open dock is 376px tall (y >= 1544).
+        assert!(!in_climate_dock(1543.0, 1920.0, 2.0, true));
+        assert!(in_climate_dock(1544.0, 1920.0, 2.0, true));
+        // Collapsed dock is 120px tall (y >= 1800).
+        assert!(!in_climate_dock(1799.0, 1920.0, 2.0, false));
+        assert!(in_climate_dock(1800.0, 1920.0, 2.0, false));
     }
 }
