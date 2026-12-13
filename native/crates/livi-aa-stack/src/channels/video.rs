@@ -70,6 +70,12 @@ impl VideoChannel {
                 }
                 (None, None)
             }
+            media_msg::UPDATE_UI_CONFIG_REPLY => {
+                if debug() {
+                    println!("[{}] UpdateUiConfigReply", self.label());
+                }
+                (None, None)
+            }
             media_msg::VIDEO_FOCUS_REQUEST => {
                 let mode = focus_mode(payload);
                 detail!(

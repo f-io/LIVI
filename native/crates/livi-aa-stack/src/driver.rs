@@ -39,6 +39,7 @@ pub enum SessionCmd {
     Disconnect,
     Keyframe,
     ClusterActive(bool),
+    MainViewBottom(u32),
     VideoActive(bool),
     StreamVolume {
         kind: AudioKind,
@@ -357,6 +358,7 @@ impl<M: AaMedia> Phone<M> {
                 out
             }
             SessionCmd::ClusterActive(active) => self.session.set_cluster_stream_active(active),
+            SessionCmd::MainViewBottom(bottom) => self.session.update_main_view_bottom(bottom),
             SessionCmd::VideoActive(active) => {
                 self.media.set_active(self.id, active);
                 Vec::new()

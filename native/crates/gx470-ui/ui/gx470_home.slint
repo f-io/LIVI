@@ -1,0 +1,449 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres & Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { GxTheme } from "theme.slint";
+import { Gx470State } from "gx470_state.slint";
+import { Page, PhoneState } from "../../livi-ui/ui/nav.slint";
+
+component TelemetryTile inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value-color: GxTheme.text-primary;
+
+    height: 76px;
+    border-radius: GxTheme.radius-md;
+    background: GxTheme.surface;
+    border-width: 1px;
+    border-color: GxTheme.border;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+        alignment: center;
+
+        Text {
+            text: label;
+            color: GxTheme.text-muted;
+            font-size: 10px;
+            font-weight: 700;
+        }
+        Text {
+            text: value;
+            color: value-color;
+            font-size: 22px;
+            font-weight: 700;
+        }
+    }
+}
+
+component LauncherTile inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <color> accent: GxTheme.accent-amber;
+    callback clicked();
+
+    height: 74px;
+    border-radius: GxTheme.radius-md;
+    background: ta.pressed ? GxTheme.control-pressed : GxTheme.surface;
+    border-width: 1px;
+    border-color: ta.pressed ? accent : GxTheme.border;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 3px;
+        alignment: center;
+
+        Text {
+            text: title;
+            color: GxTheme.text-primary;
+            font-size: 15px;
+            font-weight: 700;
+        }
+        Text {
+            text: subtitle;
+            color: GxTheme.text-secondary;
+            font-size: 11px;
+        }
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Gx470HomeView inherits Rectangle {
+    in property <string> clock;
+    in property <PhoneState> phone;
+    in property <string> track-title;
+    in property <string> artist;
+    in property <string> album;
+    in property <string> app;
+    in property <image> artwork;
+    in property <bool> has-artwork;
+    in property <bool> playing;
+
+    callback open-page(Page);
+    callback open-settings-path(string);
+    callback play-pause();
+    callback prev();
+    callback next();
+
+    background: GxTheme.bg;
+
+    Flickable {
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+        content-height: max(root.height, content.preferred-height);
+
+        content := VerticalLayout {
+            width: root.width;
+            padding: 16px;
+            spacing: 12px;
+
+            // Hero Clock & Vehicle Header
+            Rectangle {
+                height: 108px;
+                border-radius: GxTheme.radius-lg;
+                background: GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.border;
+
+                HorizontalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+
+                        Text {
+                            text: root.clock;
+                            color: GxTheme.text-primary;
+                            font-size: 42px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: (Gx470State.date-text != "" ? Gx470State.date-text + " • " : "") + "2009 LEXUS GX470";
+                            color: GxTheme.text-secondary;
+                            font-size: 12px;
+                            font-weight: 500;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 6px;
+
+                        Rectangle {
+                            width: 106px;
+                            height: 26px;
+                            border-radius: 13px;
+                            background: Gx470State.preview-mode ? #78350f : #14532d;
+                            border-width: 1px;
+                            border-color: Gx470State.preview-mode ? GxTheme.accent-amber : GxTheme.accent-green;
+
+                            Text {
+                                text: Gx470State.preview-mode ? "PREVIEW" : "LIVI CORE";
+                                color: Gx470State.preview-mode ? #fde68a : #bbf7d0;
+                                font-size: 10px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Text {
+                            text: "CAN: " + Gx470State.mode-label;
+                            color: GxTheme.text-muted;
+                            font-size: 10px;
+                            font-weight: 700;
+                            horizontal-alignment: right;
+                        }
+                    }
+                }
+            }
+
+            // Active Phone Projection Card
+            Rectangle {
+                height: 84px;
+                border-radius: GxTheme.radius-lg;
+                background: GxTheme.surface;
+                border-width: 1px;
+                border-color: root.phone == PhoneState.streaming
+                    ? GxTheme.accent-green
+                    : (root.phone == PhoneState.connected ? GxTheme.accent-blue : GxTheme.border);
+
+                HorizontalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 4px;
+                        Text {
+                            text: "PHONE PROJECTION";
+                            color: GxTheme.accent-amber;
+                            font-size: 10px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: root.phone == PhoneState.streaming
+                                ? "CarPlay / Android Auto Active"
+                                : (root.phone == PhoneState.connected
+                                    ? "Phone Connected — Starting..."
+                                    : "Ready for CarPlay, Android Auto & AirPlay");
+                            color: GxTheme.text-primary;
+                            font-size: 15px;
+                            font-weight: 700;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 104px;
+                        height: 42px;
+                        y: 5px;
+                        border-radius: GxTheme.radius-md;
+                        background: proj-ta.pressed ? #1d4ed8 : #2563eb;
+                        Text {
+                            text: root.phone == PhoneState.streaming ? "Open" : "Launch";
+                            color: #ffffff;
+                            font-size: 13px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        proj-ta := TouchArea {
+                            clicked => { root.open-page(Page.projection); }
+                        }
+                    }
+                }
+            }
+
+            // Live Now Playing Card
+            Rectangle {
+                height: 156px;
+                border-radius: GxTheme.radius-lg;
+                background: GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.border;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        height: 74px;
+
+                        Rectangle {
+                            width: 74px;
+                            height: 74px;
+                            border-radius: GxTheme.radius-md;
+                            background: GxTheme.control;
+                            border-width: 1px;
+                            border-color: GxTheme.border-strong;
+                            clip: true;
+
+                            if root.has-artwork: Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: root.artwork;
+                                image-fit: cover;
+                            }
+                            if !root.has-artwork: Text {
+                                text: "♫";
+                                color: GxTheme.accent-amber;
+                                font-size: 28px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+
+                            if root.app != "": Text {
+                                text: root.app;
+                                color: GxTheme.accent-blue;
+                                font-size: 10px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: root.track-title != "" ? root.track-title : "No Media Playing";
+                                color: GxTheme.text-primary;
+                                font-size: 16px;
+                                font-weight: 700;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: root.artist != "" ? root.artist : "Select DAB+, FM, CD, USB, or Phone";
+                                color: GxTheme.text-secondary;
+                                font-size: 12px;
+                                overflow: elide;
+                            }
+                            if root.album != "": Text {
+                                text: root.album;
+                                color: GxTheme.text-muted;
+                                font-size: 11px;
+                                overflow: elide;
+                            }
+                        }
+
+                        Rectangle {
+                            width: 72px;
+                            height: 32px;
+                            y: 21px;
+                            border-radius: GxTheme.radius-sm;
+                            background: src-ta.pressed ? GxTheme.control-pressed : GxTheme.control;
+                            border-width: 1px;
+                            border-color: GxTheme.border-strong;
+                            Text {
+                                text: "Sources";
+                                color: GxTheme.text-primary;
+                                font-size: 11px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            src-ta := TouchArea {
+                                clicked => { root.open-page(Page.media); }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        height: 42px;
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: GxTheme.radius-md;
+                            background: prev-ta.pressed ? GxTheme.control-pressed : GxTheme.control;
+                            border-width: 1px;
+                            border-color: GxTheme.border;
+                            Text {
+                                text: "◀◀ Prev";
+                                color: GxTheme.text-primary;
+                                font-size: 13px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            prev-ta := TouchArea { clicked => { root.prev(); } }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1.4;
+                            border-radius: GxTheme.radius-md;
+                            background: pp-ta.pressed
+                                ? GxTheme.control-pressed
+                                : (root.playing ? #1e3a5f : GxTheme.control);
+                            border-width: 1px;
+                            border-color: root.playing ? GxTheme.accent-blue : GxTheme.border-strong;
+                            Text {
+                                text: root.playing ? "❚❚ Pause" : "▶ Play";
+                                color: GxTheme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            pp-ta := TouchArea { clicked => { root.play-pause(); } }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: GxTheme.radius-md;
+                            background: next-ta.pressed ? GxTheme.control-pressed : GxTheme.control;
+                            border-width: 1px;
+                            border-color: GxTheme.border;
+                            Text {
+                                text: "Next ▶▶";
+                                color: GxTheme.text-primary;
+                                font-size: 13px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            next-ta := TouchArea { clicked => { root.next(); } }
+                        }
+                    }
+                }
+            }
+
+            // Live 2x2 Vehicle Telemetry Grid
+            HorizontalLayout {
+                spacing: 12px;
+                TelemetryTile {
+                    horizontal-stretch: 1;
+                    label: "TRANS TEMP";
+                    value: Gx470State.trans-temp;
+                    value-color: GxTheme.accent-amber;
+                }
+                TelemetryTile {
+                    horizontal-stretch: 1;
+                    label: "COOLANT";
+                    value: Gx470State.coolant-temp;
+                    value-color: GxTheme.accent-blue;
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                TelemetryTile {
+                    horizontal-stretch: 1;
+                    label: "BATTERY";
+                    value: Gx470State.battery-volts;
+                    value-color: GxTheme.accent-green;
+                }
+                TelemetryTile {
+                    horizontal-stretch: 1;
+                    label: "OUTSIDE";
+                    value: Gx470State.outside-temp;
+                    value-color: GxTheme.text-primary;
+                }
+            }
+
+            // 4-card Quick Launcher Grid into full LIVI features
+            HorizontalLayout {
+                spacing: 12px;
+                LauncherTile {
+                    horizontal-stretch: 1;
+                    title: "Devices";
+                    subtitle: "CarPlay, AA & BT Pairing";
+                    accent: GxTheme.accent-blue;
+                    clicked => { root.open-settings-path("devices"); }
+                }
+                LauncherTile {
+                    horizontal-stretch: 1;
+                    title: "Audio EQ";
+                    subtitle: "Parametric DSP & Balance";
+                    accent: GxTheme.accent-amber;
+                    clicked => { root.open-settings-path("audio/eq"); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                LauncherTile {
+                    horizontal-stretch: 1;
+                    title: "Cluster Dash";
+                    subtitle: "Gauges & Navigation";
+                    accent: GxTheme.accent-green;
+                    clicked => { root.open-page(Page.telemetry); }
+                }
+                LauncherTile {
+                    horizontal-stretch: 1;
+                    title: "All Settings";
+                    subtitle: "Wi-Fi, Display, GPS, System";
+                    accent: GxTheme.text-secondary;
+                    clicked => { root.open-page(Page.settings); }
+                }
+            }
+        }
+    }
+}

@@ -35,7 +35,7 @@ pub fn run(arch: Arch) -> Result<(), String> {
     let manifest = root.join("native/Cargo.toml");
     let cross = arch != Arch::host();
 
-    let mut pkgs = vec!["livi-output", "livi-helperd", "livi-core", "livi-ui"];
+    let mut pkgs = vec!["livi-output", "livi-helperd", "livi-core", "livi-ui", "gx470-ui"];
     if cfg!(target_os = "linux") {
         pkgs.push("livi-compositor");
     }
@@ -73,6 +73,7 @@ pub fn run(arch: Arch) -> Result<(), String> {
     place("livi-helperd", bin.join("livi-helperd"))?;
     place("livi-core", bin.join("livi-core"))?;
     place("LIVI", bin.join("LIVI"))?;
+    place("gx470-ui", bin.join("gx470-ui"))?;
     if cfg!(target_os = "linux") {
         place("livi-compositor", bin.join("livi-compositor"))?;
     }

@@ -155,6 +155,7 @@ pub enum AaCmd {
     Session { id: SessionId, cmd: SessionCmd },
     Sensor(Sensor),
     ClusterActive(bool),
+    MainViewBottom(u32),
     StopWireless,
     Detach,
     Attach,
@@ -214,6 +215,7 @@ struct Manager<M: AaMedia> {
     sessions: HashMap<SessionId, Entry>,
     attached: bool,
     cluster_stream_active: bool,
+    main_view_bottom: Option<u32>,
     night_mode: Option<bool>,
 }
 
@@ -259,6 +261,7 @@ async fn run<M: AaMedia>(
         sessions: HashMap::new(),
         attached: true,
         cluster_stream_active: true,
+        main_view_bottom: None,
         night_mode,
     };
     let mut feed = Some(m.helper.subscribe(HELPER_RESUBSCRIBE));
@@ -375,6 +378,9 @@ impl<M: AaMedia> Manager<M> {
         let id = self.next_id;
         self.next_id += 1;
         let (cmds, cmd_rx) = mpsc::unbounded_channel();
+        if let Some(bottom) = self.main_view_bottom {
+            let _ = cmds.send(SessionCmd::MainViewBottom(bottom));
+        }
         self.sessions.insert(
             id,
             Entry {
@@ -463,6 +469,10 @@ impl<M: AaMedia> Manager<M> {
             AaCmd::ClusterActive(active) => {
                 self.cluster_stream_active = active;
                 self.each(SessionCmd::ClusterActive(active));
+            }
+            AaCmd::MainViewBottom(bottom) => {
+                self.main_view_bottom = Some(bottom);
+                self.each(SessionCmd::MainViewBottom(bottom));
             }
             AaCmd::StopWireless => {
                 for entry in self.sessions.values().filter(|e| !e.wired) {

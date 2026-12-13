@@ -200,6 +200,9 @@ impl<M: Media> Conn<M> {
                 if self.cluster_want {
                     self.activate_cluster_stream().await;
                 }
+                if self.view_area != self.told(|info| info.main.initial_view_area) {
+                    self.send_view_area(self.view_area).await;
+                }
             }
             self.emit(StackEvent::MainScreenReady);
         }

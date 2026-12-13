@@ -470,6 +470,13 @@ impl Core {
                 let _ = self.asks.dongle.send((radio, on));
                 Ok(())
             }
+            Action::SetProjectionBottom { bottom, collapsed } => {
+                let _ = self
+                    .asks
+                    .commands
+                    .send(UiCommand::ProjectionBottom { bottom, collapsed });
+                Ok(())
+            }
             Action::CheckUpdate => self.ask_update(UpdateAsk::Check),
             Action::DownloadUpdate => self.ask_update(UpdateAsk::Download),
             Action::InstallUpdate => self.ask_update(UpdateAsk::Install),

@@ -1,0 +1,150 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres & Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { GxTheme } from "theme.slint";
+import { Gx470State } from "gx470_state.slint";
+
+export component Gx470CameraView inherits Rectangle {
+    in property <bool> camera-found;
+    in property <string> no-camera: "No camera found";
+    callback close();
+
+    background: root.camera-found ? transparent : GxTheme.bg;
+
+    if root.camera-found && Gx470State.guidelines-on: Rectangle {
+        x: root.width * 0.16;
+        y: root.height * 0.42;
+        width: root.width * 0.68;
+        height: root.height * 0.5;
+        background: transparent;
+
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 3px;
+            height: parent.height;
+            background: #22c55e88;
+        }
+        Rectangle {
+            x: parent.width - 3px;
+            y: 0px;
+            width: 3px;
+            height: parent.height;
+            background: #22c55e88;
+        }
+        Rectangle {
+            x: 0px;
+            y: parent.height - 4px;
+            width: parent.width;
+            height: 4px;
+            background: #ef4444aa;
+        }
+    }
+
+    if !root.camera-found: Rectangle {
+        width: min(root.width - 40px, 400px);
+        height: 172px;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        border-radius: GxTheme.radius-lg;
+        background: GxTheme.surface;
+        border-width: 1px;
+        border-color: GxTheme.border;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            padding: 20px;
+
+            Text {
+                text: "REAR CAMERA";
+                color: GxTheme.accent-amber;
+                font-size: 11px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.no-camera;
+                color: GxTheme.text-primary;
+                font-size: 18px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "Connect a USB or composite reverse camera to view live video.";
+                color: GxTheme.text-secondary;
+                font-size: 12px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    Rectangle {
+        x: 14px;
+        y: 14px;
+        width: root.width - 28px;
+        height: 46px;
+        border-radius: GxTheme.radius-md;
+        background: #090c11cc;
+        border-width: 1px;
+        border-color: GxTheme.border;
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 10px;
+            spacing: 8px;
+
+            Text {
+                text: "REAR CAMERA";
+                color: GxTheme.text-primary;
+                font-size: 12px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Rectangle {
+                width: 96px;
+                height: 30px;
+                y: 8px;
+                border-radius: GxTheme.radius-sm;
+                background: Gx470State.guidelines-on ? #1e3a5f : GxTheme.control;
+                border-width: 1px;
+                border-color: Gx470State.guidelines-on ? GxTheme.accent-blue : GxTheme.border-strong;
+                Text {
+                    text: Gx470State.guidelines-on ? "Guides: ON" : "Guides: OFF";
+                    color: GxTheme.text-primary;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    clicked => { Gx470State.guidelines-on = !Gx470State.guidelines-on; }
+                }
+            }
+
+            Rectangle {
+                width: 68px;
+                height: 30px;
+                y: 8px;
+                border-radius: GxTheme.radius-sm;
+                background: back-ta.pressed ? GxTheme.control-pressed : GxTheme.control;
+                border-width: 1px;
+                border-color: GxTheme.border-strong;
+                Text {
+                    text: "Home";
+                    color: GxTheme.text-primary;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                back-ta := TouchArea {
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}

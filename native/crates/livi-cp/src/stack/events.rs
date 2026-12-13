@@ -166,6 +166,25 @@ impl<M: Media> Conn<M> {
         .await;
     }
 
+    pub(super) async fn send_view_area(&mut self, index: u64) {
+        if self.event.is_none() || self.told(|info| info.main.alt_view_area.is_none()) {
+            return;
+        }
+        self.send_event_command(&dict([
+            ("type", Value::String("updateViewArea".into())),
+            (
+                "params",
+                dict([
+                    ("uuid", Value::String(self.main_uuid())),
+                    ("viewAreaIndex", Value::Int(index.min(1))),
+                    ("adjacentViewAreas", Value::Array(Vec::new())),
+                    ("animationDurationMillis", Value::Int(200)),
+                ]),
+            ),
+        ]))
+        .await;
+    }
+
     pub(super) async fn force_keyframe(&mut self, uuid: &str) {
         self.send_event_command(&dict([
             ("type", Value::String("forceKeyFrame".into())),

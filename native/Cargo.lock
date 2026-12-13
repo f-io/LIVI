@@ -2815,6 +2815,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "gx470-ui"
+version = "10.8.0"
+dependencies = [
+ "base64 0.23.1",
+ "fontique",
+ "gx470-canbox",
+ "i-slint-backend-linuxkms",
+ "image",
+ "libc 1.0.0-alpha.5",
+ "livi-cfg",
+ "livi-core-client",
+ "livi-core-proto",
+ "livi-ui-model",
+ "livi-video-view",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "tokio",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

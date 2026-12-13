@@ -301,6 +301,13 @@ impl<M: Media> Conn<M> {
                 self.limited_ui = Some(limited);
                 self.send_limited_ui(limited).await;
             }
+            StackCmd::ViewArea(index) => {
+                let index = index.min(1);
+                self.view_area = index;
+                if self.main_stream_ready {
+                    self.send_view_area(index).await;
+                }
+            }
             StackCmd::VideoAllowed(allowed) => self.set_video_allowed(allowed).await,
             StackCmd::Keyframe => {
                 if self.event.is_none() || !self.main_stream_ready {

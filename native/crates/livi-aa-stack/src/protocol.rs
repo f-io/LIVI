@@ -253,6 +253,7 @@ pub struct Session {
     main_frame_seen: bool,
     cluster_focus_pending: bool,
     cluster_stream_wanted: bool,
+    live_main_view_bottom: Option<u32>,
     shutdowns_waiting: u32,
     latest: HashMap<i32, Vec<u8>>,
 }
@@ -294,6 +295,7 @@ impl Session {
             main_frame_seen: false,
             cluster_focus_pending: false,
             cluster_stream_wanted: true,
+            live_main_view_bottom: None,
             shutdowns_waiting: 0,
             latest: HashMap::new(),
         };
@@ -731,7 +733,10 @@ impl Session {
                         },
                     );
                 }
-                let cfg = self.config.borrow().clone();
+                let mut cfg = self.config.borrow().clone();
+                if let Some(bottom) = self.live_main_view_bottom {
+                    cfg.main_view_area.bottom = bottom;
+                }
                 if !cfg.summary.is_empty() {
                     println!("[AaSession] {}", cfg.summary);
                 }
@@ -1315,8 +1320,34 @@ impl Session {
         vec![Out::Control(Value::Object(sink))]
     }
 
+    pub fn update_main_view_bottom(&mut self, bottom: u32) -> Vec<Out> {
+        self.live_main_view_bottom = Some(bottom);
+        if let Some(adv) = &mut self.advertised {
+            adv.main_view_area.bottom = bottom;
+        }
+        if self.state != State::Running {
+            return Vec::new();
+        }
+        let req = livi_aa_proto::UpdateUiConfigRequest {
+            ui_config: Some(discovery::main_ui_config(&self.config())),
+        };
+        let mut out = Vec::new();
+        self.send_to(
+            &mut out,
+            ch::VIDEO,
+            frame_flags::ENC_SIGNAL,
+            media_msg::UPDATE_UI_CONFIG_REQUEST,
+            encode(&req),
+        );
+        out
+    }
+
     pub fn geometry(&self) -> Geometry {
-        Geometry::main(&self.config())
+        let mut cfg = self.config();
+        if let Some(bottom) = self.live_main_view_bottom {
+            cfg.main_view_area.bottom = bottom;
+        }
+        Geometry::main(&cfg)
     }
 }
 
@@ -1678,5 +1709,37 @@ pub(crate) mod tests {
         assert_eq!(out.last(), Some(&Out::ShutdownDone));
         assert_eq!(s.request_shutdown(1), [Out::ShutdownDone]);
         assert!(s.on_timer(Timer::ShutdownTimeout).is_empty());
+    }
+
+    #[test]
+    fn update_main_view_bottom_sends_ui_config_and_updates_geometry() {
+        let mut cfg = AaConfig {
+            display_width: 1080,
+            display_height: 1920,
+            video_width: Some(1920),
+            video_height: Some(1080),
+            ..Default::default()
+        };
+        cfg.main_view_area.bottom = 448;
+
+        let (mut s, _) = running(cfg);
+        assert_eq!(s.geometry().inset.bottom, 252);
+
+        let out = s.update_main_view_bottom(88);
+        let sent = frames(&out);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].ch, ch::VIDEO);
+        assert_eq!(sent[0].msg_id, media_msg::UPDATE_UI_CONFIG_REQUEST);
+        let decoded = livi_aa_proto::UpdateUiConfigRequest::decode(sent[0].payload.as_slice())
+            .expect("valid UpdateUiConfigRequest");
+        assert_eq!(
+            decoded
+                .ui_config
+                .and_then(|u| u.margins)
+                .and_then(|m| m.bottom),
+            Some(50)
+        );
+        assert_eq!(s.geometry().inset.bottom, 50);
+        assert_eq!(s.geometry().touch_size(), (608, 1030));
     }
 }

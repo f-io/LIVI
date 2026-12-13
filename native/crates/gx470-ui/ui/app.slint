@@ -1,0 +1,413 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres & Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import "fonts/Roboto-300.ttf";
+import "fonts/Roboto-400.ttf";
+import "fonts/Roboto-500.ttf";
+import "fonts/Roboto-700.ttf";
+
+import { Theme, Ui } from "../../livi-ui/ui/theme.slint";
+import { Focus, FocusZone } from "../../livi-ui/ui/focus.slint";
+import { Page, PhoneState, TabData } from "../../livi-ui/ui/nav.slint";
+import { MediaPage, MediaSource, MediaText, Press, DabState, StationData, SourceData } from "../../livi-ui/ui/media.slint";
+import { SpectrumState } from "../../livi-ui/ui/media_parts.slint";
+import { ProjectionPage, TouchPhase } from "../../livi-ui/ui/projection.slint";
+import { VideoControls, VideoHeld } from "../../livi-ui/ui/video_controls.slint";
+import { SettingsView, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData } from "../../livi-ui/ui/settings/view.slint";
+import { Band, Dashboard, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData } from "../../livi-ui/ui/dashboard.slint";
+import { LevelOverlay, PhoneOverlay, OverlayState } from "../../livi-ui/ui/overlays.slint";
+import { MaskData, ViewArea } from "../../livi-ui/ui/mask.slint";
+import { TouchCalibration, TouchCalibrationState } from "../../livi-ui/ui/touch_calibration.slint";
+import { Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow } from "../../livi-ui/ui/keyboard.slint";
+import { InteractionPage, InteractionState, InteractionChoice } from "../../livi-ui/ui/interaction.slint";
+
+import { GxTheme } from "theme.slint";
+import { Gx470State } from "gx470_state.slint";
+import { Gx470HomeView } from "gx470_home.slint";
+import { Gx470CameraView } from "gx470_camera.slint";
+import { Gx470ClimateDock } from "climate_dock.slint";
+
+export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SpectrumState, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData, MediaSource, MediaText, Press, DabState, StationData, SourceData, Band, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice, GxTheme, Gx470State }
+
+export component AppWindow inherits Window {
+    in-out property <Page> page: Page.media;
+    in property <[TabData]> tabs;
+    in property <image> projection-icon;
+    in property <PhoneState> phone;
+    in property <string> clock;
+    in property <bool> right-hand;
+    in property <int> stream-width: 1080;
+    in property <int> stream-height: 1920;
+    in property <MaskData> main-mask;
+    in property <ViewArea> view-area;
+    in property <bool> video-shown;
+    in property <bool> video-playing;
+    in property <float> video-elapsed-ms;
+    in property <float> video-total-ms;
+    in property <bool> mirrored;
+    in property <bool> local-video;
+    in property <bool> held;
+    in-out property <bool> mirror-shown: true;
+    in-out property <int> mirror-idle;
+    in property <bool> camera-found;
+    in property <string> no-camera: "No camera found";
+
+    in property <string> track-title;
+    in property <string> artist;
+    in property <string> album;
+    in property <string> app;
+    in property <image> artwork;
+    in property <bool> has-artwork;
+    in property <bool> playing;
+    in property <float> progress;
+    in property <float> elapsed-ms;
+    in property <float> total-ms;
+    in property <bool> can-seek;
+    in-out property <bool> show-spectrum;
+
+    callback page-chosen(Page);
+    callback touch(TouchPhase, float, float);
+    callback video-play-pause();
+    callback video-seek(float);
+    callback video-close();
+    callback mirror-leave();
+    callback play-pause();
+    callback prev();
+    callback next();
+    callback seek(float);
+    callback spectrum-changed(bool);
+
+    property <bool> full-projection: !Gx470State.show-home && root.page == Page.projection && root.phone == PhoneState.streaming;
+    property <bool> showing-home: Gx470State.show-home && root.page != Page.interaction && !root.full-projection;
+    property <bool> show-header: !root.showing-home
+        && !root.full-projection
+        && root.page != Page.camera
+        && root.page != Page.interaction
+        && !(root.page == Page.media && root.local-video);
+    property <length> header-height: root.show-header ? 34px : 0px;
+
+    public function wake-nav() {
+        DashState.dots-shown = true;
+        if (root.page == Page.telemetry && !root.showing-home) {
+            nav-timer.start();
+            nav-timer.restart();
+        } else {
+            nav-timer.stop();
+        }
+    }
+
+    nav-timer := Timer {
+        interval: 3s;
+        running: false;
+        triggered => {
+            self.stop();
+            DashState.dots-shown = false;
+        }
+    }
+    changed page => {
+        root.wake-nav();
+    }
+
+    title: "GX470 Headunit";
+    default-font-family: "Roboto";
+    preferred-width: 540px;
+    preferred-height: 960px;
+    min-width: 320px;
+    min-height: 200px;
+    background: transparent;
+
+    in property <bool> keep-safe-area: true;
+    property <length> gx470-dock-height: Gx470State.dock-open ? 224px : 44px;
+    property <length> inset-left: root.keep-safe-area ? self.safe-area-insets.left : 0px;
+    property <length> inset-top: root.keep-safe-area ? self.safe-area-insets.top : 0px;
+    property <length> inset-right: root.keep-safe-area ? self.safe-area-insets.right : 0px;
+    property <length> inset-bottom: root.keep-safe-area ? self.safe-area-insets.bottom : 0px;
+    out property <length> content-left: root.inset-left;
+    out property <length> content-top: root.inset-top + root.header-height;
+    out property <length> content-width: self.width - root.inset-left - root.inset-right;
+    out property <length> content-height: max(1px, self.height - root.inset-top - root.inset-bottom - root.gx470-dock-height - root.header-height);
+    property <length> area-left: root.content-left + root.view-area.left * 1phx;
+    property <length> area-top: root.content-top + root.view-area.top * 1phx;
+    property <length> area-width: max(1px, root.content-width - (root.view-area.left + root.view-area.right) * 1phx);
+    property <length> area-height: max(1px, root.content-height - (root.view-area.top + root.view-area.bottom) * 1phx);
+
+    changed area-height => { Ui.height = self.area-height; }
+    changed area-width => { Ui.width = self.area-width; }
+    init => {
+        Ui.height = self.area-height;
+        Ui.width = self.area-width;
+        root.wake-nav();
+    }
+
+    property <bool> banded: !root.showing-home && root.page == Page.telemetry && DashState.enabled && DashState.strip;
+    changed banded => {
+        if !self.banded {
+            DashState.band({});
+        }
+    }
+
+    // Slim GX470 Top Header Bar for subpages
+    if root.show-header: Rectangle {
+        x: root.inset-left;
+        y: root.inset-top;
+        width: root.content-width;
+        height: root.header-height;
+        background: #0b0f16;
+        border-width: 1px;
+        border-color: GxTheme.border;
+
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 8px;
+            spacing: 8px;
+
+            Text {
+                text: root.page == Page.projection ? "PROJECTION"
+                    : (root.page == Page.media ? "MEDIA & RADIO"
+                    : (root.page == Page.telemetry ? "CLUSTER DASH"
+                    : "SETTINGS"));
+                color: GxTheme.accent-amber;
+                font-size: 11px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Text {
+                text: root.clock;
+                color: GxTheme.text-secondary;
+                font-size: 11px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                width: 58px;
+                height: 24px;
+                y: 5px;
+                border-radius: 6px;
+                background: home-ta.pressed ? GxTheme.control-pressed : GxTheme.control;
+                border-width: 1px;
+                border-color: GxTheme.border-strong;
+                Text {
+                    text: "Home";
+                    color: GxTheme.text-primary;
+                    font-size: 10px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                home-ta := TouchArea {
+                    clicked => {
+                        Gx470State.show-home = true;
+                        root.page = Page.media;
+                        root.page-chosen(Page.media);
+                    }
+                }
+            }
+        }
+    }
+
+    // LIVI Instrument Cluster Dashboard
+    if !root.showing-home && root.page == Page.telemetry: Dashboard {
+        x: root.content-left;
+        y: root.content-top;
+        width: root.content-width;
+        height: root.content-height;
+        view-area: root.view-area;
+    }
+
+    // Main Content Area
+    Rectangle {
+        x: root.full-projection ? root.content-left : root.area-left;
+        y: root.full-projection ? root.inset-top : root.area-top;
+        width: root.full-projection ? root.content-width : root.area-width;
+        height: root.full-projection ? (root.height - root.inset-top - root.inset-bottom) : root.area-height;
+
+        if root.showing-home: Gx470HomeView {
+            width: parent.width;
+            height: parent.height;
+            clock: root.clock;
+            phone: root.phone;
+            track-title: root.track-title;
+            artist: root.artist;
+            album: root.album;
+            app: root.app;
+            artwork: root.artwork;
+            has-artwork: root.has-artwork;
+            playing: root.playing;
+            open-page(p) => {
+                Gx470State.show-home = false;
+                root.page = p;
+                root.page-chosen(p);
+            }
+            open-settings-path(path) => {
+                Gx470State.open-settings-path(path);
+            }
+            play-pause => { root.play-pause(); }
+            prev => { root.prev(); }
+            next => { root.next(); }
+        }
+
+        if !root.showing-home && root.page == Page.projection: ProjectionPage {
+            width: parent.width;
+            height: parent.height;
+            streaming: root.phone == PhoneState.streaming;
+            waiting: root.phone == PhoneState.connected;
+            idle-icon: root.projection-icon;
+            stream-width: root.stream-width;
+            stream-height: root.stream-height;
+            mask: root.main-mask;
+            view-area: root.view-area;
+            video-shown: root.video-shown;
+            video-playing: root.video-shown ? root.video-playing : root.playing;
+            video-elapsed-ms: root.video-total-ms > 0 ? root.video-elapsed-ms : root.elapsed-ms;
+            video-total-ms: root.video-total-ms > 0 ? root.video-total-ms : root.total-ms;
+            video-can-seek: root.video-total-ms > 0 || root.can-seek;
+            touch(phase, x, y) => { root.touch(phase, x, y); }
+            video-play-pause => { root.video-play-pause(); }
+            video-seek(f) => {
+                if (root.video-total-ms > 0) {
+                    root.video-seek(f);
+                } else {
+                    root.seek(f);
+                }
+            }
+            video-close => { root.video-close(); }
+            mirrored: root.mirrored;
+            held: root.held;
+            mirror-shown <=> root.mirror-shown;
+            mirror-idle <=> root.mirror-idle;
+            mirror-leave => { root.mirror-leave(); }
+        }
+
+        if !root.showing-home && root.page == Page.media && root.local-video: Rectangle {
+            width: parent.width;
+            height: parent.height;
+            if root.held: VideoHeld {}
+            VideoControls {
+                x: root.view-area.left * 1phx;
+                y: root.view-area.top * 1phx;
+                width: max(1px, parent.width - (root.view-area.left + root.view-area.right) * 1phx);
+                height: max(1px, parent.height - (root.view-area.top + root.view-area.bottom) * 1phx);
+                playing: root.video-playing;
+                elapsed-ms: root.video-elapsed-ms;
+                total-ms: root.video-total-ms;
+                can-seek: root.video-total-ms > 0;
+                shown <=> root.mirror-shown;
+                idle <=> root.mirror-idle;
+                play-pause => { root.video-play-pause(); }
+                seek(f) => { root.video-seek(f); }
+                close => { root.video-close(); }
+            }
+        }
+
+        if !root.showing-home && root.page == Page.media && !root.local-video: MediaPage {
+            width: parent.width;
+            height: parent.height;
+            track-title: root.track-title;
+            artist: root.artist;
+            album: root.album;
+            app: root.app;
+            artwork: root.artwork;
+            has-artwork: root.has-artwork;
+            playing: root.playing;
+            progress: root.progress;
+            elapsed-ms: root.elapsed-ms;
+            total-ms: root.total-ms;
+            can-seek: root.can-seek;
+            show-spectrum <=> root.show-spectrum;
+            play-pause => { root.play-pause(); }
+            prev => { root.prev(); }
+            next => { root.next(); }
+            seek(f) => { root.seek(f); }
+            spectrum-changed(on) => { root.spectrum-changed(on); }
+        }
+
+        if !root.showing-home && root.page == Page.settings: SettingsView {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if root.page == Page.interaction: InteractionPage {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        if !root.showing-home && root.page == Page.camera: Gx470CameraView {
+            width: parent.width;
+            height: parent.height;
+            camera-found: root.camera-found;
+            no-camera: root.no-camera;
+            close => {
+                Gx470State.show-home = true;
+                root.page = Page.media;
+                root.page-chosen(Page.media);
+            }
+        }
+    }
+
+    LevelOverlay {
+        window-width: root.area-width;
+        x: root.area-left + (root.area-width - self.width) / 2;
+        y: root.area-top + 16px;
+    }
+    PhoneOverlay {
+        window-width: root.area-width;
+        x: root.area-left + root.area-width - self.width - 16px;
+        y: root.area-top + 16px;
+    }
+    if TouchCalibrationState.active: TouchCalibration {
+        width: root.width;
+        height: root.height;
+    }
+
+    Gx470ClimateDock {
+        x: root.content-left;
+        y: root.height - root.inset-bottom - root.gx470-dock-height;
+        width: root.content-width;
+        height: root.gx470-dock-height;
+        active-page: root.page;
+        phone: root.phone;
+        select-page(p) => {
+            Gx470State.show-home = false;
+            root.page = p;
+            root.page-chosen(p);
+        }
+        select-home => {
+            Gx470State.show-home = true;
+            root.page = Page.media;
+            root.page-chosen(Page.media);
+        }
+    }
+}
+
+export component SecondaryWindow inherits Window {
+    in property <bool> has-dashboard;
+    in property <ViewArea> view-area;
+    in property <string> window-title;
+    title: root.window-title;
+    in property <string> empty-label: "No content on this screen";
+    default-font-family: "Roboto";
+    background: root.has-dashboard ? transparent : #000000;
+
+    property <bool> banded: root.has-dashboard && DashState.enabled && DashState.strip;
+    changed banded => {
+        if !self.banded {
+            DashState.band({});
+        }
+    }
+
+    if root.has-dashboard: Dashboard {
+        width: root.width;
+        height: root.height;
+        view-area: root.view-area;
+    }
+    if !root.has-dashboard: Text {
+        x: root.view-area.left * 1phx + (root.width - (root.view-area.left + root.view-area.right) * 1phx - self.width) / 2;
+        y: root.view-area.top * 1phx + (root.height - (root.view-area.top + root.view-area.bottom) * 1phx - self.height) / 2;
+        text: root.empty-label;
+        color: #ffffff73;
+        font-size: 20px;
+    }
+}

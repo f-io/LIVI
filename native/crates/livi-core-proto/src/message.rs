@@ -213,6 +213,11 @@ pub enum Action {
         radio: Radio,
         on: bool,
     },
+    #[serde(rename_all = "camelCase")]
+    SetProjectionBottom {
+        bottom: u32,
+        collapsed: bool,
+    },
     Quit,
     Restart,
 }

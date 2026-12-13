@@ -12,7 +12,7 @@ use livi_aa_proto::{
 };
 
 use crate::codec::encode;
-use crate::config::{AaConfig, Geometry, Insets};
+use crate::config::{AaConfig, Geometry, Insets, content_area, scale_insets};
 use crate::log::{debug, hex};
 use livi_aa_proto::consts::ch;
 
@@ -223,13 +223,30 @@ fn video_configs(base: &VideoConfiguration, codecs: &[VideoCodec]) -> Vec<VideoC
         .collect()
 }
 
+pub fn main_ui_config(cfg: &AaConfig) -> UiConfig {
+    let main = Geometry::main(cfg);
+    let main_content = display_insets(scale_insets(
+        cfg.main_safe_area,
+        (cfg.display_width, cfg.display_height),
+        content_area(
+            (main.tier_width, main.tier_height),
+            (cfg.display_width, cfg.display_height),
+        ),
+    ));
+    UiConfig {
+        margins: Some(display_insets(main.inset)),
+        content_insets: Some(main_content),
+        stable_content_insets: Some(main_content),
+        ..Default::default()
+    }
+}
+
 pub fn build(cfg: &AaConfig) -> Discovery {
     let v_w = cfg.video_width.unwrap_or(1280);
     let dpi = cfg.video_dpi.unwrap_or(140);
     let v_res = resolution(v_w);
     let v_fps = frame_rate(cfg.video_fps.unwrap_or(30));
     let main = Geometry::main(cfg);
-    let main_content = display_insets(cfg.main_safe_area);
 
     let mut channels = Vec::new();
 
@@ -240,12 +257,7 @@ pub fn build(cfg: &AaConfig) -> Discovery {
         margin_height: Some(main.height_margin),
         density_dpi: Some(dpi),
         pixel_aspect_ratio_e4: Some(cfg.pixel_aspect_ratio_e4.unwrap_or(10000)),
-        ui_config: Some(UiConfig {
-            margins: Some(display_insets(main.inset)),
-            content_insets: Some(main_content),
-            stable_content_insets: Some(main_content),
-            ..Default::default()
-        }),
+        ui_config: Some(main_ui_config(cfg)),
         ..Default::default()
     };
     let codec = VideoCodec::for_display(cfg);
@@ -276,7 +288,11 @@ pub fn build(cfg: &AaConfig) -> Discovery {
             _ => v_fps,
         };
         let geometry = Geometry::new(tier, (c_w, c_h), cfg.cluster_view_area);
-        let content = display_insets(cfg.cluster_safe_area);
+        let content = display_insets(scale_insets(
+            cfg.cluster_safe_area,
+            (c_w, c_h),
+            content_area(tier, (c_w, c_h)),
+        ));
         let base = VideoConfiguration {
             codec_resolution: Some(cluster_res as i32),
             frame_rate: Some(cluster_fps as i32),

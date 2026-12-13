@@ -319,9 +319,25 @@ pub struct Geometry {
     pub inset: Insets,
 }
 
+pub fn scale_insets(insets: Insets, screen: (u32, u32), content: (f64, f64)) -> Insets {
+    if screen.0 == 0 || screen.1 == 0 {
+        return insets;
+    }
+    let sx = content.0 / f64::from(screen.0);
+    let sy = content.1 / f64::from(screen.1);
+    Insets {
+        top: round_half_up(f64::from(insets.top) * sy) as u32,
+        bottom: round_half_up(f64::from(insets.bottom) * sy) as u32,
+        left: round_half_up(f64::from(insets.left) * sx) as u32,
+        right: round_half_up(f64::from(insets.right) * sx) as u32,
+    }
+}
+
 impl Geometry {
     pub fn new(tier: (u32, u32), screen: (u32, u32), view: Insets) -> Self {
         let (wm, hm) = aspect_margins(screen, tier);
+        let content = content_area(tier, screen);
+        let view = scale_insets(view, screen, content);
         Self {
             tier_width: tier.0,
             tier_height: tier.1,
@@ -415,6 +431,24 @@ pub(crate) mod tests {
             }
         );
         assert_eq!(g.touch_size(), (1913, 717));
+    }
+
+    #[test]
+    fn portrait_view_area_scales_to_aa_tier() {
+        let view = Insets {
+            top: 0,
+            bottom: 448,
+            left: 0,
+            right: 0,
+        };
+        let h264 = Geometry::new((1920, 1080), (1080, 1920), view);
+        assert_eq!(h264.inset.top, 0);
+        assert_eq!(h264.inset.bottom, 252);
+        assert_eq!(h264.touch_size(), (608, 828));
+
+        let hevc = Geometry::new((3840, 2160), (1080, 1920), view);
+        assert_eq!(hevc.inset.top, 0);
+        assert_eq!(hevc.inset.bottom, 504);
     }
 
     #[test]

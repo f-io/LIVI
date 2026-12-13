@@ -202,6 +202,7 @@ pub enum StackCmd {
     VideoAllowed(bool),
     Keyframe,
     ClusterActive(bool),
+    ViewArea(u64),
     VideoActive(bool),
     AudioActive(bool),
     StreamVolume {
@@ -320,6 +321,7 @@ struct Conn<M: Media> {
     codec_emitted: bool,
     cluster_codec_emitted: bool,
     main_stream_ready: bool,
+    view_area: u64,
     audio: Vec<AudioStreamState>,
     iap_tunnel: Option<IapTunnel>,
     iap_out: Option<mpsc::Receiver<Vec<u8>>>,
@@ -592,6 +594,7 @@ pub async fn run<M: Media>(
         codec_emitted: false,
         cluster_codec_emitted: false,
         main_stream_ready: false,
+        view_area: 0,
         audio: Vec::new(),
         iap_tunnel: None,
         iap_out: None,

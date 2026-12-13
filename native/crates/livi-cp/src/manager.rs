@@ -156,6 +156,7 @@ pub enum CpCmd {
     LimitedUi(bool),
     VideoAllowed(bool),
     ClusterActive(bool),
+    ViewArea(u64),
     Climate(Climate),
     Notification(Option<crate::vehicle_state::Notice>),
     Gauges(Gauges),
@@ -247,6 +248,7 @@ struct Manager<M: Media> {
     night_modes: Option<[bool; 4]>,
     notices: Notices,
     cluster_stream_active: bool,
+    view_area: u64,
     video_allowed: bool,
     radio: Option<Box<Radio>>,
 }
@@ -291,6 +293,7 @@ async fn run<M: Media>(
         night_modes: None,
         notices: Notices::default(),
         cluster_stream_active: true,
+        view_area: 0,
         video_allowed: true,
         radio: None,
     };
@@ -374,6 +377,9 @@ impl<M: Media> Manager<M> {
             session.night_modes(modes);
         }
         session.send(StackCmd::ClusterActive(self.cluster_stream_active));
+        if self.view_area != 0 {
+            session.send(StackCmd::ViewArea(self.view_area));
+        }
         if !self.notices.history.is_empty() {
             session.send(StackCmd::History(self.notices.history.clone()));
         }
@@ -995,6 +1001,12 @@ impl<M: Media> Manager<M> {
                 self.cluster_stream_active = active;
                 for s in self.sessions.values() {
                     s.send(StackCmd::ClusterActive(active));
+                }
+            }
+            CpCmd::ViewArea(index) => {
+                self.view_area = index.min(1);
+                for s in self.sessions.values() {
+                    s.send(StackCmd::ViewArea(self.view_area));
                 }
             }
             CpCmd::Climate(climate) => {

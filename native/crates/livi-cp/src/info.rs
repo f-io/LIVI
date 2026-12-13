@@ -55,6 +55,8 @@ pub struct DisplayConfig {
     pub fps: Option<i64>,
     pub primary_input_device: Option<i64>,
     pub view_area: Option<Insets>,
+    pub alt_view_area: Option<Insets>,
+    pub initial_view_area: u64,
     pub safe_area: Option<Insets>,
     pub safe_area_draw_outside: Option<bool>,
     pub status_bar_edge: Option<u64>,
@@ -238,8 +240,8 @@ fn audio_formats(entertainment_rate: u32) -> Value {
     ])
 }
 
-fn area(d: &DisplayConfig) -> Option<Value> {
-    let va = d.view_area?;
+fn area(d: &DisplayConfig, view_area: Option<Insets>) -> Option<Value> {
+    let va = view_area?;
     let (w, h) = (d.width_pixels, d.height_pixels);
     let mut view = vec![
         ("widthPixels".to_string(), num(w - va.left - va.right)),
@@ -311,9 +313,17 @@ fn display(d: &DisplayConfig, kind: u64, uuid: &str, setting: u64) -> Value {
         ("mapAppearanceMode".to_string(), appearance(d.map_night)),
         ("mapAppearanceSetting".to_string(), Value::Int(setting)),
     ];
-    if let Some(view) = area(d) {
-        entry.push(("viewAreas".to_string(), Value::Array(vec![view])));
-        entry.push(("initialViewArea".to_string(), Value::Int(0)));
+    if let Some(view) = area(d, d.view_area) {
+        let mut areas = vec![view];
+        let mut initial = 0;
+        if d.alt_view_area != d.view_area
+            && let Some(alt) = area(d, d.alt_view_area)
+        {
+            areas.push(alt);
+            initial = d.initial_view_area.min(1);
+        }
+        entry.push(("viewAreas".to_string(), Value::Array(areas)));
+        entry.push(("initialViewArea".to_string(), Value::Int(initial)));
     }
     if let Some(url) = d.initial_url.as_deref().filter(|u| !u.is_empty()) {
         entry.push(("initialURL".to_string(), Value::String(url.into())));
@@ -977,5 +987,31 @@ pub(crate) mod tests {
             .and_then(Value::as_array)
             .unwrap();
         assert_eq!(states[1].get("speechMode"), Some(&Value::Real(-1.0)));
+    }
+
+    #[test]
+    fn alt_view_area_advertises_two_view_areas() {
+        let mut cfg = sample();
+        cfg.main.width_pixels = 1080;
+        cfg.main.height_pixels = 1920;
+        cfg.main.view_area = Some(Insets {
+            top: 0,
+            bottom: 448,
+            left: 0,
+            right: 0,
+        });
+        cfg.main.alt_view_area = Some(Insets {
+            top: 0,
+            bottom: 88,
+            left: 0,
+            right: 0,
+        });
+        let info = build(&cfg);
+        let main = &info.get("displays").and_then(Value::as_array).unwrap()[0];
+        let areas = main.get("viewAreas").and_then(Value::as_array).unwrap();
+        assert_eq!(areas.len(), 2);
+        assert_eq!(areas[0].get("heightPixels"), Some(&Value::Int(1472)));
+        assert_eq!(areas[1].get("heightPixels"), Some(&Value::Int(1832)));
+        assert_eq!(main.get("initialViewArea"), Some(&Value::Int(0)));
     }
 }

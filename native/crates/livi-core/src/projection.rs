@@ -479,6 +479,7 @@ pub enum UiCommand {
     SelectDevice(String),
     ForgetDevice(String),
     CameraFound(bool),
+    ProjectionBottom { bottom: u32, collapsed: bool },
     OpenApp(String),
     PressKey(String),
 }
@@ -797,6 +798,10 @@ impl Projection {
                     UiCommand::SelectDevice(id) => self.select_device(&id),
                     UiCommand::ForgetDevice(id) => self.forget_device(&id),
                     UiCommand::CameraFound(found) => self.camera_found(found),
+                    UiCommand::ProjectionBottom { bottom, collapsed } => {
+                        self.aa.send(AaCmd::MainViewBottom(bottom));
+                        self.cp.send(CpCmd::ViewArea(u64::from(collapsed)));
+                    }
                     UiCommand::OpenApp(target) => self.open_app(&target),
                     UiCommand::PressKey(binding) => self.press_named(&binding),
                 },

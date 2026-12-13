@@ -457,6 +457,24 @@ pub fn stack_config(
                     cfg.projection_view_area_left,
                     cfg.projection_view_area_right,
                 ),
+                alt_view_area: {
+                    let collapsed_bottom =
+                        (((f64::from(cfg.projection_view_area_bottom) * 44.0 / 224.0).ceil()
+                            as u32)
+                            + 1)
+                            & !1;
+                    (cfg.projection_view_area_bottom > collapsed_bottom)
+                        .then(|| {
+                            insets(
+                                cfg.projection_view_area_top,
+                                collapsed_bottom,
+                                cfg.projection_view_area_left,
+                                cfg.projection_view_area_right,
+                            )
+                        })
+                        .flatten()
+                },
+                initial_view_area: 0,
                 safe_area: insets(
                     cfg.projection_safe_area_top,
                     cfg.projection_safe_area_bottom,
