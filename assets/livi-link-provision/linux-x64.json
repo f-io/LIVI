@@ -1,7 +1,7 @@
 {
-  "version": "10.8.0",
-  "build": "1420649",
+  "version": "11.0.0",
+  "build": "72cd8bc",
   "file": "livi-link-provision-linux-x64",
-  "size": 47011296,
-  "sha256": "fee2c397ef244b4690872e56164c6e1d35532cee6d64a6f490b1f026728d4cd0"
+  "size": 43843704,
+  "sha256": "1be1463eadc270552f3a365abbceb67929e18a78d38031da5e68dc27b812ea35"
 }
