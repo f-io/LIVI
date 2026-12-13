@@ -1,9 +1,14 @@
 name: gstreamer assets
-run-name: "gstreamer-assets → ${{ github.ref_name }}"
+run-name: "gstreamer-assets → ${{ inputs.branch }}"
 
 on:
   workflow_dispatch:
     inputs:
+      branch:
+        description: "Branch to build and commit to"
+        required: true
+        type: string
+        default: dev
       macos_arm64:
         description: "Build macOS arm64 bundle"
         type: boolean
@@ -81,6 +86,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
 
       # ----------------------------
       # macOS arm64
@@ -471,7 +478,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.ref }}
+          ref: ${{ inputs.branch }}
 
       - name: Download artifacts
         uses: actions/download-artifact@v8
@@ -565,12 +572,12 @@ jobs:
           echo "changed=${changed}" >> "$GITHUB_OUTPUT"
 
       - name: Push gstreamer badge
-        if: steps.commit_assets.outputs.changed == 'true' && steps.meta.outputs.version != '' && (github.ref_name == 'main' || github.ref_name == 'dev')
+        if: steps.commit_assets.outputs.changed == 'true' && steps.meta.outputs.version != '' && (inputs.branch == 'main' || inputs.branch == 'dev')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          BRANCH_NAME: ${{ github.ref_name }}
+          BRANCH_NAME: ${{ inputs.branch }}
           GSTREAMER_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
