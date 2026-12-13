@@ -11,6 +11,8 @@ use objc2_media_player::{
     MPRemoteCommandEvent, MPRemoteCommandHandlerStatus,
 };
 
+const IO_BUFFER_SECS: f64 = 0.005;
+
 pub fn start() {
     activate();
     commands();
@@ -25,7 +27,15 @@ fn activate() {
         if let Some(category) = AVAudioSessionCategoryPlayback {
             let _ = session.setCategory_error(category);
         }
+        if let Err(e) = session.setPreferredIOBufferDuration_error(IO_BUFFER_SECS) {
+            eprintln!("[audio] no shorter io buffer: {e}");
+        }
         let _ = session.setActive_error(true);
+        println!(
+            "[audio] io buffer {:.1} ms, output latency {:.1} ms",
+            session.IOBufferDuration() * 1000.0,
+            session.outputLatency() * 1000.0
+        );
     }
 }
 
