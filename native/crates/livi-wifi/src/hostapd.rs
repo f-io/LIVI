@@ -12,7 +12,7 @@ use std::time::Duration;
 pub const CTRL_DIR: &str = "/tmp/livi/hostapd";
 const LEAVING: u16 = 3;
 const REPLY: Duration = Duration::from_secs(2);
-const QUIET: Duration = Duration::from_secs(5);
+const QUIET: Duration = Duration::from_secs(2);
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -127,6 +127,10 @@ fn first_mac(reply: &str) -> Option<String> {
 
 pub fn ctrl(iface: &str) -> PathBuf {
     Path::new(CTRL_DIR).join(iface)
+}
+
+pub fn on_air(iface: &str) -> bool {
+    ctrl(iface).exists()
 }
 
 pub fn status(ctrl: &Path) -> io::Result<String> {

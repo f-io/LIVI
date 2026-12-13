@@ -44,6 +44,28 @@ pub fn notice_loss(stream: &TcpStream, give_up: Option<Duration>) -> io::Result<
     failed.map_or(Ok(()), Err)
 }
 
+#[cfg(target_os = "linux")]
+pub fn closed(stream: &TcpStream) -> bool {
+    use std::os::fd::AsRawFd;
+
+    let mut byte = 0u8;
+    // SAFETY: stream's fd is open for the call and byte takes the one byte asked for.
+    let n = unsafe {
+        libc::recv(
+            stream.as_raw_fd(),
+            (&raw mut byte).cast(),
+            1,
+            libc::MSG_PEEK | libc::MSG_DONTWAIT,
+        )
+    };
+    n == 0
+        || n < 0
+            && !matches!(
+                io::Error::last_os_error().kind(),
+                io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+            )
+}
+
 pub fn frame(pkt: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(2 + pkt.len());
     out.extend_from_slice(&(pkt.len() as u16).to_be_bytes());
@@ -68,6 +90,26 @@ pub fn receive(input: &mut impl Read, buf: &mut [u8; PACKET_MAX]) -> io::Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_peer_that_closed_is_noticed_though_writes_still_go_out() {
+        use std::io::Write;
+
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let host = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut here, _) = listener.accept().unwrap();
+        assert!(!closed(&here));
+        (&host).write_all(b"x").unwrap();
+        here.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        here.read_exact(&mut [0u8]).unwrap();
+        assert!(!closed(&here));
+
+        host.shutdown(std::net::Shutdown::Write).unwrap();
+        assert_eq!(here.read(&mut [0u8]).unwrap(), 0);
+        assert!(here.write_all(b"\n").is_ok());
+        assert!(closed(&here));
+    }
 
     #[test]
     fn a_packet_comes_back_as_it_was_framed() {

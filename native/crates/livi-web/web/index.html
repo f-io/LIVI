@@ -82,6 +82,7 @@
       <dt>Clients</dt><dd id="wifi-clients">loading…</dd>
       <dt>Link &#8595;</dt><dd id="wifi-down">&mdash;</dd>
       <dt>Link &#8593;</dt><dd id="wifi-up">&mdash;</dd>
+      <dt>State</dt><dd id="wifi-state">loading…</dd>
     </dl>
   </div>
 
@@ -164,6 +165,7 @@ async function tick() {
     if (r.ok) {
       const w = await r.json();
       document.getElementById('wifi-ssid').textContent = w.ssid || '—';
+      document.getElementById('wifi-state').textContent = w.state || '—';
       document.getElementById('wifi-mac').textContent = w.mac || '—';
       document.getElementById('wifi-band').textContent = w.band || '—';
       document.getElementById('wifi-ch').textContent = w.channel || '—';

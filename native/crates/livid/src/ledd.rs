@@ -170,7 +170,10 @@ struct State {
 impl State {
     fn read(wifi_client: bool) -> Self {
         Self {
-            wifi: Wifi::of(radio::enabled(Radio::Wifi), wifi_client),
+            wifi: Wifi::of(
+                radio::enabled(Radio::Wifi) && hostapd::on_air("wlan0"),
+                wifi_client,
+            ),
             bt: Bt::of(
                 radio::enabled(Radio::Bt),
                 exists("bt-connected"),

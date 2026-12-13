@@ -9,9 +9,11 @@ use std::time::Duration;
 
 use livi_link_ap::server::{Ap, serve};
 use livi_net::port::CONTROL;
+use livi_net::tunnel;
 
 const LOG: &str = "/tmp/livi/hostapd.log";
 const IDLE: Duration = Duration::from_secs(5);
+const GIVE_UP: Duration = Duration::from_secs(3);
 
 pub fn run(_args: Vec<String>) -> i32 {
     let listener = match TcpListener::bind(("0.0.0.0", CONTROL)) {
@@ -43,7 +45,13 @@ pub fn run(_args: Vec<String>) -> i32 {
         let ap = ap.clone();
         std::thread::spawn(move || {
             let _ = stream.set_read_timeout(Some(IDLE));
-            serve(&mut stream, &ap);
+            if let Err(e) = tunnel::notice_loss(&stream, Some(GIVE_UP)) {
+                eprintln!("[wifid] connection timeout: {e}");
+            }
+            let Ok(host) = stream.try_clone() else {
+                return;
+            };
+            serve(&mut stream, &ap, || tunnel::closed(&host));
         });
     }
     0

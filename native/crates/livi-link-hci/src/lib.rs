@@ -19,7 +19,12 @@ pub fn probe() -> std::process::ExitCode {
     std::process::ExitCode::FAILURE
 }
 
+#[cfg(not(target_os = "linux"))]
+pub fn reset() -> Result<(), String> {
+    Err("linux only".into())
+}
+
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{probe, run};
+pub use linux::{probe, reset, run};

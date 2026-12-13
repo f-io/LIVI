@@ -59,7 +59,7 @@ bt_off() {
         pidof livi-btd >/dev/null || break
         sleep 0.1
     done
-    rm -f /tmp/livi/led/bt-paging /tmp/livi/led/bt-connected
+    rm -f /tmp/livi/led/bt-paging /tmp/livi/led/bt-connected /tmp/livi/led/bt-host
     if pidof livi-btd >/dev/null; then
         echo '[livi] btd would not stop' >&2
         return 1
@@ -87,10 +87,7 @@ boot() {
             echo '[livi] wlan0 present'
             keep_mac
             ifconfig wlan0 up
-            # The AP comes up through wifid, the same path a host takes.
-            sleep 0.3
-            (echo on; sleep 0.05; echo save) | nc 127.0.0.1 5001 >/dev/null 2>&1 ||
-                hostapd -B /tmp/livi/hostapd.conf.saved >/tmp/livi/hostapd.log 2>&1
+            # The AP comes up through wifid, once a host asks for it.
         else
             echo '[livi] wlan0 did not appear within 10s'
         fi

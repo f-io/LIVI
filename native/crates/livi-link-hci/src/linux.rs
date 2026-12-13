@@ -15,6 +15,8 @@ use livi_net::port::HCI;
 use livi_net::tunnel::{self, PACKET_MAX};
 const BTPROTO_HCI: libc::c_int = 1;
 const HCI_CHANNEL_USER: u16 = 1;
+const RESET: [u8; 4] = [0x01, 0x03, 0x0c, 0x00];
+const RESET_WAIT_MS: i32 = 2000;
 const DEV: u16 = 0;
 const IFACE: &str = "hci0";
 const HCI_EVT_PKT: u8 = 0x04;
@@ -86,6 +88,9 @@ pub fn run() -> ExitCode {
                     continue;
                 }
                 println!("[btd] host gone, giving {IFACE} back");
+                if let Err(e) = reset() {
+                    eprintln!("[btd] {IFACE} reset: {e}");
+                }
             }
             Err(e) => eprintln!("[btd] {IFACE}: {e}"),
         }
@@ -105,6 +110,16 @@ fn await_controller() -> bool {
         std::thread::sleep(CONTROLLER_POLL);
     }
     false
+}
+
+pub fn reset() -> Result<(), String> {
+    crate::hci::down(DEV).map_err(|e| format!("down: {e}"))?;
+    let mut dev = File::from(claim()?);
+    dev.write_all(&RESET).map_err(|e| e.to_string())?;
+    if !readable(dev.as_raw_fd(), RESET_WAIT_MS) {
+        return Err("no answer".into());
+    }
+    Ok(())
 }
 
 fn claim() -> Result<OwnedFd, String> {
@@ -145,6 +160,7 @@ fn pump(dev: File, stream: TcpStream) {
         eprintln!("[btd] cannot split the tunnel");
         return;
     };
+    led_signal(livi_base::run::LED_BT_HOST, true);
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
     let up = std::thread::spawn(move || out_bound(reader, out, &flag));
@@ -154,6 +170,7 @@ fn pump(dev: File, stream: TcpStream) {
     let _ = up.join();
     led_signal("bt-connected", false);
     led_signal("bt-paging", false);
+    led_signal(livi_base::run::LED_BT_HOST, false);
 }
 
 fn out_bound(dev: File, mut out: TcpStream, stop: &AtomicBool) {
