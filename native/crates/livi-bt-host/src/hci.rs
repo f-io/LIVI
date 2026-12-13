@@ -33,6 +33,8 @@ pub const WRITE_SIMPLE_PAIRING_MODE: u16 = 0x0c56;
 pub const READ_BUFFER_SIZE: u16 = 0x1005;
 pub const READ_BD_ADDR: u16 = 0x1009;
 
+pub const KEY_MISSING: u8 = 0x06;
+
 pub const START: u8 = 0x02;
 pub const CONTINUING: u8 = 0x01;
 

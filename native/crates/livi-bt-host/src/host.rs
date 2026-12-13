@@ -186,6 +186,8 @@ struct State {
     keys: Keys,
     offered: HashSet<Service>,
     asking: HashMap<Addr, u32>,
+    pairing: HashSet<Addr>,
+    forgotten: HashSet<Addr>,
 }
 
 impl State {
@@ -443,6 +445,7 @@ impl Shared {
                 reason,
             } => {
                 if let Some(mut link) = st.links.remove(&handle) {
+                    st.pairing.remove(&link.addr);
                     st.acl_free = (st.acl_free + link.in_flight).min(st.acl_max);
                     st.acl.retain(|(h, _)| *h != handle);
                     link.close();
@@ -461,7 +464,14 @@ impl Shared {
             Event::AuthenticationComplete { status, handle } => {
                 if let Some(link) = st.links.get_mut(&handle) {
                     link.auth = Some(status);
-                    if status != 0 {
+                    if status == hci::KEY_MISSING && st.keys.get(&link.addr).is_some() {
+                        println!(
+                            "[bt] {} no longer knows its pairing, dropping the key",
+                            text(&link.addr)
+                        );
+                        st.keys.forget(&link.addr);
+                        st.forgotten.insert(link.addr);
+                    } else if status != 0 {
                         println!(
                             "[bt] {} did not authenticate: {}",
                             text(&link.addr),
@@ -495,11 +505,13 @@ impl Shared {
             },
             Event::LinkKeyNotification { addr, key, kind } => {
                 st.keys.put(addr, key, kind);
+                st.forgotten.remove(&addr);
                 println!("[bt] bonded with {}", text(&addr));
                 drop(guard);
                 self.notice(Notice::Bonded(addr));
             }
             Event::IoCapabilityRequest(addr) => {
+                st.pairing.insert(addr);
                 st.command(
                     hci::IO_CAPABILITY_REPLY,
                     &[&addr[..], &IO_CAPABILITY].concat(),
@@ -524,12 +536,15 @@ impl Shared {
                     });
                 }
             }
-            Event::SimplePairingComplete { status, addr } if status != 0 => {
-                println!(
-                    "[bt] pairing with {} failed: {}",
-                    text(&addr),
-                    hci::reason(status)
-                );
+            Event::SimplePairingComplete { status, addr } => {
+                st.pairing.remove(&addr);
+                if status != 0 {
+                    println!(
+                        "[bt] pairing with {} failed: {}",
+                        text(&addr),
+                        hci::reason(status)
+                    );
+                }
             }
             Event::SyncConnectionComplete(sync) => {
                 if sync.status != 0 {
@@ -978,6 +993,8 @@ impl Stack {
                 keys: Keys::load(cfg.keys),
                 offered: HashSet::new(),
                 asking: HashMap::new(),
+                pairing: HashSet::new(),
+                forgotten: HashSet::new(),
             }),
             changed: Condvar::new(),
             outlets: Mutex::new(Some(Outlets {
@@ -1143,6 +1160,14 @@ impl Stack {
 
     pub fn connected(&self, peer: &Addr) -> bool {
         self.shared.state().handle_of(peer).is_some()
+    }
+
+    pub fn forgotten(&self, peer: &Addr) -> bool {
+        self.shared.state().forgotten.contains(peer)
+    }
+
+    pub fn pairing(&self, peer: &Addr) -> bool {
+        self.shared.state().pairing.contains(peer)
     }
 
     pub fn in_use(&self, peer: &Addr) -> bool {

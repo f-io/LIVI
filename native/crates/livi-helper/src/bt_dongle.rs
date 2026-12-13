@@ -340,9 +340,15 @@ impl Paging for Pager {
     async fn link(&self, mac: &str) -> Link {
         match hci::parse_addr(mac) {
             Some(addr) if self.stack.connected(&addr) => Link::Up,
+            Some(addr) if self.stack.forgotten(&addr) => Link::Unknown,
             Some(_) => Link::Down,
             None => Link::Unknown,
         }
+    }
+
+    async fn pairing(&self, mac: &str) -> bool {
+        hci::parse_addr(mac)
+            .is_some_and(|addr| self.stack.pairing(&addr) || self.stack.forgotten(&addr))
     }
 
     async fn poke(&self, mac: &str, wake: Option<&str>) {
