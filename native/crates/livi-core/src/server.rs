@@ -66,6 +66,7 @@ pub struct Core {
     pub quit_asked: AtomicBool,
     pub ui_path: watch::Sender<String>,
     pub open_page: broadcast::Sender<String>,
+    #[cfg(feature = "kuksa")]
     pub to_car: broadcast::Sender<livi_kuksa::Wish>,
     pub relaunch: std::sync::Mutex<Option<PathBuf>>,
     pub wifi_asks: std::sync::OnceLock<
@@ -101,6 +102,7 @@ impl Core {
             wifi_asks: std::sync::OnceLock::new(),
             ui_path: watch::channel(String::new()).0,
             open_page: broadcast::channel(8).0,
+            #[cfg(feature = "kuksa")]
             to_car: broadcast::channel(64).0,
             asks,
             uid,

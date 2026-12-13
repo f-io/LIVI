@@ -384,6 +384,12 @@ impl Api {
         changed
     }
 
+    #[cfg(not(feature = "kuksa"))]
+    async fn wish(&mut self, patch: &Value) {
+        self.push(patch).await;
+    }
+
+    #[cfg(feature = "kuksa")]
     async fn wish(&mut self, patch: &Value) {
         let before: Snapshot = patch
             .as_object()
@@ -395,6 +401,7 @@ impl Api {
         self.to_car(&changed, before);
     }
 
+    #[cfg(feature = "kuksa")]
     fn to_car(&self, changed: &Snapshot, before: Snapshot) {
         let wished: Map<String, Value> = changed
             .iter()
@@ -1094,6 +1101,7 @@ pub(crate) mod tests {
         );
     }
 
+    #[cfg(feature = "kuksa")]
     #[tokio::test]
     async fn a_wish_goes_to_the_car_only_when_it_changes_something() {
         let dir = TempDir::new();
