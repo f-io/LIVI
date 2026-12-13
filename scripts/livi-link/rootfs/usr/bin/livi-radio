@@ -9,6 +9,7 @@
 . /etc/livi/board.sh
 CONF=/tmp/livi/radio.conf
 MAC=/tmp/livi/wlan-mac
+NO_MAC=00:00:00:00:00:00
 
 enabled() {
     ! grep -qx "$1=off" "$CONF" 2>/dev/null
@@ -19,13 +20,14 @@ enabled() {
 keep_mac() {
     [ -e /sys/class/net/wlan0 ] || return 0
     now=$(cat /sys/class/net/wlan0/address)
-    if [ -s "$MAC" ]; then
-        want=$(cat "$MAC")
-        [ "$want" = "$now" ] || ifconfig wlan0 hw ether "$want"
-    else
-        echo "$now" > "$MAC" && /usr/bin/livid config save >/dev/null 2>&1
-        echo "[livi] wlan0 keeps $now"
+    want=$(cat "$MAC" 2>/dev/null)
+    if [ "${want:-$NO_MAC}" = "$NO_MAC" ]; then
+        want=$now
+        [ "$now" = "$NO_MAC" ] && want=$(hexdump -n 5 -e '"02" 5/1 ":%02x"' /dev/urandom)
+        echo "$want" > "$MAC" && /usr/bin/livid config save >/dev/null 2>&1
+        echo "[livi] wlan0 keeps $want"
     fi
+    [ "$want" = "$now" ] || ifconfig wlan0 hw ether "$want"
 }
 
 driver() {

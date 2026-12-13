@@ -16,6 +16,8 @@ mkdir -p $home/.config/LIVI
 # A driver may make up part of wlan0's address on every boot, and the phone knows the car by it:
 # the first one is kept and set before wlan0 comes up. The hostname ends in it, so names never clash.
 mac=$home/.config/LIVI/wlan-mac
+no_mac=00:00:00:00:00:00
+grep -qx $no_mac $mac 2>/dev/null && rm $mac
 named() {
     hostname LIVI-$(cut -c13-14,16-17 $mac | tr a-f A-F)
 }
@@ -27,12 +29,15 @@ wifi() {
     done
     [ -e /sys/class/net/wlan0 ] || { echo '[livi] wlan0 did not appear within 10s'; return; }
     now=$(cat /sys/class/net/wlan0/address)
-    if [ -s $mac ]; then
-        [ "$(cat $mac)" = "$now" ] || ifconfig wlan0 hw ether "$(cat $mac)"
-    else
-        echo "$now" >$mac
+    if [ ! -s $mac ]; then
+        if [ "$now" = $no_mac ]; then
+            hexdump -n 5 -e '"02" 5/1 ":%02x"' /dev/urandom >$mac
+        else
+            echo "$now" >$mac
+        fi
         named
     fi
+    [ "$(cat $mac)" = "$now" ] || ifconfig wlan0 hw ether "$(cat $mac)"
     echo "[livi] wlan0 $(cat /sys/class/net/wlan0/address), $(hostname)"
 }
 # The first boot waits for the address, LIVI takes its name from the hostname.
