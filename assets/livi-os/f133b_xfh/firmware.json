@@ -1,7 +1,7 @@
 {
-  "version": "10.8.0",
-  "build": "00a509d",
+  "version": "11.0.0",
+  "build": "978c1d4",
   "file": "livi-os-f133.lfwb",
-  "size": 15777838,
-  "sha256": "8948f55183802f7abb48c18139bec13a53b2978a8b8075c3e1cc13fc09d67d53"
+  "size": 15437870,
+  "sha256": "3cf9dd77f56f959db617d007884200fd0b0b0df6b64436910bd47fa709167e60"
 }

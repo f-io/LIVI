@@ -9,7 +9,7 @@ name = "livi"
 path = "src/main.rs"
 
 [target.'cfg(livi_os)'.dependencies]
-livi-core = { path = "../livi-core", default-features = false }
+livi-core = { path = "../livi-core", default-features = false, features = ["video-files"] }
 livi-helperd.workspace = true
 livi-output.workspace = true
 livi-ui.workspace = true

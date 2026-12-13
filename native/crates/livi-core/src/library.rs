@@ -18,7 +18,9 @@ const DEPTH: usize = 6;
 const AUDIO: [&str; 10] = [
     "mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "aif", "aiff",
 ];
-#[cfg(feature = "video-files")]
+#[cfg(all(feature = "video-files", livi_os))]
+const VIDEO: [&str; 4] = ["mp4", "m4v", "mkv", "mov"];
+#[cfg(all(feature = "video-files", not(livi_os)))]
 const VIDEO: [&str; 6] = ["mp4", "m4v", "mkv", "webm", "mov", "avi"];
 #[cfg(not(feature = "video-files"))]
 const VIDEO: [&str; 0] = [];
