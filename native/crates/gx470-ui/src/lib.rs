@@ -7,15 +7,12 @@ mod app;
 #[path = "../../livi-ui/src/bundle.rs"]
 mod bundle;
 pub mod canbox;
-#[path = "../../livi-ui/src/clock.rs"]
 pub mod clock;
 #[cfg(not(in_process))]
 mod core_process;
 #[cfg(winit)]
 #[path = "../../livi-ui/src/cursor_ui.rs"]
 mod cursor_ui;
-#[path = "../../livi-ui/src/dashboard_ui.rs"]
-mod dashboard_ui;
 #[cfg(target_os = "macos")]
 #[path = "../../livi-ui/src/dock_ui.rs"]
 mod dock_ui;
@@ -24,7 +21,6 @@ mod dock_ui;
 mod evdev;
 #[path = "../../livi-ui/src/files_ui.rs"]
 mod files_ui;
-#[path = "../../livi-ui/src/follow.rs"]
 mod follow;
 #[path = "../../livi-ui/src/fonts.rs"]
 mod fonts;
@@ -38,7 +34,6 @@ mod icons;
 mod interaction_ui;
 #[path = "../../livi-ui/src/keyboard_ui.rs"]
 mod keyboard_ui;
-#[path = "../../livi-ui/src/keys_ui.rs"]
 mod keys_ui;
 #[cfg(not(in_process))]
 #[path = "../../livi-ui/src/log.rs"]
@@ -49,8 +44,6 @@ mod media;
 mod media_ui;
 #[path = "../../livi-ui/src/overlay_ui.rs"]
 mod overlay_ui;
-#[path = "../../livi-ui/src/secondary.rs"]
-mod secondary;
 mod settings_ui;
 #[cfg(target_os = "macos")]
 #[path = "../../livi-ui/src/shape_ui.rs"]
@@ -137,6 +130,20 @@ fn active_dock_bottom(ui: &AppWindow, open: bool) -> u32 {
     dock_view_area_bottom((logical.width, logical.height), (sw, sh), if open { 224.0 } else { 44.0 })
 }
 
+fn mask_data(mask: Option<livi_ui_model::mask::Mask>) -> MaskData {
+    let m = mask.unwrap_or_default();
+    let int = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
+    MaskData {
+        shown: mask.is_some(),
+        width: int(m.width),
+        height: int(m.height),
+        top: int(m.top),
+        bottom: int(m.bottom),
+        left: int(m.left),
+        right: int(m.right),
+    }
+}
+
 fn apply_main_mask(ui: &AppWindow, mask: Option<livi_ui_model::mask::Mask>) {
     LAST_MAIN_MASK.set(mask);
     let adjusted = mask.map(|mut m| {
@@ -145,7 +152,7 @@ fn apply_main_mask(ui: &AppWindow, mask: Option<livi_ui_model::mask::Mask>) {
         }
         m
     });
-    ui.set_main_mask(dashboard_ui::mask_data(adjusted));
+    ui.set_main_mask(mask_data(adjusted));
 }
 
 fn sync_dock_view_area(ui: &AppWindow) {
@@ -197,23 +204,7 @@ pub fn file_picked(path: &std::path::Path) {
     settings_ui::file_picked(&weak, &client, path);
 }
 
-fn date_text_now() -> String {
-    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    // SAFETY: time accepts a null pointer and returns the current epoch seconds.
-    let now = unsafe { libc::time(std::ptr::null_mut()) };
-    // SAFETY: an all-zero tm is valid; localtime_r only writes into it.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    // SAFETY: now and tm are valid pointers for localtime_r.
-    unsafe { libc::localtime_r(&now, &mut tm) };
-    let wday = DAYS.get(tm.tm_wday as usize).copied().unwrap_or("Day");
-    let mon = MONTHS.get(tm.tm_mon as usize).copied().unwrap_or("Mon");
-    format!("{wday}, {mon} {}", tm.tm_mday)
-}
-
-pub(crate) fn apply_zoom(ui: &AppWindow) {
+fn apply_zoom(ui: &AppWindow) {
     let Some(base) = BASE_SCALE.get() else { return };
     let window = ui.window();
     let physical = window.size();
@@ -314,13 +305,18 @@ fn apply_look(ui: &AppWindow, look: Look) {
     ui.set_right_hand(look.right_hand);
     ui.set_stream_width(look.stream.0);
     ui.set_stream_height(look.stream.1);
-    let tabs: Vec<TabData> = look.tabs.iter().copied().map(tab).collect();
+    let tabs: Vec<TabData> = look
+        .tabs
+        .iter()
+        .copied()
+        .filter(|t| *t != Tab::Telemetry)
+        .map(tab)
+        .collect();
     if ui.get_page() != Page::Interaction && !tabs.iter().any(|t| t.page == ui.get_page()) {
         choose(ui, Page::Media);
     }
     ui.set_tabs(ModelRc::from(Rc::new(VecModel::from(tabs))));
     ui.set_projection_icon(tab(Tab::Projection).icon);
-    secondary::theme(ui);
     apply_language(ui, &look.language);
     if ZOOM.get() != look.zoom {
         ZOOM.set(look.zoom);
@@ -334,9 +330,7 @@ fn apply_look(ui: &AppWindow, look: Look) {
 
 fn apply_language(ui: &AppWindow, lang: &str) {
     settings_ui::set_language(lang);
-    secondary::set_texts();
     media_ui::set_texts(ui, settings_ui::tr);
-    dashboard_ui::set_texts(&ui.global::<DashState>(), settings_ui::tr);
     ui.set_no_camera(settings_ui::tr("camera.noCamera", "No camera found").into());
 }
 
@@ -358,23 +352,6 @@ fn apply(ui: &AppWindow, update: Update) {
         Update::Cd(c) => media_ui::apply_cd(ui, c),
         Update::Files(f) => media_ui::apply_files(ui, *f),
         Update::Sources(list) => media_ui::apply_sources(ui, list),
-        Update::Dash(d) => {
-            let before = dashboard_ui::map_shown(ui);
-            dashboard_ui::apply(ui, *d);
-            if ui.get_page() == Page::Telemetry && dashboard_ui::map_shown(ui) != before {
-                report_page(ui);
-            }
-        }
-        Update::DashOn(screen, d) => CLIENT.with_borrow(|c| {
-            if let Some(c) = c {
-                secondary::dash(c, screen, *d);
-            }
-        }),
-        Update::Secondary(list) => CLIENT.with_borrow(|c| {
-            if let Some(c) = c {
-                secondary::follow(ui, c, list);
-            }
-        }),
         Update::Front(front) => match (front, ui.get_page()) {
             (Front::Projection, Page::Interaction) => {
                 ui.global::<Gx470State>().set_show_home(false);
@@ -450,7 +427,6 @@ fn apply(ui: &AppWindow, update: Update) {
                     render_settings(ui);
                 }
                 fonts::relayout(ui.window());
-                secondary::relayout();
             }
         }
     }
@@ -478,7 +454,11 @@ fn open_path(ui: &AppWindow, path: &str) {
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     let page = match parts.first().copied() {
         None | Some("projection") => Page::Projection,
-        Some("telemetry") => Page::Telemetry,
+        Some("telemetry") => {
+            ui.global::<Gx470State>().set_show_home(true);
+            choose(ui, Page::Media);
+            return;
+        }
         Some("media") => Page::Media,
         Some("camera") => Page::Camera,
         Some("settings") => Page::Settings,
@@ -513,11 +493,7 @@ pub(crate) fn choose(ui: &AppWindow, page: Page) {
 fn reported(ui: &AppWindow, client: &Client, page: Page) {
     let (front, path) = match page {
         Page::Projection => (Front::Projection, Some("/".into())),
-        Page::Telemetry if dashboard_ui::map_shown(ui) => {
-            (Front::Cluster, Some("/telemetry".into()))
-        }
-        Page::Telemetry => (Front::Livi, Some("/telemetry".into())),
-        Page::Media => (Front::Livi, Some(media_ui::path(ui))),
+        Page::Telemetry | Page::Media => (Front::Livi, Some(media_ui::path(ui))),
         Page::Camera => (Front::Camera, Some("/camera".into())),
         Page::Settings => (Front::Livi, Some("/settings".into())),
         Page::Interaction => (Front::Livi, None),
@@ -588,13 +564,6 @@ pub(crate) fn attach_video(window: &slint::Window, screen: &str) -> bool {
         let _ = (window, screen);
         true
     }
-}
-
-pub(crate) fn detach_video(screen: &str) {
-    #[cfg(ui_video)]
-    livi_video_view::set_window(screen, 0);
-    #[cfg(not(ui_video))]
-    let _ = screen;
 }
 
 fn follow_core(weak: Weak<AppWindow>) -> impl FnMut(Event, &Mutex<Mirror>) + Send + 'static {
@@ -684,16 +653,6 @@ fn wire(ui: &AppWindow, client: &Client) {
     ui.on_spectrum_changed({
         let c = client.clone();
         move |on| c.spectrum(on)
-    });
-    dashboard_ui::wire(&ui.global::<DashState>(), client);
-    ui.global::<DashState>().on_band({
-        let weak = ui.as_weak();
-        let c = client.clone();
-        move |b| {
-            if let Some(ui) = weak.upgrade() {
-                dashboard_ui::band(&c, Screen::Main, ui.window(), b);
-            }
-        }
     });
     interaction_ui::wire(ui, client);
     ui.global::<Gx470State>().on_open_settings_path({
@@ -815,11 +774,10 @@ pub fn run(
     )?;
     ui.set_clock(clock::now_text().into());
     ui.global::<Gx470State>()
-        .set_date_text(date_text_now().into());
+        .set_date_text(clock::date_text().into());
     let preview = fixture.is_some();
     PREVIEW_MODE.set(preview);
     ui.global::<Gx470State>().set_preview_mode(preview);
-    clock::show(&ui.global::<DashState>());
 
     let mut _peer = None;
     let stream = if fixture.is_some() {
@@ -861,9 +819,7 @@ pub fn run(
             if let Some(ui) = weak.upgrade() {
                 ui.set_clock(clock::now_text().into());
                 ui.global::<Gx470State>()
-                    .set_date_text(date_text_now().into());
-                clock::show(&ui.global::<DashState>());
-                secondary::tick_clock();
+                    .set_date_text(clock::date_text().into());
             }
         }
     });
@@ -875,7 +831,6 @@ pub fn run(
         move || {
             if let Some(ui) = weak.upgrade() {
                 fullscreen::poll_main(ui.window(), &client);
-                secondary::poll_fullscreen(&client);
             }
         }
     });
@@ -918,7 +873,6 @@ pub fn run(
         let page = match page.as_str() {
             "projection" => Page::Projection,
             "settings" => Page::Settings,
-            "telemetry" => Page::Telemetry,
             "camera" => Page::Camera,
             _ => Page::Media,
         };

@@ -14,7 +14,6 @@ import { SpectrumState } from "../../livi-ui/ui/media_parts.slint";
 import { ProjectionPage, TouchPhase } from "../../livi-ui/ui/projection.slint";
 import { VideoControls, VideoHeld } from "../../livi-ui/ui/video_controls.slint";
 import { SettingsView, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData } from "../../livi-ui/ui/settings/view.slint";
-import { Band, Dashboard, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData } from "../../livi-ui/ui/dashboard.slint";
 import { LevelOverlay, PhoneOverlay, OverlayState } from "../../livi-ui/ui/overlays.slint";
 import { MaskData, ViewArea } from "../../livi-ui/ui/mask.slint";
 import { TouchCalibration, TouchCalibrationState } from "../../livi-ui/ui/touch_calibration.slint";
@@ -27,7 +26,7 @@ import { Gx470HomeView } from "gx470_home.slint";
 import { Gx470CameraView } from "gx470_camera.slint";
 import { Gx470ClimateDock } from "climate_dock.slint";
 
-export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SpectrumState, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData, MediaSource, MediaText, Press, DabState, StationData, SourceData, Band, DashState, GaugeData, CapData, TrailData, LabelData, LaneData, LaneArrowData, LampData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice, GxTheme, Gx470State }
+export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SpectrumState, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData, MediaSource, MediaText, Press, DabState, StationData, SourceData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice, GxTheme, Gx470State }
 
 export component AppWindow inherits Window {
     in-out property <Page> page: Page.media;
@@ -86,27 +85,7 @@ export component AppWindow inherits Window {
         && !(root.page == Page.media && root.local-video);
     property <length> header-height: root.show-header ? 34px : 0px;
 
-    public function wake-nav() {
-        DashState.dots-shown = true;
-        if (root.page == Page.telemetry && !root.showing-home) {
-            nav-timer.start();
-            nav-timer.restart();
-        } else {
-            nav-timer.stop();
-        }
-    }
-
-    nav-timer := Timer {
-        interval: 3s;
-        running: false;
-        triggered => {
-            self.stop();
-            DashState.dots-shown = false;
-        }
-    }
-    changed page => {
-        root.wake-nav();
-    }
+    public function wake-nav() {}
 
     title: "GX470 Headunit";
     default-font-family: "Roboto";
@@ -136,14 +115,6 @@ export component AppWindow inherits Window {
     init => {
         Ui.height = self.area-height;
         Ui.width = self.area-width;
-        root.wake-nav();
-    }
-
-    property <bool> banded: !root.showing-home && root.page == Page.telemetry && DashState.enabled && DashState.strip;
-    changed banded => {
-        if !self.banded {
-            DashState.band({});
-        }
     }
 
     // Slim GX470 Top Header Bar for subpages
@@ -164,8 +135,7 @@ export component AppWindow inherits Window {
             Text {
                 text: root.page == Page.projection ? "PROJECTION"
                     : (root.page == Page.media ? "MEDIA & RADIO"
-                    : (root.page == Page.telemetry ? "CLUSTER DASH"
-                    : "SETTINGS"));
+                    : "SETTINGS");
                 color: GxTheme.accent-amber;
                 font-size: 11px;
                 font-weight: 700;
@@ -206,15 +176,6 @@ export component AppWindow inherits Window {
                 }
             }
         }
-    }
-
-    // LIVI Instrument Cluster Dashboard
-    if !root.showing-home && root.page == Page.telemetry: Dashboard {
-        x: root.content-left;
-        y: root.content-top;
-        width: root.content-width;
-        height: root.content-height;
-        view-area: root.view-area;
     }
 
     // Main Content Area
@@ -379,35 +340,5 @@ export component AppWindow inherits Window {
             root.page = Page.media;
             root.page-chosen(Page.media);
         }
-    }
-}
-
-export component SecondaryWindow inherits Window {
-    in property <bool> has-dashboard;
-    in property <ViewArea> view-area;
-    in property <string> window-title;
-    title: root.window-title;
-    in property <string> empty-label: "No content on this screen";
-    default-font-family: "Roboto";
-    background: root.has-dashboard ? transparent : #000000;
-
-    property <bool> banded: root.has-dashboard && DashState.enabled && DashState.strip;
-    changed banded => {
-        if !self.banded {
-            DashState.band({});
-        }
-    }
-
-    if root.has-dashboard: Dashboard {
-        width: root.width;
-        height: root.height;
-        view-area: root.view-area;
-    }
-    if !root.has-dashboard: Text {
-        x: root.view-area.left * 1phx + (root.width - (root.view-area.left + root.view-area.right) * 1phx - self.width) / 2;
-        y: root.view-area.top * 1phx + (root.height - (root.view-area.top + root.view-area.bottom) * 1phx - self.height) / 2;
-        text: root.empty-label;
-        color: #ffffff73;
-        font-size: 20px;
     }
 }

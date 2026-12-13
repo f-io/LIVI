@@ -68,4 +68,17 @@ fn main() {
             ),
         );
     std::fs::write(out_dir.join("settings_ui_gen.rs"), patched).unwrap();
+
+    let keys_src = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
+        .join("../livi-ui/src/keys_ui.rs");
+    println!("cargo:rerun-if-changed={}", keys_src.display());
+    let keys_text = std::fs::read_to_string(&keys_src).unwrap();
+    let keys_patched = keys_text
+        .replace("DashState, ", "")
+        .replace("telemetry: page == Page::Telemetry,", "telemetry: false,")
+        .replace(
+            "first: if page == Page::Telemetry {\n            ui.global::<DashState>().get_page_index() <= 0\n        } else {\n            f.get_main_index() <= 0\n        },",
+            "first: f.get_main_index() <= 0,",
+        );
+    std::fs::write(out_dir.join("keys_ui_gen.rs"), keys_patched).unwrap();
 }

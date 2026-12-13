@@ -185,12 +185,6 @@ export component Gx470ClimateDock inherits Rectangle {
             }
             NavPill {
                 horizontal-stretch: 1;
-                label: "Dash";
-                active: !Gx470State.show-home && root.active-page == Page.telemetry;
-                clicked => { root.select-page(Page.telemetry); }
-            }
-            NavPill {
-                horizontal-stretch: 1;
                 label: "Cam";
                 active: !Gx470State.show-home && root.active-page == Page.camera;
                 clicked => { root.select-page(Page.camera); }
