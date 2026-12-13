@@ -118,19 +118,13 @@ pub async fn watch(wired: Wired) {
                 };
                 let serial = dev.serial.clone();
                 match open_carkit(&dev, &ctx.lockdown).await {
-                    Ok(channel) => match channel.into_stream() {
-                        Some(stream) => {
-                            println!(
-                                "[wired] {}: carkit channel up, starting iAP2",
-                                short(&serial)
-                            );
-                            run_wired_session(serial.clone(), stream, ncm, ctx, cancel).await;
-                        }
-                        None => {
-                            eprintln!("[wired] {}: carkit stream unavailable", short(&serial));
-                            drop(ncm);
-                        }
-                    },
+                    Ok(stream) => {
+                        println!(
+                            "[wired] {}: carkit channel up, starting iAP2",
+                            short(&serial)
+                        );
+                        run_wired_session(serial.clone(), stream, ncm, ctx, cancel).await;
+                    }
                     Err(e) => {
                         eprintln!("[wired] {}: carkit failed: {e}", short(&serial));
                         drop(ncm);

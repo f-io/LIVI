@@ -20,7 +20,7 @@ gstreamer-video = { workspace = true, features = ["v1_24"] }
 
 [target.'cfg(livi_os)'.dependencies]
 gstreamer-video = { workspace = true, features = ["v1_24"] }
-drm = "0.14.1"
+drm = "0.15.0"
 libc.workspace = true
 
 [features]

@@ -12,7 +12,6 @@ livi-session-io.workspace = true
 livi-wifi.workspace = true
 prost.workspace = true
 rustls.workspace = true
-rustls-pemfile = "2"
 serde_json.workspace = true
 socket2 = { workspace = true, features = ["all"] }
 tokio = { workspace = true, features = ["rt", "macros", "time", "sync", "io-util", "net"] }

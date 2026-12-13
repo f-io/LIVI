@@ -11,6 +11,7 @@ use std::sync::Arc;
 use rustls::client::ResolvesClientCert;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, WebPkiSupportedAlgorithms, aws_lc_rs};
+use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::sign::CertifiedKey;
 use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureScheme};
@@ -85,14 +86,12 @@ impl ServerCertVerifier for AcceptAny {
 }
 
 pub fn hu_cert() -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), Error> {
-    let certs = rustls_pemfile::certs(&mut HU_CERT_PEM.as_bytes())
+    let certs = CertificateDer::pem_slice_iter(HU_CERT_PEM.as_bytes())
         .collect::<Result<Vec<_>, _>>()
-        .map_err(Error::Io)?;
-    let key = rustls_pemfile::rsa_private_keys(&mut HU_KEY_PEM.as_bytes())
-        .next()
-        .ok_or(Error::Cert("no key"))?
-        .map_err(Error::Io)?;
-    Ok((certs, PrivateKeyDer::Pkcs1(key)))
+        .map_err(|_| Error::Cert("bad cert"))?;
+    let key =
+        PrivateKeyDer::from_pem_slice(HU_KEY_PEM.as_bytes()).map_err(|_| Error::Cert("no key"))?;
+    Ok((certs, key))
 }
 
 pub fn hu_identity(provider: &CryptoProvider) -> Result<Arc<CertifiedKey>, Error> {
