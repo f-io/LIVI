@@ -105,6 +105,7 @@ EOF
       "-Dgst-full-elements=rtp:rtpmp4gdepay,rtpopusdepay,rtpopuspay;rtpmanager:rtpjitterbuffer;alsa:alsasink,alsasrc;audioparsers:aacparse,mpegaudioparse;video4linux2:v4l2src;playback:playbin3,uridecodebin3,urisourcebin,decodebin3,parsebin;id3demux:id3demux;isomp4:qtdemux" \
       -Dgst-full-device-providers=video4linux2:v4l2deviceprovider \
       -Dgstreamer:check=disabled -Dgstreamer:ptp-helper=disabled -Dgstreamer:libunwind=disabled -Dgstreamer:libdw=disabled \
+      -Dgstreamer:gst_debug=false -Dglib_debug=disabled -Dglib:glib_debug=disabled \
       -Dgst-plugins-base:app=enabled -Dgst-plugins-base:typefind=enabled -Dgst-plugins-base:playback=enabled \
       -Dgst-plugins-base:audioconvert=enabled -Dgst-plugins-base:audioresample=enabled \
       -Dgst-plugins-base:volume=enabled -Dgst-plugins-base:alsa=enabled -Dgst-plugins-base:opus=enabled \
