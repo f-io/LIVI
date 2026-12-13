@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-#[cfg(any(test, target_os = "linux"))]
-const LEAD_IN: u32 = 150;
+#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+pub(super) const LEAD_IN: u32 = 150;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Named {
@@ -24,7 +24,7 @@ pub struct Names {
     pub release: String,
 }
 
-#[cfg(any(test, target_os = "linux"))]
+#[cfg(any(test, target_os = "linux", target_os = "macos"))]
 pub fn disc_id(first: u8, last: u8, leadout: u32, starts: &[u32]) -> String {
     let mut text = format!("{first:02X}{last:02X}{:08X}", leadout + LEAD_IN);
     for i in 0..99 {

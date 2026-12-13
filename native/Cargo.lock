@@ -4445,6 +4445,7 @@ dependencies = [
  "livi-session-io",
  "livi-ui-model",
  "livi-wifi",
+ "plist",
  "rcgen",
  "reqwest",
  "rustls",

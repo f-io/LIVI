@@ -198,7 +198,7 @@ fn files(dir: &Path) -> Option<Disc> {
             dir.file_name().and_then(|n| n.to_str()).unwrap_or_default(),
             "Audio CD",
         ),
-        id: None,
+        id: toc_id(dir),
         tracks,
     })
 }
@@ -271,10 +271,35 @@ fn open_drive(_: &Path) -> Option<std::fs::File> {
     None
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(target_os = "macos")]
+fn toc_id(dir: &Path) -> Option<String> {
+    let toc = plist::Value::from_file(dir.join(".TOC.plist")).ok()?;
+    let sessions = toc.as_dictionary()?.get("Sessions")?.as_array()?;
+    let number = |v: &plist::Value, key: &str| {
+        u32::try_from(v.as_dictionary()?.get(key)?.as_unsigned_integer()?).ok()
+    };
+    let block = |v: &plist::Value, key: &str| number(v, key)?.checked_sub(super::names::LEAD_IN);
+    let mut entries = Vec::new();
+    for session in sessions {
+        for track in session.as_dictionary()?.get("Track Array")?.as_array()? {
+            let data = track.as_dictionary()?.get("Data")?.as_boolean()?;
+            entries.push((block(track, "Start Block")?, data));
+        }
+    }
+    entries.push((block(sessions.last()?, "Leadout Block")?, true));
+    let first = u8::try_from(number(sessions.first()?, "First Track")?).ok()?;
+    id_of(first, &entries)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn toc_id(_: &Path) -> Option<String> {
+    None
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const DATA_GAP: u32 = 11_400;
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn id_of(first: u8, entries: &[(u32, bool)]) -> Option<String> {
     let (leadout, tracks) = entries.split_last()?;
     let audio = tracks.iter().rposition(|t| !t.1)?;
@@ -512,6 +537,40 @@ mod tests {
         let pcm = disc.reader(1, 0).unwrap().next().unwrap();
         assert_eq!(&pcm[..4], &[0, 0, 1, 0]);
         assert_eq!(pcm.len(), 16);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mounted_audio_cd_has_its_disc_id() {
+        let dir = std::env::temp_dir().join(format!("livi-cd-toc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        aiff_file(&dir, "1 Audio Track.aiff", 4, true);
+        assert_eq!(Disc::open(&dir).unwrap().id, None);
+        let starts = [
+            150, 27_082, 41_358, 65_272, 100_191, 129_205, 166_354, 193_206, 217_678, 243_790,
+            268_460, 289_360, 324_724,
+        ];
+        let tracks: String = starts
+            .iter()
+            .map(|s| {
+                format!(
+                    "<dict><key>Data</key><false/><key>Start Block</key><integer>{s}</integer></dict>"
+                )
+            })
+            .collect();
+        let toc = format!(
+            "<plist version=\"1.0\"><dict><key>Sessions</key><array><dict>\
+             <key>First Track</key><integer>1</integer>\
+             <key>Leadout Block</key><integer>340672</integer>\
+             <key>Track Array</key><array>{tracks}</array>\
+             </dict></array></dict></plist>"
+        );
+        std::fs::write(dir.join(".TOC.plist"), toc).unwrap();
+        assert_eq!(
+            Disc::open(&dir).unwrap().id.as_deref(),
+            Some("AmPb8trJ0v2zElMWv7x2PGGpzeI-")
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
