@@ -442,7 +442,7 @@ fn now_playing(meta: AirplayMeta) -> NowPlayingPatch {
             ..Default::default()
         },
         AirplayMeta::Artwork(bytes) => NowPlayingPatch {
-            artwork: Some(STANDARD.encode(bytes)),
+            artwork: Some(STANDARD.encode(bytes).into()),
             ..Default::default()
         },
         AirplayMeta::Progress {

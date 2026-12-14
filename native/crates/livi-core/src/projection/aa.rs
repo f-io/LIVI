@@ -311,7 +311,7 @@ impl Projection {
             duration_ms: from.duration_ms.map(|ms| ms as f64),
             elapsed_ms: from.elapsed_ms.map(|ms| ms as f64),
             playing: from.playing,
-            artwork: from.artwork.map(|art| STANDARD.encode(art)),
+            artwork: from.artwork.map(|art| STANDARD.encode(art).into()),
             shuffle: from.shuffle,
             repeat: repeat(from.repeat, from.repeat_one),
         }

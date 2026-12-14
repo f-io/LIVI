@@ -14,6 +14,8 @@ use serde_json::{Map, Value};
 use tokio::sync::{broadcast, watch};
 
 const BACKLOG: usize = 256;
+const NOW_PLAYING: &str = "nowPlaying";
+const ARTWORK: &str = "artwork";
 
 pub type Frame = Arc<Vec<u8>>;
 
@@ -100,15 +102,35 @@ impl Hub {
         let mut inner = self.lock();
         change(&mut inner.state);
         let mut changed = Vec::new();
+        let mut artwork = None;
+        let state = &mut inner.state;
         self.current.send_if_modified(|shown| {
-            changed = take_changes(shown, &inner.state);
+            let (was, is) = (
+                &mut shown.now_playing.artwork,
+                &mut state.now_playing.artwork,
+            );
+            if was == is {
+                *was = None;
+                artwork = is.take();
+            }
+            changed = take_changes(shown, state);
+            if artwork.is_some() {
+                shown.now_playing.artwork.clone_from(&artwork);
+                state.now_playing.artwork.clone_from(&artwork);
+            }
             !changed.is_empty()
         });
         let mut ops = Vec::new();
         for (key, value) in changed {
             let slot = inner.value.entry(key).or_insert(Value::Null);
+            let sent = (key == NOW_PLAYING && artwork.is_some())
+                .then(|| slot.get_mut(ARTWORK).map(Value::take))
+                .flatten();
             ops.extend(diff(slot, &value).into_iter().map(|op| under(key, op)));
             *slot = value;
+            if let Some(sent) = sent {
+                slot[ARTWORK] = sent;
+            }
         }
         if ops.is_empty() {
             return;
@@ -306,6 +328,36 @@ mod tests {
             ]
         );
         assert_eq!(*hub.watch().borrow(), hub.lock().state);
+    }
+
+    #[test]
+    fn a_new_position_goes_out_without_the_cover() {
+        let hub = hub();
+        hub.update(|s| s.now_playing.artwork = Some("AAAA".into()));
+        let (_, mut patches) = hub.welcome();
+        hub.update(|s| s.now_playing.elapsed_ms = Some(2000.0));
+        let set = |key: &str, value| PatchOp::Set {
+            path: vec!["nowPlaying".into(), key.into()],
+            value,
+        };
+        let mut sent = || match decode(&patches.try_recv().unwrap()) {
+            FromCore::Patch { ops, .. } => ops,
+            other => panic!("not a patch: {other:?}"),
+        };
+        assert_eq!(sent(), [set("elapsedMs", json!(2000.0))]);
+        let same = |hub: &Hub, cover: Option<&str>| {
+            let shown = hub.watch().borrow().now_playing.clone();
+            assert_eq!(shown.artwork.as_deref(), cover);
+            assert_eq!(shown, hub.lock().state.now_playing);
+            assert_eq!(hub.lock().value["nowPlaying"]["artwork"], json!(cover));
+        };
+        same(&hub, Some("AAAA"));
+        hub.update(|s| s.now_playing.artwork = Some("BBBB".into()));
+        assert_eq!(sent(), [set("artwork", json!("BBBB"))]);
+        same(&hub, Some("BBBB"));
+        hub.update(|s| s.now_playing.artwork = None);
+        assert_eq!(sent(), [set("artwork", json!(null))]);
+        same(&hub, None);
     }
 
     #[test]

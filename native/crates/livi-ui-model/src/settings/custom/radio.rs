@@ -3,6 +3,7 @@
 // Additional terms: see NOTICE
 
 use livi_core_proto::message::Action;
+use livi_core_proto::picture::Picture;
 use livi_core_proto::state::{Dab, DabScan, Fm};
 use serde_json::Value;
 
@@ -119,7 +120,7 @@ fn band_receiver(receiver: &Option<String>, band: Band, t: &Strings) -> Vec<Row>
 /// One station of an own list, with the actions its tools send.
 struct Item {
     label: String,
-    logo: Option<String>,
+    logo: Option<Picture>,
     favorite: bool,
     hidden: bool,
     star: Action,

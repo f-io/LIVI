@@ -19,6 +19,7 @@ pub mod input;
 pub mod message;
 pub mod module;
 pub mod patch;
+pub mod picture;
 pub mod runtime;
 pub mod signals;
 pub mod state;

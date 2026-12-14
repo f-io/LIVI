@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
+use livi_core_proto::picture::Picture;
 use livi_core_proto::state::DabStation;
 use livi_dab::Ensemble;
 
@@ -54,7 +55,7 @@ pub fn keep_image(dir: &Path, service: u32, mime: &str, data: &[u8]) {
     }
 }
 
-pub fn load_images(dir: &Path) -> HashMap<u32, String> {
+pub fn load_images(dir: &Path) -> HashMap<u32, Picture> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return HashMap::new();
     };
@@ -66,7 +67,9 @@ pub fn load_images(dir: &Path) -> HashMap<u32, String> {
             let data = std::fs::read(&path).ok()?;
             Some((
                 service,
-                base64::engine::general_purpose::STANDARD.encode(data),
+                base64::engine::general_purpose::STANDARD
+                    .encode(data)
+                    .into(),
             ))
         })
         .collect()
@@ -150,7 +153,7 @@ mod tests {
         std::fs::write(dir.join("notes.txt"), b"x").unwrap();
         let loaded = load_images(&dir);
         assert_eq!(loaded.len(), 1);
-        assert_eq!(loaded[&0xd220], "cG5n");
+        assert_eq!(loaded[&0xd220], "cG5n".into());
         let _ = std::fs::remove_dir_all(&dir);
         assert!(load_images(&dir).is_empty());
     }

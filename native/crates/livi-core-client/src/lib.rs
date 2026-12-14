@@ -19,6 +19,9 @@ use livi_core_proto::patch::{PatchOp, apply};
 use livi_core_proto::state::{Front, Screen, State};
 use serde_json::Value;
 
+const NOW_PLAYING: &str = "nowPlaying";
+const ARTWORK: &str = "artwork";
+
 #[derive(Debug, Clone)]
 pub enum Event {
     Welcome { version: String },
@@ -52,17 +55,36 @@ impl Mirror {
 
     fn patch(&mut self, ops: &[PatchOp]) -> BTreeSet<String> {
         let mut sections = BTreeSet::new();
+        let mut new_artwork = false;
         for op in ops {
             let (PatchOp::Set { path, .. } | PatchOp::Remove { path }) = op;
             sections.insert(path.first().cloned().unwrap_or_default());
+            new_artwork |= path.len() < 2 || path[1] == ARTWORK;
             let _ = apply(&mut self.json, op);
         }
         if sections.contains("") {
             *self = Mirror::new(std::mem::take(&mut self.json));
         } else {
-            sections.iter().for_each(|s| self.refresh(s));
+            for s in &sections {
+                if s == NOW_PLAYING && !new_artwork {
+                    self.refresh_around_artwork();
+                } else {
+                    self.refresh(s);
+                }
+            }
         }
         sections
+    }
+
+    fn refresh_around_artwork(&mut self) {
+        let mut take = || Some(self.json.get_mut(NOW_PLAYING)?.get_mut(ARTWORK)?.take());
+        let json = take();
+        let artwork = self.state.now_playing.artwork.take();
+        self.refresh(NOW_PLAYING);
+        self.state.now_playing.artwork = artwork;
+        if let Some(json) = json {
+            self.json[NOW_PLAYING][ARTWORK] = json;
+        }
     }
 
     fn refresh(&mut self, section: &str) {
@@ -260,6 +282,21 @@ mod tests {
             State::filled(json!({ "sessions": { "total": 2 } })),
         )]);
         assert_eq!(mirror.state.sessions.total, 2);
+    }
+
+    #[test]
+    fn a_cover_stays_while_only_the_position_moves() {
+        let mut mirror = Mirror::new(State::filled(
+            json!({ "nowPlaying": { "artwork": "AAAA", "elapsedMs": 1000.0 } }),
+        ));
+        mirror.patch(&[set(&["nowPlaying", "elapsedMs"], json!(2000.0))]);
+        assert_eq!(mirror.state.now_playing.elapsed_ms, Some(2000.0));
+        assert_eq!(mirror.state.now_playing.artwork.as_deref(), Some("AAAA"));
+        assert_eq!(mirror.json["nowPlaying"]["artwork"], "AAAA");
+        mirror.patch(&[set(&["nowPlaying", "artwork"], json!("BBBB"))]);
+        assert_eq!(mirror.state.now_playing.artwork.as_deref(), Some("BBBB"));
+        mirror.patch(&[set(&["nowPlaying", "artwork"], json!(null))]);
+        assert_eq!(mirror.state.now_playing.artwork, None);
     }
 
     #[test]

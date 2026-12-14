@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::picture::Picture;
 use crate::state::{LaneGuidance, Maneuver, Navigation, NowPlaying, Repeat};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -139,7 +140,7 @@ pub struct NowPlayingPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playing: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub artwork: Option<String>,
+    pub artwork: Option<Picture>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shuffle: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -372,7 +373,7 @@ mod tests {
         NowPlayingPatch {
             title: Some("New".into()),
             playing: Some(true),
-            artwork: Some(String::new()),
+            artwork: Some("".into()),
             ..Default::default()
         }
         .apply_to(&mut np);

@@ -341,7 +341,7 @@ pub async fn pump_artwork(
             continue;
         }
         let art = HelperKind::NowPlaying(NowPlayingPatch {
-            artwork: Some(STANDARD.encode(&data)),
+            artwork: Some(STANDARD.encode(&data).into()),
             ..Default::default()
         });
         bcast.push_json(ident.lock().unwrap().tagged(art));

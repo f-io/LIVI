@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use base64::Engine;
+use livi_core_proto::picture::Picture;
 use livi_core_proto::state::{NowPlaying, Player, State};
 use livi_ui_model::media::{Radio, Station, dab, fm};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -23,9 +24,9 @@ pub struct MediaView {
     pub playing: bool,
     pub can_seek: bool,
     pub artwork: Option<Option<Pixels>>,
-    artwork_raw: Option<Option<String>>,
+    artwork_raw: Option<Option<Picture>>,
     pub track_art: Option<Option<(Player, Pixels)>>,
-    track_raw: Option<Option<(Player, String)>>,
+    track_raw: Option<Option<(Player, Picture)>>,
     pub session: String,
 }
 
@@ -57,17 +58,17 @@ pub struct Radios {
 #[derive(Default)]
 pub struct MediaReader {
     phone: NowPlaying,
-    artwork: Option<String>,
-    track_artwork: Option<(Player, String)>,
-    logos: HashMap<String, Option<Pixels>>,
+    artwork: Option<Picture>,
+    track_artwork: Option<(Player, Picture)>,
+    logos: HashMap<Picture, Option<Pixels>>,
     last_radio: Option<(Radio, Radio)>,
     shown_logos: [ShownLogos; 2],
-    slide: Option<(String, Option<Pixels>)>,
+    slide: Option<(Picture, Option<Pixels>)>,
 }
 
 #[derive(Default)]
 struct ShownLogos {
-    keys: Vec<Option<String>>,
+    keys: Vec<Option<Picture>>,
     pixels: Vec<Option<Pixels>>,
 }
 
@@ -159,7 +160,7 @@ impl MediaReader {
         pixels
     }
 
-    fn slide(&mut self, b64: &Option<String>) -> Option<Pixels> {
+    fn slide(&mut self, b64: &Option<Picture>) -> Option<Pixels> {
         let s = b64.as_ref()?;
         if let Some((key, px)) = &self.slide
             && key == s
@@ -171,7 +172,7 @@ impl MediaReader {
         px
     }
 
-    fn logo(&mut self, b64: &Option<String>) -> Option<Pixels> {
+    fn logo(&mut self, b64: &Option<Picture>) -> Option<Pixels> {
         let s = b64.as_ref()?;
         if let Some(px) = self.logos.get(s) {
             return px.clone();
@@ -251,7 +252,7 @@ mod tests {
         let mut reader = MediaReader::default();
         let mut s = State::default();
         s.now_playing.player = Some(Player::Files);
-        s.now_playing.artwork = Some(png());
+        s.now_playing.artwork = Some(png().into());
         let mut view = reader.read(&s);
         view.decode();
         assert!(matches!(view.track_art, Some(Some((Player::Files, _)))));

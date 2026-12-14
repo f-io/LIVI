@@ -3,6 +3,7 @@
 // Additional terms: see NOTICE
 
 use livi_core_proto::message::Action;
+use livi_core_proto::picture::Picture;
 use serde_json::Value;
 
 use crate::i18n::Strings;
@@ -41,7 +42,7 @@ pub enum RowKind {
 pub struct Badge {
     pub initials: String,
     pub color: [u8; 3],
-    pub logo: Option<String>,
+    pub logo: Option<Picture>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

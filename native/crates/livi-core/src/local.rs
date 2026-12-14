@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use livi_core_proto::message::MediaControl;
+use livi_core_proto::picture::Picture;
 use livi_core_proto::state::{
     self, Entry, Files, Folder, MediaCaps, NowPlaying, State, VolumeKind,
 };
@@ -175,7 +176,7 @@ struct Heard {
     title: Option<String>,
     artist: Option<String>,
     album: Option<String>,
-    artwork: Option<String>,
+    artwork: Option<Picture>,
 }
 
 impl Heard {
@@ -184,7 +185,11 @@ impl Heard {
         self.artist = t.artist.or(self.artist.take());
         self.album = t.album.or(self.album.take());
         if let Some(image) = t.image {
-            self.artwork = Some(base64::engine::general_purpose::STANDARD.encode(image));
+            self.artwork = Some(
+                base64::engine::general_purpose::STANDARD
+                    .encode(image)
+                    .into(),
+            );
         }
     }
 }

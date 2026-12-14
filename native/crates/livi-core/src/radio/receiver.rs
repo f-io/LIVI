@@ -9,6 +9,7 @@ use std::sync::mpsc as std_mpsc;
 
 use base64::Engine;
 use livi_core_proto::message::MediaControl;
+use livi_core_proto::picture::Picture;
 use livi_core_proto::state::{Dab, DabScan, DabStation, Fm, FmStation, NowPlaying, State};
 use livi_dab::CHANNELS;
 use livi_fm::Rds;
@@ -264,7 +265,7 @@ pub async fn run(
                     Radio::Audio(units) => audio.push(&gst, &units),
                     Radio::DabText(t) => hub.update(|s| if s.dab.active { s.dab.text = Some(t) }),
                     Radio::Slide { mime, data } => {
-                        let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                        let b64 = Picture::from(base64::engine::general_purpose::STANDARD.encode(&data));
                         let tuned = {
                             let s = state.borrow();
                             s.dab.station.filter(|_| s.dab.active)
@@ -286,7 +287,7 @@ pub async fn run(
                     }
                     Radio::Logo { service, mime, data } => {
                         dab::keep_image(&user_data.join(dab::LOGOS), service, mime, &data);
-                        let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                        let b64 = Picture::from(base64::engine::general_purpose::STANDARD.encode(&data));
                         if out.logos.insert(service, b64.clone()) != Some(b64) {
                             out.publish();
                         }
@@ -391,19 +392,17 @@ struct Out {
     cmds: std_mpsc::Sender<Cmd>,
     user_data: PathBuf,
     own: Sdr,
-    logos: HashMap<u32, String>,
-    slide_logos: HashMap<u32, String>,
+    logos: HashMap<u32, Picture>,
+    slide_logos: HashMap<u32, Picture>,
 }
 
 impl Out {
-    fn slide_logo(&mut self, service: u32, mime: &str, data: &[u8], b64: &str) {
-        if self.logos.contains_key(&service)
-            || self.slide_logos.get(&service).map(String::as_str) == Some(b64)
-        {
+    fn slide_logo(&mut self, service: u32, mime: &str, data: &[u8], b64: &Picture) {
+        if self.logos.contains_key(&service) || self.slide_logos.get(&service) == Some(b64) {
             return;
         }
         dab::keep_image(&self.user_data.join(dab::SLIDE_LOGOS), service, mime, data);
-        self.slide_logos.insert(service, b64.to_string());
+        self.slide_logos.insert(service, b64.clone());
         self.publish();
     }
 

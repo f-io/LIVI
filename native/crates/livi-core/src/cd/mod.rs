@@ -13,6 +13,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
 use livi_core_proto::message::MediaControl;
+use livi_core_proto::picture::Picture;
 use livi_core_proto::state::{Cd, MediaCaps, NowPlaying, State, VolumeKind};
 use livi_media::output::{AudioCodec, Output};
 use tokio::sync::mpsc;
@@ -216,7 +217,7 @@ struct Player {
     asking: Option<tokio::task::AbortHandle>,
     known: PathBuf,
     named: mpsc::UnboundedSender<Found>,
-    cover: Option<String>,
+    cover: Option<Picture>,
     resume: Option<NowPlaying>,
     wants: bool,
 }
@@ -339,7 +340,7 @@ impl Player {
             .id
             .as_deref()
             .and_then(|id| names::cover(&self.known, id))
-            .map(|c| encode(&c));
+            .map(|c| encode(&c).into());
         self.disc = Some(disc.clone());
         Some(disc)
     }
@@ -447,7 +448,7 @@ impl Player {
         if self.disc.as_ref().and_then(|d| d.id.as_deref()) == Some(id.as_str()) {
             self.names = Some(names);
             if let Some(c) = cover {
-                self.cover = Some(encode(&c));
+                self.cover = Some(encode(&c).into());
             }
             self.show();
         }

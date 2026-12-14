@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::config::{Config, WifiBand};
+use crate::picture::Picture;
 use crate::theme::Cluster;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -130,7 +131,7 @@ pub struct Dab {
     pub signal: DabSignal,
     pub error: Option<String>,
     pub gains_db: Vec<f64>,
-    pub slide: Option<String>,
+    pub slide: Option<Picture>,
     /// Last, so comparing two states stops at a changed small field before the logos.
     pub stations: Vec<DabStation>,
 }
@@ -149,7 +150,7 @@ pub struct DabStation {
     #[serde(default)]
     pub hidden: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub logo: Option<String>,
+    pub logo: Option<Picture>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -179,7 +180,7 @@ pub struct Cd {
     pub shuffle: bool,
     pub repeat: Repeat,
     #[serde(skip)]
-    pub artwork: Option<String>,
+    pub artwork: Option<Picture>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -669,7 +670,7 @@ pub struct NowPlaying {
     pub duration_ms: Option<f64>,
     pub elapsed_ms: Option<f64>,
     pub playing: Option<bool>,
-    pub artwork: Option<String>,
+    pub artwork: Option<Picture>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub player: Option<Player>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -335,11 +335,14 @@ impl Viss {
         self.grant(token)?;
         let image = {
             let s = self.state.borrow();
-            [&s.now_playing.artwork, &s.navigation.image]
-                .into_iter()
-                .flatten()
-                .find(|i| image_path(i) == path)
-                .cloned()
+            [
+                s.now_playing.artwork.as_deref(),
+                s.navigation.image.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .find(|i| image_path(i) == path)
+            .map(str::to_string)
         };
         image
             .and_then(|i| STANDARD.decode(i).ok())

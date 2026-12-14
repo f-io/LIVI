@@ -165,7 +165,7 @@ async fn the_current_cover_is_served_as_an_image() {
     let (viss, _inputs, tx) = viss(&dir, json!({}));
     let cover = STANDARD.encode([0xff, 0xd8, 0xff, 1]);
     let path = image_path(&cover);
-    tx.send_modify(|s| s.now_playing.artwork = Some(cover));
+    tx.send_modify(|s| s.now_playing.artwork = Some(cover.into()));
     let get = |path: &str| {
         let req = Request::get(path).body(axum::body::Body::empty()).unwrap();
         handle(Shared(viss.clone()), req)
