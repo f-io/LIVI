@@ -33,7 +33,6 @@ export component FileBrowser inherits Rectangle {
                         has-icon: true;
                         label: "..";
                         first: true;
-                        last: DabState.entries.length == 0;
                         clickable: true;
                         focused: Focus.main(root.focus-base);
                         clicked => { DabState.files-up(); }
@@ -50,9 +49,9 @@ export component FileBrowser inherits Rectangle {
                         clicked => { DabState.files-open(i); }
                         if e.folder: Chevron { active: row.active; }
                     }
-                    if DabState.entries.length == 0 && !DabState.folder-up: RowFrame {
+                    if DabState.entries.length == 0: RowFrame {
                         label: MediaText.no-files;
-                        first: true;
+                        first: !DabState.folder-up;
                         last: true;
                         dimmed: true;
                     }
