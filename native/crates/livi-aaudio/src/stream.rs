@@ -216,7 +216,10 @@ impl Stream {
         let result = unsafe {
             ffi::AAudioStream_read(self.inner, data.as_mut_ptr().cast(), frames, TIMEOUT_NS)
         };
-        self.done("read", result)
+        match self.done("read", result)? {
+            read if read < data.len() => Err(Failure::Other(failed("read", "stopped"))),
+            read => Ok(read),
+        }
     }
 
     pub(crate) fn queued(&self) -> u32 {
