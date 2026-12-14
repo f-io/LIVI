@@ -11,6 +11,7 @@ use zbus::{Connection, DynamicType, Message, ObjectPath, OwnedObjectPath, OwnedV
 
 const NM: &str = "org.freedesktop.NetworkManager";
 const NM_PATH: &str = "/org/freedesktop/NetworkManager";
+const NOT_RUNNING: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
 const SETTINGS_PATH: &str = "/org/freedesktop/NetworkManager/Settings";
 const SETTINGS: &str = "org.freedesktop.NetworkManager.Settings";
 const CONNECTION: &str = "org.freedesktop.NetworkManager.Settings.Connection";
@@ -22,6 +23,7 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const SECURITY: &str = "802-11-wireless-security";
 const SCAN_WAIT: Duration = Duration::from_secs(10);
 const JOIN_WAIT: Duration = Duration::from_secs(45);
+const MANAGE_WAIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(250);
 
 const AP_FLAGS_PRIVACY: u32 = 0x1;
@@ -31,6 +33,7 @@ const SEC_KEY_MGMT_SAE: u32 = 0x400;
 const SEC_KEY_MGMT_OWE: u32 = 0x800;
 const ACTIVE_ACTIVATED: u32 = 2;
 const ACTIVE_DEACTIVATED: u32 = 4;
+const DEVICE_DISCONNECTED: u32 = 30;
 const DEVICE_PREPARE: u32 = 40;
 const DEVICE_NEED_AUTH: u32 = 60;
 const DEVICE_ACTIVATED: u32 = 100;
@@ -48,6 +51,9 @@ async fn call(
     conn.call_method(Some(NM), path, Some(iface), method, body)
         .await
         .map_err(|e| match e {
+            zbus::Error::MethodError(name, _, _) if name.as_str() == NOT_RUNNING => {
+                "NetworkManager is not running".into()
+            }
             zbus::Error::MethodError(_, Some(text), _) => text,
             e => e.to_string(),
         })
@@ -77,6 +83,30 @@ async fn device_of(conn: &Connection, iface: &str) -> Result<OwnedObjectPath, St
         .body()
         .deserialize::<OwnedObjectPath>()
         .map_err(|e| e.to_string())
+}
+
+async fn managed(conn: &Connection, iface: &str) -> Result<OwnedObjectPath, String> {
+    let dev = device_of(conn, iface).await?;
+    if prop::<bool>(conn, &dev, DEVICE, "Managed").await != Some(false) {
+        return Ok(dev);
+    }
+    call(
+        conn,
+        &dev,
+        PROPERTIES,
+        "Set",
+        &(DEVICE, "Managed", Variant::from(true)),
+    )
+    .await?;
+    let deadline = Instant::now() + MANAGE_WAIT;
+    while Instant::now() < deadline
+        && prop::<u32>(conn, &dev, DEVICE, "State")
+            .await
+            .is_none_or(|s| s < DEVICE_DISCONNECTED)
+    {
+        tokio::time::sleep(POLL).await;
+    }
+    Ok(dev)
 }
 
 fn security_of(flags: u32, wpa: u32, rsn: u32) -> String {
@@ -122,13 +152,11 @@ pub fn strongest(found: Vec<WifiNetwork>) -> Vec<WifiNetwork> {
 
 pub async fn scan(iface: &str) -> Result<Vec<WifiNetwork>, String> {
     let conn = system().await?;
-    let dev = device_of(&conn, iface).await?;
+    let dev = managed(&conn, iface).await?;
     let before: i64 = prop(&conn, &dev, WIRELESS, "LastScan").await.unwrap_or(0);
     let options: HashMap<&str, Variant> = HashMap::new();
-    if call(&conn, &dev, WIRELESS, "RequestScan", &(options,))
-        .await
-        .is_ok()
-    {
+    let asked = call(&conn, &dev, WIRELESS, "RequestScan", &(options,)).await;
+    if asked.is_ok() {
         let deadline = Instant::now() + SCAN_WAIT;
         while Instant::now() < deadline
             && prop::<i64>(&conn, &dev, WIRELESS, "LastScan")
@@ -144,6 +172,9 @@ pub async fn scan(iface: &str) -> Result<Vec<WifiNetwork>, String> {
         .body()
         .deserialize()
         .map_err(|e| e.to_string())?;
+    if aps.is_empty() {
+        asked?;
+    }
     let active: Option<OwnedObjectPath> = match prop::<u32>(&conn, &dev, DEVICE, "State").await {
         Some(DEVICE_ACTIVATED) => prop(&conn, &dev, WIRELESS, "ActiveAccessPoint").await,
         _ => None,
@@ -408,7 +439,7 @@ pub async fn join(
     password: &str,
 ) -> Result<(), String> {
     let conn = system().await?;
-    let dev = device_of(&conn, iface).await?;
+    let dev = managed(&conn, iface).await?;
     let wanted = settings_for(&fresh_uuid(), iface, ssid, security, password);
     let found = profiles(&conn, iface)
         .await
@@ -449,7 +480,11 @@ pub async fn forget(iface: &str, ssid: &str) -> Result<(), String> {
 
 pub async fn apply(iface: &str, enabled: bool) -> Result<(), String> {
     let conn = system().await?;
-    let dev = device_of(&conn, iface).await?;
+    let dev = if enabled {
+        managed(&conn, iface).await?
+    } else {
+        device_of(&conn, iface).await?
+    };
     call(
         &conn,
         &dev,
