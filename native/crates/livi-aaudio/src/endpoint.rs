@@ -14,6 +14,7 @@ use gstreamer_audio as gst_audio;
 struct State {
     device: String,
     info: Option<gst_audio::AudioInfo>,
+    cushion: u32,
     stream: Option<Arc<Stream>>,
 }
 
@@ -41,7 +42,7 @@ impl Endpoint {
             .info
             .clone()
             .ok_or_else(|| gst::loggable_error!(CAT, "not prepared"))?;
-        let stream = Stream::open(direction, &state.device, &info)?;
+        let stream = Stream::open(direction, &state.device, &info, state.cushion)?;
         state.stream = Some(stream.clone());
         Ok(stream)
     }
@@ -63,7 +64,12 @@ impl Endpoint {
         direction: Direction,
         spec: &gst_audio::AudioRingBufferSpec,
     ) -> Result<(), gst::LoggableError> {
-        self.state().info = Some(spec.audio_info());
+        let info = spec.audio_info();
+        let ring = spec.buffer_time() * u64::from(info.rate()) / 1_000_000;
+        let mut state = self.state();
+        state.cushion = u32::try_from(ring / 2).unwrap_or(u32::MAX);
+        state.info = Some(info);
+        drop(state);
         self.reopen(direction).map(drop)
     }
 

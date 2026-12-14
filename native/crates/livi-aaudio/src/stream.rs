@@ -46,6 +46,7 @@ pub(crate) struct Stream {
     bpf: usize,
     draining: Mutex<()>,
     played: Mutex<Played>,
+    cushion: u32,
 }
 
 // SAFETY: an AAudioStream is not tied to the thread that opened it.
@@ -96,6 +97,7 @@ impl Stream {
         direction: Direction,
         device: &str,
         info: &gst_audio::AudioInfo,
+        cushion: u32,
     ) -> Result<Arc<Self>, gst::LoggableError> {
         let format = match info.format() {
             gst_audio::AudioFormat::S16le => ffi::AAUDIO_FORMAT_PCM_I16,
@@ -155,6 +157,7 @@ impl Stream {
             bpf: info.bpf() as usize,
             draining: Mutex::new(()),
             played: Mutex::new(Played::new(rate, burst)),
+            cushion,
         };
         // SAFETY: inner is the stream openStream just returned.
         checked("start", unsafe { ffi::AAudioStream_requestStart(inner) })?;
@@ -199,9 +202,19 @@ impl Stream {
         }
     }
 
+    fn pace(&self, frames: i32) {
+        let queued = self.queued();
+        let played = self.played.lock().unwrap_or_else(|e| e.into_inner());
+        let rest = played.rest(queued, self.cushion);
+        let most = played.lasts(frames) * 2;
+        drop(played);
+        std::thread::sleep(rest.min(most));
+    }
+
     pub(crate) fn write(&self, data: &[u8]) -> Result<usize, Failure> {
         self.resume();
         let frames = self.frames(data.len())?;
+        self.pace(frames);
         // SAFETY: data is readable for frames * bpf bytes.
         let result = unsafe {
             ffi::AAudioStream_write(self.inner, data.as_ptr().cast(), frames, TIMEOUT_NS)

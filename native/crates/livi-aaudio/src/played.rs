@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const EASE: f64 = 8.0;
 const LEAD: f64 = 1.5;
@@ -27,6 +27,17 @@ impl Played {
     pub(crate) fn reset(&mut self) {
         self.read = None;
         self.line = None;
+    }
+
+    pub(crate) fn lasts(&self, frames: i32) -> Duration {
+        Duration::from_secs_f64(f64::from(frames.max(0)) / self.rate)
+    }
+
+    pub(crate) fn rest(&self, queued: u32, cushion: u32) -> Duration {
+        if self.line.is_none() {
+            return Duration::ZERO;
+        }
+        Duration::from_secs_f64(f64::from(queued.saturating_sub(cushion)) / self.rate)
     }
 
     pub(crate) fn at(&mut self, read: i64, now: Instant) -> i64 {
