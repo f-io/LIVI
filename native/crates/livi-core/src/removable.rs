@@ -12,8 +12,12 @@ const LET_GO: Duration = Duration::from_secs(1);
 
 pub trait Granted: Send + Sync {
     fn roots(&self) -> Vec<(String, String)>;
-    fn list(&self, root: &str, path: &str) -> Option<Vec<(String, bool)>>;
-    fn open(&self, root: &str, path: &str) -> Option<OwnedFd>;
+    fn list(&self, _root: &str, _path: &str) -> Option<Vec<(String, bool)>> {
+        None
+    }
+    fn open(&self, _root: &str, _path: &str) -> Option<OwnedFd> {
+        None
+    }
 }
 
 static GRANTED: OnceLock<Box<dyn Granted>> = OnceLock::new();
@@ -32,6 +36,15 @@ pub(crate) fn roots() -> Vec<(PathBuf, String)> {
         .into_iter()
         .map(|(root, name)| (Path::new(MOUNTS).join(root), name))
         .filter(|(path, _)| !path.is_dir())
+        .collect()
+}
+
+#[cfg(target_os = "ios")]
+pub(crate) fn roots() -> Vec<(PathBuf, String)> {
+    let roots = GRANTED.get().map(|g| g.roots()).unwrap_or_default();
+    roots
+        .into_iter()
+        .map(|(root, name)| (PathBuf::from(root), name))
         .collect()
 }
 

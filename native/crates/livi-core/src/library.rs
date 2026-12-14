@@ -349,22 +349,35 @@ fn mounted() -> Vec<Found> {
             stamp: None,
             settling: false,
         })
-        .chain(
-            crate::removable::roots()
-                .into_iter()
-                .map(|(path, name)| Found {
-                    kind: VolumeKind::Removable,
-                    name,
-                    path,
-                    tracks: 0,
-                    stamp: None,
-                    settling: false,
-                }),
-        )
+        .chain(granted())
         .collect()
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn granted() -> impl Iterator<Item = Found> {
+    crate::removable::roots()
+        .into_iter()
+        .map(|(path, name)| Found {
+            kind: VolumeKind::Removable,
+            name,
+            path,
+            tracks: 0,
+            stamp: None,
+            settling: false,
+        })
+}
+
+#[cfg(target_os = "ios")]
+fn mounted() -> Vec<Found> {
+    granted().collect()
+}
+
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android",
+    target_os = "ios"
+)))]
 fn mounted() -> Vec<Found> {
     Vec::new()
 }

@@ -496,6 +496,9 @@ fn open(ui: &AppWindow, i: usize) {
     let Some(s) = LIVE.with_borrow(|l| l.sources.get(i).cloned()) else {
         return;
     };
+    if s.unpicked() {
+        return to_picker(ui);
+    }
     let d = ui.global::<DabState>();
     d.set_picking(false);
     LIVE.with_borrow_mut(|l| l.current = Some(s.clone()));
@@ -900,9 +903,13 @@ pub fn wire(ui: &AppWindow, client: &Client) {
         let (c, weak) = (client.clone(), weak.clone());
         move |i| {
             let Some(ui) = weak.upgrade() else { return };
-            let Some(kind) = LIVE.with_borrow(|l| l.sources.get(i as usize).map(|s| s.kind)) else {
+            let Some(source) = LIVE.with_borrow(|l| l.sources.get(i as usize).cloned()) else {
                 return;
             };
+            if source.unpicked() {
+                return crate::pick_stick();
+            }
+            let kind = source.kind;
             LIVE.with_borrow_mut(|l| l.wanted = None);
             open(&ui, i as usize);
             let resume = |view, action| {

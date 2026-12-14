@@ -35,6 +35,10 @@ impl Source {
         }
     }
 
+    pub fn unpicked(&self) -> bool {
+        self.kind == Kind::Usb && self.root.is_empty()
+    }
+
     pub fn path(&self) -> String {
         match self.kind {
             Kind::Phone => "/media/phone".into(),
@@ -88,6 +92,9 @@ pub fn sources(s: &State) -> Vec<Source> {
                     ..Source::of(Kind::Usb)
                 }),
         );
+        if cfg!(target_os = "ios") && !out.iter().any(|s| s.kind == Kind::Usb) {
+            out.push(Source::of(Kind::Usb));
+        }
     }
     let locals: Vec<_> = volumes
         .iter()
@@ -119,8 +126,9 @@ pub fn entry(list: &[Source], playing: Option<Kind>) -> Entry {
     if let Some(i) = playing.and_then(|k| list.iter().position(|s| s.kind == k)) {
         return Entry::Open(i);
     }
-    match list {
-        [_] => Entry::Open(0),
+    let mut ready = (0..list.len()).filter(|i| !list[*i].unpicked());
+    match (ready.next(), ready.next()) {
+        (Some(only), None) => Entry::Open(only),
         _ => Entry::Picker,
     }
 }
@@ -209,6 +217,8 @@ mod tests {
         assert_eq!(entry(&list, None), Entry::Picker);
         assert_eq!(entry(&list[..1], None), Entry::Open(0));
         assert_eq!(entry(&[], None), Entry::Picker);
+        let unpicked = Source::of(Kind::Usb);
+        assert_eq!(entry(&[unpicked, list[0].clone()], None), Entry::Open(1));
         assert_eq!(find(&list, "/media/cd"), Some(4));
     }
 }

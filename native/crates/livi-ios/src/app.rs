@@ -20,6 +20,9 @@ pub fn start() -> Result<(), Box<dyn std::error::Error>> {
     crate::gst::init()?;
     let socket = core()?;
     crate::remote::start();
+    livi_ui::set_stick_picker(|| {
+        crate::picker::pick_folder();
+    });
     livi_ui::run(
         || livi_core_client::wait_for_socket(&socket, CORE_START),
         None,
@@ -53,6 +56,7 @@ fn core() -> Result<PathBuf, String> {
         output: Some(OutputBackend::InProcess(Arc::new(crate::media::InProcess))),
         ..Resources::in_process()
     };
+    livi_core::removable::provide(Box::new(crate::storage::Picked));
     let instance = Instance::claim(paths)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

@@ -38,7 +38,10 @@ objc2-media-player = { version = "0.3.2", default-features = false, features = [
 ] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
   "std",
+  "bitflags",
   "NSArray",
+  "NSData",
+  "NSError",
   "NSNotification",
   "NSString",
   "NSURL",

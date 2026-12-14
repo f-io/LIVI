@@ -23,6 +23,8 @@ mod scene;
 #[cfg(target_os = "ios")]
 mod screen;
 #[cfg(target_os = "ios")]
+mod storage;
+#[cfg(target_os = "ios")]
 mod volume;
 
 #[cfg(target_os = "ios")]

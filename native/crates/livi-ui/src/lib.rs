@@ -73,6 +73,7 @@ thread_local! {
     static MEDIA_SINK: RefCell<Option<MediaSink>> = const { RefCell::new(None) };
     static NOW_SINK: RefCell<Option<NowSink>> = const { RefCell::new(None) };
     static PROJECTION_SINK: RefCell<Option<ProjectionSink>> = const { RefCell::new(None) };
+    static PICK_STICK: RefCell<Option<Pick>> = const { RefCell::new(None) };
     static PICK: RefCell<Option<Pick>> = const { RefCell::new(None) };
     static BASE_SCALE: Cell<Option<f32>> = const { Cell::new(None) };
     static ZOOM: Cell<f32> = const { Cell::new(1.0) };
@@ -81,6 +82,18 @@ thread_local! {
 
 pub(crate) fn system_pick() -> bool {
     PICK.with_borrow(|p| p.as_ref().map(|pick| pick()).is_some())
+}
+
+pub fn set_stick_picker(pick: impl Fn() + 'static) {
+    PICK_STICK.with_borrow_mut(|p| *p = Some(Box::new(pick)));
+}
+
+pub(crate) fn pick_stick() {
+    PICK_STICK.with_borrow(|p| {
+        if let Some(pick) = p {
+            pick();
+        }
+    });
 }
 
 pub fn file_picked(path: &std::path::Path) {
