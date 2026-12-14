@@ -71,7 +71,8 @@ export component LevelOverlay inherits Card {
                 opacity: 0;
             }
             Text {
-                x: parent.width - self.width;
+                width: parent.width;
+                horizontal-alignment: right;
                 text: OverlayState.level-percent + "%";
                 font-size: 20px;
                 font-weight: 500;
