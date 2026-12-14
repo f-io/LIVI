@@ -37,7 +37,11 @@ pub struct Host {
     #[cfg(target_os = "android")]
     pub phones: crate::wireless::Phones,
     #[cfg(target_os = "android")]
+    pub close_phones: crate::wireless::Close,
+    #[cfg(target_os = "android")]
     pub hotspot: crate::wireless::Hotspot,
+    #[cfg(target_os = "android")]
+    pub close_hotspot: crate::wireless::Close,
     #[cfg(target_os = "android")]
     pub drop_phone: livi_sock::DropLink,
     #[cfg(target_os = "android")]
@@ -268,11 +272,13 @@ fn serve(start: HelperStart, host: Host) -> Held {
     #[cfg(target_os = "android")]
     let sock = match &wireless {
         Some((identity, base)) if carplay => {
-            let base = base.clone();
+            let (base, live_wifi) = (base.clone(), wifi.clone());
             LiviSockConfig {
                 identity: identity.clone(),
                 disconnect: Some(host.drop_phone.clone()),
-                cp_live: Some(Arc::new(move || crate::wireless::session_cp(&base))),
+                cp_live: Some(Arc::new(move || {
+                    crate::dongle::wireless_config(&base, &live_wifi)
+                })),
                 ..sock
             }
         }
@@ -343,10 +349,27 @@ fn serve(start: HelperStart, host: Host) -> Held {
         mirror: start.mirror.clone(),
     };
     #[cfg(target_os = "android")]
-    if over_dongle && (carplay || airplay.mirror.is_some()) {
+    if dongle_ap && (carplay || airplay.mirror.is_some()) {
         tokio::spawn(announce_on_link(
             link.clone(),
             link_net.clone(),
+            cp.clone(),
+            airplay.clone(),
+            carplay,
+        ));
+    }
+    #[cfg(target_os = "android")]
+    if wireless.is_none() {
+        let close = host.close_phones.clone();
+        tokio::task::spawn_blocking(move || close());
+    }
+    #[cfg(target_os = "android")]
+    if dongle_ap || !(carplay || android_auto) {
+        let close = host.close_hotspot.clone();
+        tokio::task::spawn_blocking(move || close());
+    } else if over_dongle {
+        tokio::spawn(crate::wireless::hold_hotspot(
+            host.hotspot.clone(),
             cp.clone(),
             airplay.clone(),
             carplay,
@@ -377,7 +400,7 @@ fn serve(start: HelperStart, host: Host) -> Held {
         });
         tokio::spawn(crate::wireless::listen(
             host.phones.clone(),
-            host.hotspot.clone(),
+            (!dongle_ap).then(|| host.hotspot.clone()),
             host.page_phone.clone(),
             crate::wireless::Wireless {
                 auth: auth.clone(),
@@ -387,6 +410,7 @@ fn serve(start: HelperStart, host: Host) -> Held {
                 state: state.clone(),
                 airplay: airplay.clone(),
                 drop: host.drop_phone.clone(),
+                wifi: wifi.clone(),
                 carplay,
                 android_auto,
             },

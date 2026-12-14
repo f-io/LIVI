@@ -56,6 +56,16 @@ pub fn open(request: &ApRequest) -> Result<ApGranted, String> {
     })
 }
 
+pub fn close() {
+    let closed = crate::activity::with(|env, activity| {
+        env.call_method(activity, jni_str!("closeHotspot"), jni_sig!("()V"), &[])?;
+        Ok(())
+    });
+    if let Err(e) = closed {
+        eprintln!("[hotspot] {e}");
+    }
+}
+
 fn link_local(iface: &str) {
     let start = Instant::now();
     while livi_helper_stack::net::wlan_link_local(iface).is_none() {

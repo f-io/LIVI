@@ -53,6 +53,8 @@ pub struct ApGranted {
 
 pub type Hotspot = Arc<dyn Fn(&ApRequest) -> Result<ApGranted, String> + Send + Sync>;
 
+pub type Close = Arc<dyn Fn() + Send + Sync>;
+
 pub type Page = Arc<dyn Fn(&str, &str) -> Result<(), String> + Send + Sync>;
 
 const IAP_PHONE_UUID: &str = "00000000-deca-fade-deca-deafdecacafe";
@@ -68,6 +70,7 @@ pub struct Wireless {
     pub state: Arc<HelperState>,
     pub airplay: crate::wired::Airplay,
     pub drop: DropLink,
+    pub wifi: String,
     pub carplay: bool,
     pub android_auto: Option<AndroidAuto>,
 }
@@ -82,7 +85,7 @@ static ON_AIR: Mutex<Option<OnAir>> = Mutex::new(None);
 static GRANTED: Mutex<Option<ApGranted>> = Mutex::new(None);
 static OFF_AIR: Notify = Notify::const_new();
 
-fn on_air() -> Option<OnAir> {
+pub fn on_air() -> Option<OnAir> {
     ON_AIR.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
@@ -107,15 +110,20 @@ pub fn session_cp(base: &CpConfig) -> CpConfig {
     cp
 }
 
-pub async fn listen(phones: Phones, hotspot: Hotspot, page: Page, ctx: Wireless) {
-    let mdns = on_air_with(&hotspot, &ctx.cp, &ctx.airplay, ctx.carplay).await;
-    tokio::spawn(keep_on_air(
-        hotspot,
-        ctx.cp.clone(),
-        ctx.airplay.clone(),
-        ctx.carplay,
-        mdns,
-    ));
+pub async fn hold_hotspot(
+    hotspot: Hotspot,
+    cp: CpConfig,
+    airplay: crate::wired::Airplay,
+    carplay: bool,
+) {
+    let mdns = on_air_with(&hotspot, &cp, &airplay, carplay).await;
+    tokio::spawn(keep_on_air(hotspot, cp, airplay, carplay, mdns));
+}
+
+pub async fn listen(phones: Phones, hotspot: Option<Hotspot>, page: Page, ctx: Wireless) {
+    if let Some(hotspot) = hotspot {
+        hold_hotspot(hotspot, ctx.cp.clone(), ctx.airplay.clone(), ctx.carplay).await;
+    }
     let name = ctx.identity.name.clone();
     let (carplay, android_auto) = (ctx.carplay, ctx.android_auto.is_some());
     let mut phones =
@@ -145,16 +153,19 @@ pub async fn listen(phones: Phones, hotspot: Hotspot, page: Page, ctx: Wireless)
     }
     let hfp = ctx.android_auto.as_ref().map(|aa| aa.hfp.clone());
     tokio::spawn(reconnect::run(
-        Pager { page, wakes, hfp },
+        Pager {
+            page,
+            wakes,
+            hfp,
+            wifi: ctx.wifi.clone(),
+        },
         ctx.state.clone(),
     ));
     while let Some(phone) = phones.recv().await {
         match (phone.service, &ctx.android_auto) {
             (Service::Iap, _) if ctx.carplay => carplay_phone(&ctx, phone.fd, phone.peer),
             (Service::HandsFree, Some(aa)) => aa.hfp.accept(phone.fd, phone.peer),
-            (Service::AndroidAuto, Some(aa)) => {
-                android_auto_phone(aa, ctx.state.clone(), phone.fd, phone.peer)
-            }
+            (Service::AndroidAuto, Some(aa)) => android_auto_phone(&ctx, aa, phone.fd, phone.peer),
             _ => println!("[wireless] {} opened a service that is off", phone.peer),
         }
     }
@@ -179,33 +190,49 @@ pub fn bluetooth(page: Page, drop: DropLink, hfp: Option<Hfp>) -> Bluetooth {
 
 fn carplay_phone(ctx: &Wireless, fd: OwnedFd, peer: String) {
     let drop = ctx.drop.clone();
-    let cp = CpConfig {
-        on_cable: Some(OnCable::dropping(ctx.state.clone(), move |mac| {
-            if let Err(e) = drop(mac.to_string()) {
-                eprintln!("[wireless] {e}");
-            }
-        })),
-        ..session_cp(&ctx.cp)
-    };
-    run_bluetooth(
-        |cfg| spawn_link(fd, cfg, false),
-        ctx.auth.clone(),
-        ctx.identity.clone(),
-        cp,
-        ctx.bcast.clone(),
-        ctx.state.clone(),
-        peer,
-    );
+    let on_cable = OnCable::dropping(ctx.state.clone(), move |mac| {
+        if let Err(e) = drop(mac.to_string()) {
+            eprintln!("[wireless] {e}");
+        }
+    });
+    let (auth, identity) = (ctx.auth.clone(), ctx.identity.clone());
+    let (bcast, state) = (ctx.bcast.clone(), ctx.state.clone());
+    let (base, wifi) = (ctx.cp.clone(), ctx.wifi.clone());
+    tokio::spawn(async move {
+        let Some(cp) = crate::dongle::session_config(&base, &wifi).await else {
+            return;
+        };
+        let cp = CpConfig {
+            on_cable: Some(on_cable),
+            ..cp
+        };
+        run_bluetooth(
+            |cfg| spawn_link(fd, cfg, false),
+            auth,
+            identity,
+            cp,
+            bcast,
+            state,
+            peer,
+        );
+    });
 }
 
-fn android_auto_phone(aa: &AndroidAuto, state: Arc<HelperState>, fd: OwnedFd, mac: String) {
+fn android_auto_phone(ctx: &Wireless, aa: &AndroidAuto, fd: OwnedFd, mac: String) {
     println!("[aa] phone connected mac={mac}");
-    let Some(told) = offer() else {
-        println!("[aa] {mac}: no access point to offer");
-        return;
+    let cfg = AaConfig {
+        ssid: ctx.cp.ssid.clone(),
+        passphrase: ctx.cp.passphrase.clone(),
+        channel: ctx.cp.channel,
+        ap_ip: String::new(),
+        port: livi_aa::consts::TCP_PORT,
     };
+    let (wifi, state) = (ctx.wifi.clone(), ctx.state.clone());
     let (events, wired) = (aa.events.clone(), aa.wired.clone());
     tokio::spawn(async move {
+        let Some(told) = crate::aa::offered_ap(&cfg, &wifi, &mac).await else {
+            return;
+        };
         match crate::aa::stream(fd) {
             Ok(sock) => crate::aa::bootstrap(sock, &mac, told, &events, &wired, &state).await,
             Err(e) => eprintln!("[aa] {mac}: {e}"),
@@ -213,7 +240,7 @@ fn android_auto_phone(aa: &AndroidAuto, state: Arc<HelperState>, fd: OwnedFd, ma
     });
 }
 
-fn offer() -> Option<Told> {
+pub fn hotspot_ap() -> Option<Told> {
     let granted = GRANTED.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
     let ap_ip = livi_helper_stack::net::ipv4_of(&granted.iface)?.to_string();
     let bssid = livi_helper_stack::net::wlan_mac(&granted.iface)
@@ -242,6 +269,7 @@ struct Pager {
     page: Page,
     wakes: Vec<&'static str>,
     hfp: Option<Hfp>,
+    wifi: String,
 }
 
 impl Pager {
@@ -252,7 +280,7 @@ impl Pager {
 
 impl Paging for Pager {
     fn ready(&self) -> bool {
-        on_air().is_some()
+        crate::dongle::ap_on(&self.wifi)
     }
 
     fn wanted(&self, wake: Option<&str>) -> bool {

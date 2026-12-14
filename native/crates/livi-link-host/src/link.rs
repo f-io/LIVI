@@ -14,7 +14,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[cfg(target_os = "android")]
-static SERVER: Mutex<Option<Ipv4Addr>> = Mutex::new(None);
+use livi_netstack::host::Lease4;
+
+#[cfg(target_os = "android")]
+static LEASE: Mutex<Option<Lease4>> = Mutex::new(None);
 
 #[cfg(not(target_os = "android"))]
 pub fn name() -> Option<String> {
@@ -23,15 +26,22 @@ pub fn name() -> Option<String> {
 
 #[cfg(target_os = "android")]
 pub fn name() -> Option<String> {
-    SERVER
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .map(|a| a.to_string())
+    lease().map(|l| l.server.to_string())
 }
 
 #[cfg(target_os = "android")]
-pub(crate) fn served_by(server: Option<Ipv4Addr>) {
-    *SERVER.lock().unwrap_or_else(|e| e.into_inner()) = server;
+pub fn ipv4() -> Option<Ipv4Addr> {
+    lease().map(|l| l.address)
+}
+
+#[cfg(target_os = "android")]
+fn lease() -> Option<Lease4> {
+    *LEASE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn leased(lease: Option<Lease4>) {
+    *LEASE.lock().unwrap_or_else(|e| e.into_inner()) = lease;
 }
 
 #[cfg(target_os = "android")]

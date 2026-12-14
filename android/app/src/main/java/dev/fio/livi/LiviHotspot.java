@@ -149,6 +149,27 @@ final class LiviHotspot {
         }
     }
 
+    static synchronized void stop() {
+        String[] was = granted;
+        if (was == null) {
+            return;
+        }
+        granted = null;
+        WifiManager.LocalOnlyHotspotReservation hotspot = reservation;
+        reservation = null;
+        try {
+            if (hotspot != null) {
+                hotspot.close();
+            } else {
+                call(done -> manager.removeGroup(channel, done));
+            }
+            Log.i(TAG, "[ap] " + was[1] + " closed");
+        } catch (Exception e) {
+            Log.w(TAG, "[ap] " + e);
+        }
+        stopped();
+    }
+
     private static String[] local(WifiManager wifi, String name, String passphrase, int frequency) throws Exception {
         if (local == null) {
             HandlerThread thread = new HandlerThread("livi-ap");

@@ -50,7 +50,12 @@ impl WiredPhones {
     }
 }
 
-pub fn on_dongle(base: &AaConfig, passphrase: String, wifi: &str) -> Told {
+pub fn chosen_ap(base: &AaConfig, passphrase: String, wifi: &str) -> Told {
+    #[cfg(target_os = "android")]
+    if wifi != livi_link_host::link::CHOICE {
+        return crate::wireless::hotspot_ap()
+            .unwrap_or_else(|| (base.clone(), Security::default(), String::new()));
+    }
     let live = livi_link_host::on_air(wifi);
     let told = AaConfig {
         ssid: live
@@ -79,6 +84,10 @@ fn ap_mac(wifi: &str) -> Option<String> {
 }
 
 fn ap_ip(wifi: &str) -> Option<String> {
+    #[cfg(target_os = "android")]
+    if wifi == livi_link_host::link::CHOICE {
+        return livi_link_host::link::ipv4().map(|a| a.to_string());
+    }
     #[cfg(target_os = "linux")]
     let iface = if wifi == livi_link_host::link::CHOICE {
         livi_link_host::link::host_iface()
@@ -90,6 +99,26 @@ fn ap_ip(wifi: &str) -> Option<String> {
     iface
         .and_then(|iface| livi_helper_stack::net::ipv4_of(&iface))
         .map(|a| a.to_string())
+}
+
+pub async fn offered_ap(cfg: &AaConfig, wifi: &str, mac: &str) -> Option<Told> {
+    let (cfg, wifi) = (cfg.clone(), wifi.to_string());
+    let told = tokio::task::spawn_blocking(move || {
+        crate::dongle::ap_ready(&wifi, crate::dongle::AP_WAIT)
+            .then(|| chosen_ap(&cfg, cfg.passphrase.clone(), &wifi))
+    })
+    .await
+    .ok()
+    .flatten();
+    let Some(told) = told else {
+        eprintln!("[aa] {mac}: the access point is not up");
+        return None;
+    };
+    if told.0.ap_ip.is_empty() {
+        eprintln!("[aa] {mac}: the access point has no address");
+        return None;
+    }
+    Some(told)
 }
 
 pub async fn watch_dongle(
@@ -111,19 +140,9 @@ pub async fn watch_dongle(
         tokio::spawn(async move {
             let mac = arrival.peer;
             println!("[aa] phone connected mac={mac} over bluetooth");
-            let ready = wifi.clone();
-            let up = tokio::task::spawn_blocking(move || {
-                crate::dongle::ap_ready(&ready, crate::dongle::AP_WAIT)
-            })
-            .await;
-            if !up.unwrap_or(false) {
-                eprintln!("[aa] {mac}: the access point is not up");
+            let Some(told) = offered_ap(&cfg, &wifi, &mac).await else {
                 return;
-            }
-            let told =
-                tokio::task::spawn_blocking(move || on_dongle(&cfg, cfg.passphrase.clone(), &wifi))
-                    .await;
-            let Ok(told) = told else { return };
+            };
             bootstrap(arrival.stream, &mac, told, &bcast, &wired, &state).await;
         });
     }

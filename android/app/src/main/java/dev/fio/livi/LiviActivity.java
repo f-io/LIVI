@@ -494,6 +494,14 @@ public class LiviActivity extends NativeActivity {
         return LiviHotspot.start(this, name, passphrase, frequency);
     }
 
+    private void closeBluetooth() {
+        LiviBluetooth.stop();
+    }
+
+    private void closeHotspot() {
+        LiviHotspot.stop();
+    }
+
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);

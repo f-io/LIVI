@@ -43,6 +43,17 @@ pub fn phones(
     }
 }
 
+pub fn close() {
+    *PHONES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let closed = crate::activity::with(|env, activity| {
+        env.call_method(activity, jni_str!("closeBluetooth"), jni_sig!("()V"), &[])?;
+        Ok(())
+    });
+    if let Err(e) = closed {
+        eprintln!("[bt] {e}");
+    }
+}
+
 pub fn drop(mac: String) -> Result<(), String> {
     let dropped = crate::activity::with(|env, activity| {
         let peer = env.new_string(&mac)?;

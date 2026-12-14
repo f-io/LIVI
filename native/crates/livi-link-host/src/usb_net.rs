@@ -44,14 +44,11 @@ pub fn attach(host: &Host) -> Result<UsbNet, AttachError> {
 }
 
 fn leased(lease: Option<Lease4>) {
-    match lease {
-        Some(lease) => {
-            println!(
-                "[link] {}/{} from {} on the LIVI Link",
-                lease.address, lease.prefix, lease.server
-            );
-            crate::link::served_by(Some(lease.server));
-        }
-        None => crate::link::served_by(None),
+    if let Some(lease) = &lease {
+        println!(
+            "[link] {}/{} from {} on the LIVI Link",
+            lease.address, lease.prefix, lease.server
+        );
     }
+    crate::link::leased(lease);
 }

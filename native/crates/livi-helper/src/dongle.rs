@@ -53,10 +53,12 @@ pub fn phones_iface(wifi: &str) -> String {
 
 pub fn ap_on(wifi: &str) -> bool {
     if wifi == CHOICE {
-        livi_link_host::ap::status_field("state").as_deref() == Some("on")
-    } else {
-        livi_wifi::on_air(wifi).is_some()
+        return livi_link_host::ap::status_field("state").as_deref() == Some("on");
     }
+    #[cfg(target_os = "android")]
+    return crate::wireless::on_air().is_some();
+    #[cfg(not(target_os = "android"))]
+    livi_wifi::on_air(wifi).is_some()
 }
 
 pub fn ap_ready(wifi: &str, within: Duration) -> bool {
@@ -73,7 +75,25 @@ pub fn ap_ready(wifi: &str, within: Duration) -> bool {
     true
 }
 
+pub async fn session_config(base: &CpConfig, wifi: &str) -> Option<CpConfig> {
+    let (base, wifi) = (base.clone(), wifi.to_string());
+    let config = tokio::task::spawn_blocking(move || {
+        ap_ready(&wifi, AP_WAIT).then(|| wireless_config(&base, &wifi))
+    })
+    .await
+    .ok()
+    .flatten();
+    if config.is_none() {
+        eprintln!("[helper] the access point is not up, not starting a session");
+    }
+    config
+}
+
 pub fn wireless_config(base: &CpConfig, wifi: &str) -> CpConfig {
+    #[cfg(target_os = "android")]
+    if wifi != CHOICE {
+        return crate::wireless::session_cp(base);
+    }
     if wifi != CHOICE {
         let live = livi_wifi::on_air(wifi);
         return CpConfig {
@@ -115,18 +135,9 @@ pub async fn wireless_sessions(
     wifi: String,
 ) {
     while let Some(session) = arrivals.recv().await {
-        let ready = wifi.clone();
-        if !tokio::task::spawn_blocking(move || ap_ready(&ready, AP_WAIT))
-            .await
-            .unwrap_or(false)
-        {
-            eprintln!("[helper] the access point is not up, not starting a session");
+        let Some(resolved) = session_config(&cp, &wifi).await else {
             continue;
-        }
-        let (base, wifi) = (cp.clone(), wifi.clone());
-        let resolved = tokio::task::spawn_blocking(move || wireless_config(&base, &wifi))
-            .await
-            .unwrap_or_else(|_| cp.clone());
+        };
         let cp = CpConfig {
             on_cable: Some(dongle.on_cable(state.clone())),
             ..resolved

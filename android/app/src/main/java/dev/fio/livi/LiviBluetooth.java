@@ -29,6 +29,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -61,6 +63,7 @@ final class LiviBluetooth {
             : new String[0];
 
     private static final Map<String, BluetoothSocket> LINKS = new ConcurrentHashMap<>();
+    private static final List<BluetoothServerSocket> SERVERS = new ArrayList<>();
 
     private static boolean listening;
     private static boolean handsFree;
@@ -115,8 +118,21 @@ final class LiviBluetooth {
             return true;
         } catch (Exception e) {
             Log.w(TAG, "[bt] " + e);
+            stop();
             return false;
         }
+    }
+
+    static synchronized void stop() {
+        for (BluetoothServerSocket server : SERVERS) {
+            close(server);
+        }
+        SERVERS.clear();
+        for (BluetoothSocket socket : LINKS.values()) {
+            close(socket);
+        }
+        LINKS.clear();
+        listening = false;
     }
 
     static boolean drop(String peer) {
@@ -219,6 +235,7 @@ final class LiviBluetooth {
     }
 
     private static void serve(BluetoothServerSocket server, int kind) {
+        SERVERS.add(server);
         Thread accepting = new Thread(() -> {
             while (true) {
                 BluetoothSocket socket;
