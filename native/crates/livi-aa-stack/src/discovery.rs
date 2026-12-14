@@ -4,7 +4,7 @@
 
 use livi_aa_proto::{
     AudioConfiguration, AudioStreamType, BluetoothPairingMethod, BluetoothService, CarInfo,
-    DisplayInsets, DisplayType, InputSourceService, Keycode, MediaCodecType,
+    DisplayInsets, DisplayType, FuelType, InputSourceService, Keycode, MediaCodecType,
     MediaPlaybackStatusService, MediaSinkService, MediaSourceService, NavigationClusterType,
     NavigationImageOptions, NavigationStatusService, PhoneStatusService, SensorSourceService,
     SensorType, Service, ServiceDiscoveryResponse, SupportedSensor, Touchscreen, UiConfig,
@@ -126,7 +126,7 @@ const KEYCODES: [Keycode; 52] = [
     Keycode::ZoomOut,
 ];
 
-const SENSORS: [SensorType; 21] = [
+const SENSORS: [SensorType; 18] = [
     SensorType::DrivingStatusData,
     SensorType::Location,
     SensorType::NightMode,
@@ -145,6 +145,10 @@ const SENSORS: [SensorType; 21] = [
     SensorType::Compass,
     SensorType::GpsSatelliteData,
     SensorType::Rpm,
+];
+
+// Older phone stacks drop the whole service list over these, so only an EV gets them.
+const EV_SENSORS: [SensorType; 3] = [
     SensorType::VehicleEnergyModelData,
     SensorType::RawVehicleEnergyModel,
     SensorType::RawEvTripSettings,
@@ -360,11 +364,14 @@ pub fn build(cfg: &AaConfig) -> Discovery {
     } else {
         cfg.fuel_types.clone()
     };
+    let ev =
+        fuel_types.contains(&(FuelType::Electric as i32)) || !cfg.ev_connector_types.is_empty();
     channels.push(Service {
         id: i32::from(ch::SENSOR),
         sensor_source: Some(SensorSourceService {
             supported_sensors: SENSORS
                 .iter()
+                .chain(EV_SENSORS.iter().filter(|_| ev))
                 .map(|t| SupportedSensor {
                     sensor_type: *t as i32,
                 })
@@ -517,6 +524,32 @@ mod tests {
         assert_eq!(bt.car_address, "00:00:00:00:00:00");
         let touch = &sdr.services[6].input_source.as_ref().unwrap().touchscreens[0];
         assert_eq!((touch.width, touch.height), (1280, 720));
+    }
+
+    #[test]
+    fn ev_sensors_are_offered_only_to_an_ev() {
+        let sensors = |cfg: &AaConfig| -> Vec<i32> {
+            let sdr = decoded(cfg);
+            let s = sdr
+                .services
+                .iter()
+                .find(|s| s.id == i32::from(ch::SENSOR))
+                .unwrap();
+            let s = s.sensor_source.as_ref().unwrap();
+            s.supported_sensors.iter().map(|x| x.sensor_type).collect()
+        };
+        let ev = SensorType::RawEvTripSettings as i32;
+        assert!(!sensors(&AaConfig::default()).contains(&ev));
+        let electric = AaConfig {
+            fuel_types: vec![FuelType::Electric as i32],
+            ..AaConfig::default()
+        };
+        assert!(sensors(&electric).contains(&ev));
+        let charger = AaConfig {
+            ev_connector_types: vec![1],
+            ..AaConfig::default()
+        };
+        assert!(sensors(&charger).contains(&ev));
     }
 
     #[test]
