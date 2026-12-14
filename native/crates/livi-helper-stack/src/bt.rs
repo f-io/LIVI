@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 
 use livi_core_proto::aa_events::{AaHelperEvent, RemoteCommand};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use zbus::Connection;
 use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
@@ -18,6 +18,7 @@ pub use crate::bluetoothd::Wireless;
 pub const AA_UUID: &str = "4de17a00-52cb-11e6-bdf4-0800200c9a66";
 pub const AA_CHANNEL: u16 = 8;
 const AA_PATH: &str = "/livi/aa/profile";
+const NETWORK_ROLE: &str = "nap";
 
 const AA_RECORD: &str = r#"<?xml version="1.0" encoding="UTF-8" ?>
 <record>
@@ -594,6 +595,36 @@ pub async fn start_aa(
     register_profile(conn, AA_PATH, AA_UUID, opts).await?;
     println!("[aa] profile registered (RFCOMM ch {AA_CHANNEL})");
     Ok(rx)
+}
+
+pub async fn offer_network(conn: Connection, adapter: String, mut offered: watch::Receiver<bool>) {
+    let path = format!("/org/bluez/{adapter}");
+    let mut registered = false;
+    loop {
+        let on = *offered.borrow_and_update();
+        if on != registered {
+            let (to, iface) = (Some("org.bluez"), Some("org.bluez.NetworkServer1"));
+            let done = if on {
+                let network = (NETWORK_ROLE, crate::pan::BRIDGE);
+                conn.call_method(to, path.as_str(), iface, "Register", &network)
+                    .await
+            } else {
+                conn.call_method(to, path.as_str(), iface, "Unregister", &(NETWORK_ROLE,))
+                    .await
+            };
+            match done {
+                Ok(_) => {
+                    registered = on;
+                    let state = if on { "on" } else { "off" };
+                    println!("[pan] internet over bluetooth is {state}");
+                }
+                Err(e) => eprintln!("[pan] no internet over bluetooth: {e}"),
+            }
+        }
+        if offered.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 pub const HFP_HF_UUID: &str = "0000111e-0000-1000-8000-00805f9b34fb";

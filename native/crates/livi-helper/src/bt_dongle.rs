@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use livi_bt_host::sdp::{self, Service};
-use livi_bt_host::{Call, Config, Inbox, Incoming, Notice, Stack, hci};
+use livi_bt_host::{Call, Config, Inbox, Incoming, Network, Notice, Stack, hci};
 use livi_helper_stack::bringup::OnCable;
 use livi_helper_stack::hfp::Hfp;
 use livi_helper_stack::livi_sock::Broadcaster;
@@ -20,6 +20,7 @@ use livi_helper_stack::sco::ScoSink;
 use livi_helper_stack::state::HelperState;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::watch;
 
 use crate::link::LinkPresence;
 
@@ -104,6 +105,7 @@ pub struct Radio {
     pub keys: PathBuf,
     pub mic: PathBuf,
     pub offered: Vec<Service>,
+    pub network: watch::Receiver<bool>,
 }
 
 fn open(name: String, keys: PathBuf) -> Result<(Stack, Inbox), String> {
@@ -149,6 +151,7 @@ pub async fn run(
         let Inbox {
             incoming,
             calls,
+            networks,
             notices,
         } = inbox;
         let rt = Handle::current();
@@ -164,6 +167,12 @@ pub async fn run(
                 answer(call, &p, &m);
             }
         });
+        std::thread::spawn(move || {
+            for joined in networks {
+                join(joined);
+            }
+        });
+        let network = tokio::spawn(offer_network(stack.clone(), radio.network.clone()));
         tokio::spawn(reconnect::run(
             Pager {
                 stack: stack.clone(),
@@ -188,6 +197,7 @@ pub async fn run(
             }
         })
         .await;
+        network.abort();
         dongle.0.lock().unwrap().take();
         tokio::time::sleep(RETRY).await;
     }
@@ -210,7 +220,27 @@ fn take(rt: &Handle, stack: &Stack, profiles: &Profiles, arrived: Incoming) {
                 arrived.stream,
             );
         }
-        None => {}
+        Some(Service::Network) | None => {}
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn join(joined: Network) {
+    livi_helper_stack::pan::attach(hci::text(&joined.peer), joined.socket);
+}
+
+#[cfg(not(target_os = "linux"))]
+fn join(_: Network) {}
+
+async fn offer_network(stack: Stack, mut network: watch::Receiver<bool>) {
+    loop {
+        let on = *network.borrow_and_update();
+        if let Err(e) = stack.offer(Service::Network, on) {
+            eprintln!("[bt] {e}");
+        }
+        if network.changed().await.is_err() {
+            return;
+        }
     }
 }
 

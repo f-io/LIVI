@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use livi_bt_host::rfcomm::{Happened, Session};
 use livi_bt_host::sdp::{self, Service};
-use livi_bt_host::{Config, Notice, Stack, hci, l2cap};
+use livi_bt_host::{Config, Notice, Stack, bnep, hci, l2cap};
 
 const LOCAL: hci::Addr = [0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff];
 const PHONE: hci::Addr = [1, 2, 3, 4, 5, 6];
@@ -432,5 +432,56 @@ fn we_page_a_phone_and_open_its_gateway() {
             break;
         }
     }
+    let _ = std::fs::remove_file(keys);
+}
+
+#[test]
+fn only_a_secured_phone_joins_the_network_and_its_frames_pass() {
+    let (stack, inbox, mut phone, keys) = start();
+    stack.offer(Service::Network, true).unwrap();
+    phone.event(event(
+        0x04,
+        &[&PHONE[..], &[0x0c, 0x02, 0x5a, hci::LINK_ACL]].concat(),
+    ));
+    assert_eq!(
+        inbox.notices.recv_timeout(WAIT),
+        Ok(Notice::Connected(PHONE))
+    );
+
+    let ask = le(&[l2cap::PSM_BNEP, 0x0041]);
+    phone.signal(0x02, 1, &ask);
+    let (_, refused) = phone.next();
+    assert_eq!((refused[0], refused[8]), (0x03, 0x02));
+
+    phone.event(event(
+        0x08,
+        &[&[0u8][..], &HANDLE.to_le_bytes(), &[1]].concat(),
+    ));
+    phone.signal(0x02, 2, &ask);
+    let (_, answer) = phone.next();
+    let host_cid = u16::from_le_bytes([answer[4], answer[5]]);
+    let (_, asked) = phone.next();
+    assert_eq!(asked[10..12], bnep::MTU.to_le_bytes());
+    phone.signal(0x05, asked[1], &le(&[host_cid, 0, 0]));
+    phone.signal(0x04, 3, &le(&[host_cid, 0]));
+    assert_eq!(phone.next().1[0], 0x05);
+
+    let joined = inbox.networks.recv_timeout(WAIT).expect("never joined");
+    assert_eq!(joined.peer, PHONE);
+    joined.socket.set_read_timeout(Some(WAIT)).unwrap();
+    phone.l2cap(host_cid, &[0x01, 0x01, 2, 0x11, 0x16, 0x11, 0x15]);
+    assert_eq!(phone.next(), (0x0041, vec![0x01, 0x02, 0, 0]));
+
+    let frame: Vec<u8> = (0..1514).map(|i| i as u8).collect();
+    let packed = bnep::pack(&frame);
+    phone.l2cap(host_cid, &packed);
+    let mut got = [0u8; bnep::FRAME_MAX];
+    let n = joined.socket.recv(&mut got).unwrap();
+    assert_eq!(got[..n], frame);
+    joined.socket.send(&frame).unwrap();
+    assert_eq!(phone.next(), (0x0041, packed));
+
+    phone.signal(0x06, 4, &le(&[host_cid, 0x0041]));
+    assert_eq!(joined.socket.recv(&mut got).unwrap(), 0);
     let _ = std::fs::remove_file(keys);
 }

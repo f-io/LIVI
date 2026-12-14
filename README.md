@@ -88,6 +88,8 @@ Dedicated Interface reserves the Wi-Fi adapter for the access point and brings i
 
 With Share Internet in the Wi-Fi or Ethernet settings, the host's uplink is shared with clients connected to the access point.
 
+Android does not support internet over Wi-Fi during wireless Android Auto. This is a limitation set by Google. LIVI shares the internet over Bluetooth instead, which is slow but all we have.
+
 Configure under Settings → General → Connections.
 
 <p align="center">

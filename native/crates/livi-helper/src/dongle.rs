@@ -39,6 +39,7 @@ pub struct Radios {
     pub sockets: HelperSockets,
     pub keys: PathBuf,
     pub pairing: livi_helper_stack::pairing::Pairing,
+    pub network: tokio::sync::watch::Receiver<bool>,
 }
 
 pub fn phones_iface(wifi: &str) -> String {
@@ -234,6 +235,7 @@ pub fn start_bluetooth(
             keys: radios.keys,
             mic: radios.sockets.sco_mic,
             offered,
+            network: radios.network,
         };
         tokio::spawn(crate::bt_dongle::run(dongle, link, profiles, state, radio));
         println!("[helper] hands-free over the dongle's bluetooth is on");

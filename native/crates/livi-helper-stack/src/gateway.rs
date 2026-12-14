@@ -4,20 +4,36 @@
 
 use std::io::Write;
 use std::net::{Ipv4Addr, Ipv6Addr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use livi_net::dhcp::Router;
+use livi_net::dhcp::{POOL, Router, Server};
 
 mod relay;
 
-const TABLE: &str = "livi_gateway";
-const FORMER: &str = "/run/livi-gateway";
 const POLL: Duration = Duration::from_secs(2);
 const RESOLV: [&str; 2] = ["/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"];
+
+#[derive(Clone, Copy)]
+pub struct Table {
+    name: &'static str,
+    former: &'static str,
+    ipv6: bool,
+}
+
+pub const WIFI: Table = Table {
+    name: "livi_gateway",
+    former: "/run/livi-gateway",
+    ipv6: true,
+};
+pub const BLUETOOTH: Table = Table {
+    name: "livi_pan",
+    former: "/run/livi-pan",
+    ipv6: false,
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shares {
@@ -26,7 +42,7 @@ pub struct Shares {
 }
 
 impl Shares {
-    fn any(&self) -> bool {
+    pub fn any(&self) -> bool {
         self.ethernet || self.wifi.is_some()
     }
 
@@ -131,12 +147,12 @@ fn uplink_servers(iface: &str) -> (Vec<Ipv4Addr>, Vec<Ipv6Addr>) {
         .unwrap_or_default()
 }
 
-fn rules(phones: &Phones, uplink: &str) -> String {
+fn rules(table: &str, phones: &Phones, uplink: &str) -> String {
     let (ap, [a, b, c, _]) = (&phones.iface, phones.address.octets());
     format!(
-        "table inet {TABLE}\n\
-         delete table inet {TABLE}\n\
-         table inet {TABLE} {{\n\
+        "table inet {table}\n\
+         delete table inet {table}\n\
+         table inet {table} {{\n\
          chain forward {{\n\
          type filter hook forward priority filter; policy accept;\n\
          iifname \"{ap}\" oifname \"{uplink}\" accept\n\
@@ -175,41 +191,53 @@ fn nft(script: &str) -> Result<(), String> {
     ))
 }
 
-fn switch(path: &str, value: &str) -> std::io::Result<()> {
-    let before = std::fs::read_to_string(path)?;
-    if before.trim() == value {
-        return Ok(());
-    }
-    let noted = std::fs::read_to_string(FORMER).unwrap_or_default();
-    if !noted.lines().any(|l| l.starts_with(&format!("{path} "))) {
-        std::fs::write(FORMER, format!("{noted}{path} {}\n", before.trim()))?;
-    }
-    std::fs::write(path, value)
+fn forwarding(iface: &str) -> String {
+    format!("/proc/sys/net/ipv4/conf/{iface}/forwarding")
 }
 
-fn open(phones: &Phones, uplink: &str) -> Result<(), String> {
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(FORMER)
-        .map_err(|e| format!("{FORMER}: {e}"))?;
-    nft(&rules(phones, uplink))?;
-    for iface in [phones.iface.as_str(), uplink] {
-        let path = format!("/proc/sys/net/ipv4/conf/{iface}/forwarding");
-        switch(&path, "1").map_err(|e| format!("{path}: {e}"))?;
-    }
-    Ok(())
-}
-
-pub fn clear() {
-    let _ = nft(&format!("delete table inet {TABLE}\n"));
-    let noted = std::fs::read_to_string(FORMER).unwrap_or_default();
-    for line in noted.lines().rev() {
-        if let Some((path, value)) = line.split_once(' ') {
-            let _ = std::fs::write(path, value);
+impl Table {
+    fn switch(self, path: &str, value: &str) -> std::io::Result<()> {
+        let before = std::fs::read_to_string(path)?;
+        if before.trim() == value {
+            return Ok(());
         }
+        let noted = std::fs::read_to_string(self.former).unwrap_or_default();
+        if !noted.lines().any(|l| l.starts_with(&format!("{path} "))) {
+            std::fs::write(self.former, format!("{noted}{path} {}\n", before.trim()))?;
+        }
+        std::fs::write(path, value)
     }
-    let _ = std::fs::remove_file(FORMER);
+
+    fn open(self, phones: &Phones, uplink: &str) -> Result<(), String> {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.former)
+            .map_err(|e| format!("{}: {e}", self.former))?;
+        nft(&rules(self.name, phones, uplink))?;
+        for iface in [phones.iface.as_str(), uplink] {
+            let path = forwarding(iface);
+            self.switch(&path, "1")
+                .map_err(|e| format!("{path}: {e}"))?;
+        }
+        Ok(())
+    }
+
+    fn holds(self, uplink: &str) -> bool {
+        Path::new(self.former).exists()
+            && std::fs::read_to_string(forwarding(uplink)).is_ok_and(|v| v.trim() == "1")
+    }
+
+    pub fn clear(self) {
+        let _ = nft(&format!("delete table inet {}\n", self.name));
+        let noted = std::fs::read_to_string(self.former).unwrap_or_default();
+        for line in noted.lines().rev() {
+            if let Some((path, value)) = line.split_once(' ') {
+                let _ = std::fs::write(path, value);
+            }
+        }
+        let _ = std::fs::remove_file(self.former);
+    }
 }
 
 struct Open {
@@ -225,6 +253,7 @@ pub struct Gateway {
 
 impl Gateway {
     pub fn start(
+        table: Table,
         phones: impl Fn() -> Option<Phones> + Send + 'static,
         shares: impl FnMut() -> Shares + Send + 'static,
         tell: impl FnMut(Option<Router>) + Send + 'static,
@@ -233,7 +262,7 @@ impl Gateway {
         let stopped = stop.clone();
         let thread = std::thread::Builder::new()
             .name("gateway".into())
-            .spawn(move || follow(&stopped, phones, shares, tell))
+            .spawn(move || follow(&stopped, table, phones, shares, tell))
             .inspect_err(|e| eprintln!("[gateway] {e}"))
             .ok();
         Self { stop, thread }
@@ -286,13 +315,16 @@ fn find(shares: &Shares, phones: &Phones) -> Option<Uplink> {
     })
 }
 
-fn share(phones: Phones, uplink: Uplink) -> Option<Open> {
-    if let Err(e) = open(&phones, &uplink.iface) {
+fn share(table: Table, phones: Phones, uplink: Uplink) -> Option<Open> {
+    if let Err(e) = table.open(&phones, &uplink.iface) {
         eprintln!("[gateway] {} is not shared: {e}", uplink.iface);
-        clear();
+        table.clear();
         return None;
     }
-    let relay = relay::Relay::start(&phones.iface, &uplink.iface, &uplink.dns6);
+    let relay = table
+        .ipv6
+        .then(|| relay::Relay::start(&phones.iface, &uplink.iface, &uplink.dns6))
+        .flatten();
     println!(
         "[gateway] {} is shared with {}, DNS {:?}{}",
         uplink.iface,
@@ -309,6 +341,7 @@ fn share(phones: Phones, uplink: Uplink) -> Option<Open> {
 
 fn follow(
     stop: &AtomicBool,
+    table: Table,
     phones: impl Fn() -> Option<Phones>,
     mut shares: impl FnMut() -> Shares,
     mut tell: impl FnMut(Option<Router>),
@@ -323,7 +356,9 @@ fn follow(
         } else {
             String::new()
         };
-        let lost = opened.is_some() && !Path::new(FORMER).exists();
+        let lost = opened
+            .as_ref()
+            .is_some_and(|o| !table.holds(&o.uplink.iface));
         if now != last || lost {
             last = now;
             let found = here
@@ -333,7 +368,8 @@ fn follow(
                 (Some(o), Some((p, u))) => {
                     o.phones == *p
                         && o.uplink == *u
-                        && o._relay.as_ref().map(|r| r.prefix()) == relay::prefix(&u.iface)
+                        && o._relay.as_ref().map(|r| r.prefix())
+                            == table.ipv6.then(|| relay::prefix(&u.iface)).flatten()
                 }
                 (None, None) => true,
                 _ => false,
@@ -342,9 +378,9 @@ fn follow(
                 if let Some(open) = opened.take() {
                     println!("[gateway] {} is no longer shared", open.uplink.iface);
                     drop(open);
-                    clear();
+                    table.clear();
                 }
-                opened = found.and_then(|(p, u)| share(p, u));
+                opened = found.and_then(|(p, u)| share(table, p, u));
             }
         }
         tell(opened.as_ref().map(|o| Router {
@@ -354,9 +390,48 @@ fn follow(
         std::thread::park_timeout(POLL);
     }
     if opened.take().is_some() {
-        clear();
+        table.clear();
     }
     tell(None);
+}
+
+pub fn serve(
+    table: Table,
+    phones: Phones,
+    leases: PathBuf,
+    shares: impl FnMut() -> Shares + Send + 'static,
+) -> Gateway {
+    let router: Arc<Mutex<Option<Router>>> = Arc::default();
+    let told = router.clone();
+    let Phones { iface, address } = phones.clone();
+    let gateway = Gateway::start(
+        table,
+        move || Some(phones.clone()),
+        shares,
+        move |now| *told.lock().unwrap_or_else(PoisonError::into_inner) = now,
+    );
+    std::thread::spawn(move || {
+        loop {
+            let server = Server {
+                iface: &iface,
+                address,
+                pool: POOL,
+                store: &leases,
+                router: &|| {
+                    router
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .clone()
+                },
+                on_new: &|| {},
+            };
+            if let Err(e) = server.serve() {
+                eprintln!("[gateway] dhcp on {iface}: {e}");
+            }
+            std::thread::sleep(POLL);
+        }
+    });
+    gateway
 }
 
 pub fn shares_in(path: impl AsRef<Path> + Send + 'static) -> impl FnMut() -> Shares + Send {
@@ -456,7 +531,7 @@ wlan0\t00000A0A\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0
 
     #[test]
     fn the_phones_reach_the_uplink_and_only_answers_come_back() {
-        let text = rules(&phones(), "eth0");
+        let text = rules(WIFI.name, &phones(), "eth0");
         for line in [
             "iifname \"wlan0\" oifname \"eth0\" accept",
             "iifname \"eth0\" oifname \"wlan0\" ct state established,related accept",

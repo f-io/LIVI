@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use crate::hci;
+use crate::{bnep, hci};
 
 pub const SIGNALLING: u16 = 0x0001;
 pub const PSM_SDP: u16 = 0x0001;
 pub const PSM_RFCOMM: u16 = 0x0003;
+pub const PSM_BNEP: u16 = 0x000f;
 pub const OUR_MTU: u16 = 1013;
 const DEFAULT_MTU: u16 = 672;
 const FIRST_DYNAMIC: u16 = 0x0040;
@@ -185,11 +186,17 @@ impl Link {
     }
 
     fn configure(&mut self, local: u16) -> Option<Vec<u8>> {
-        let remote = self.channel(local)?.remote;
+        let channel = self.channel(local)?;
+        let remote = channel.remote;
+        let mtu = if channel.psm == PSM_BNEP {
+            bnep::MTU
+        } else {
+            OUR_MTU
+        };
         let ident = self.next_ident();
         let mut data = le(&[remote, 0]);
         data.extend_from_slice(&[OPTION_MTU, 2]);
-        data.extend_from_slice(&OUR_MTU.to_le_bytes());
+        data.extend_from_slice(&mtu.to_le_bytes());
         Some(command(CONFIGURE_REQUEST, ident, &data))
     }
 

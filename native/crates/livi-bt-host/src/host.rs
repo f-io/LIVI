@@ -15,6 +15,7 @@ use livi_net::tunnel::{self, PACKET_MAX};
 use livi_netstack::SyncStream;
 
 use crate::Error;
+use crate::bnep;
 use crate::hci::{self, Addr, Event, text};
 use crate::keys::Keys;
 use crate::l2cap::{self, Signal};
@@ -40,6 +41,7 @@ const NO_RESOURCES: u8 = 0x0d;
 const SCAN_INQUIRY_AND_PAGE: u8 = 0x03;
 const CALL_SEND_WAIT: Duration = Duration::from_millis(20);
 const CALL_RECV_WAIT: Duration = Duration::from_millis(500);
+const NETWORK_BACKLOG: usize = 8;
 
 pub struct Config {
     pub name: String,
@@ -53,6 +55,11 @@ pub struct Incoming {
 }
 
 pub struct Call {
+    pub peer: Addr,
+    pub socket: UnixDatagram,
+}
+
+pub struct Network {
     pub peer: Addr,
     pub socket: UnixDatagram,
 }
@@ -73,12 +80,14 @@ pub enum Notice {
 pub struct Inbox {
     pub incoming: mpsc::Receiver<Incoming>,
     pub calls: mpsc::Receiver<Call>,
+    pub networks: mpsc::Receiver<Network>,
     pub notices: mpsc::Receiver<Notice>,
 }
 
 struct Outlets {
     incoming: mpsc::Sender<Incoming>,
     calls: mpsc::Sender<Call>,
+    networks: mpsc::Sender<Network>,
     notices: mpsc::Sender<Notice>,
 }
 
@@ -138,6 +147,7 @@ struct Link {
     refused: HashSet<u16>,
     sdp_replies: HashMap<u16, Vec<u8>>,
     muxes: HashMap<u16, Mux>,
+    networks: HashMap<u16, Arc<UnixDatagram>>,
 }
 
 impl Link {
@@ -154,12 +164,16 @@ impl Link {
             refused: HashSet::new(),
             sdp_replies: HashMap::new(),
             muxes: HashMap::new(),
+            networks: HashMap::new(),
         }
     }
 
     fn close(&mut self) {
         for mux in self.muxes.values_mut() {
             mux.close();
+        }
+        for (_, network) in self.networks.drain() {
+            let _ = network.send(&[]);
         }
     }
 }
@@ -629,13 +643,24 @@ impl Shared {
             return;
         };
         if cid == l2cap::SIGNALLING {
-            let (out, signals) = link.l2cap.signal(&payload, |psm| {
-                psm == l2cap::PSM_SDP || psm == l2cap::PSM_RFCOMM
+            let network = link.encrypted && st.offered.contains(&Service::Network);
+            let (out, signals) = link.l2cap.signal(&payload, |psm| match psm {
+                l2cap::PSM_SDP | l2cap::PSM_RFCOMM => true,
+                l2cap::PSM_BNEP => network,
+                _ => false,
             });
             for pdu in out {
                 st.push(handle, &pdu);
             }
             for signal in signals {
+                if let Signal::Opened {
+                    local,
+                    psm: l2cap::PSM_BNEP,
+                    ..
+                } = signal
+                {
+                    self.network(st, handle, local);
+                }
                 signalled(st, handle, signal);
             }
             return;
@@ -652,8 +677,55 @@ impl Shared {
                 st.send_on(handle, cid, &reply);
             }
             (l2cap::PSM_RFCOMM, _) => self.rfcomm(st, handle, cid, &payload),
+            (l2cap::PSM_BNEP, _) => {
+                let network = link.networks.get(&cid).cloned();
+                let received = bnep::unpack(&payload, &link.addr, &st.local);
+                for reply in received.replies {
+                    st.send_on(handle, cid, &reply);
+                }
+                drop(guard);
+                if let (Some(network), Some(frame)) = (network, received.frame) {
+                    let _ = network.send(&frame);
+                }
+            }
             _ => {}
         }
+    }
+
+    fn network(self: &Arc<Self>, st: &mut State, handle: u16, cid: u16) {
+        let Some(link) = st.links.get_mut(&handle) else {
+            return;
+        };
+        let Ok((ours, socket)) = UnixDatagram::pair() else {
+            return;
+        };
+        let _ = ours.set_read_timeout(Some(CALL_RECV_WAIT));
+        let _ = ours.set_write_timeout(Some(CALL_SEND_WAIT));
+        let ours = Arc::new(ours);
+        link.networks.insert(cid, ours.clone());
+        let peer = link.addr;
+        println!("[bt] {} joined the network", text(&peer));
+        let shared = self.clone();
+        std::thread::spawn(move || network_pump(&shared, handle, cid, &ours));
+        self.outlet(|o| {
+            let _ = o.networks.send(Network { peer, socket });
+        });
+    }
+
+    fn leave_network(&self, handle: u16, cid: u16) {
+        let mut st = self.state();
+        let Some(link) = st.links.get_mut(&handle) else {
+            return;
+        };
+        let Some(network) = link.networks.remove(&cid) else {
+            return;
+        };
+        let _ = network.send(&[]);
+        if let Some(goodbye) = link.l2cap.disconnect(cid) {
+            st.push(handle, &goodbye);
+        }
+        drop(st);
+        self.changed.notify_all();
     }
 
     fn rfcomm(self: &Arc<Self>, st: &mut State, handle: u16, cid: u16, payload: &[u8]) {
@@ -802,6 +874,9 @@ fn signalled(st: &mut State, handle: u16, signal: Signal) {
             if let Some(mut mux) = link.muxes.remove(&local) {
                 mux.close();
             }
+            if let Some(network) = link.networks.remove(&local) {
+                let _ = network.send(&[]);
+            }
             link.sdp_replies.remove(&local);
         }
     }
@@ -892,6 +967,44 @@ fn call_pump(shared: &Shared, handle: u16, socket: &UnixDatagram) {
     }
 }
 
+fn network_pump(shared: &Shared, handle: u16, cid: u16, socket: &UnixDatagram) {
+    let member = |st: &State| {
+        st.links
+            .get(&handle)
+            .is_some_and(|l| l.networks.contains_key(&cid))
+    };
+    let mut buf = [0u8; bnep::FRAME_MAX];
+    loop {
+        let n = match socket.recv(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                if !member(&shared.state()) {
+                    return;
+                }
+                continue;
+            }
+            Err(_) => break,
+        };
+        let mut st = shared.state();
+        while member(&st) && st.acl.len() >= NETWORK_BACKLOG {
+            st = shared.changed.wait(st).unwrap_or_else(|e| e.into_inner());
+        }
+        if !member(&st) {
+            return;
+        }
+        st.send_on(handle, cid, &bnep::pack(&buf[..n]));
+        drop(st);
+        shared.changed.notify_all();
+    }
+    shared.leave_network(handle, cid);
+}
+
 fn read_tunnel(shared: &Arc<Shared>, mut stream: SyncStream) {
     let mut buf = [0u8; PACKET_MAX];
     loop {
@@ -973,6 +1086,7 @@ impl Stack {
         let reader = tunnel.try_clone().map_err(Error::Tunnel)?;
         let (incoming, incoming_rx) = mpsc::channel();
         let (calls, calls_rx) = mpsc::channel();
+        let (networks, networks_rx) = mpsc::channel();
         let (notices, notices_rx) = mpsc::channel();
         let shared = Arc::new(Shared {
             tunnel: Mutex::new(tunnel),
@@ -1000,6 +1114,7 @@ impl Stack {
             outlets: Mutex::new(Some(Outlets {
                 incoming,
                 calls,
+                networks,
                 notices,
             })),
             paging: Mutex::new(()),
@@ -1018,6 +1133,7 @@ impl Stack {
             Inbox {
                 incoming: incoming_rx,
                 calls: calls_rx,
+                networks: networks_rx,
                 notices: notices_rx,
             },
         ))
@@ -1149,7 +1265,10 @@ impl Stack {
         }
         for record in service.records() {
             let verb = if on { "offering" } else { "withdrew" };
-            println!("[bt] {verb} {} on channel {}", record.name, record.channel);
+            match record.channel {
+                0 => println!("[bt] {verb} {}", record.name),
+                channel => println!("[bt] {verb} {} on channel {channel}", record.name),
+            }
         }
         self.announce()
     }

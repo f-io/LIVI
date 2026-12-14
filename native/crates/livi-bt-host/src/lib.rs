@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+pub mod bnep;
 mod error;
 pub mod hci;
 mod host;
@@ -11,4 +12,4 @@ pub mod rfcomm;
 pub mod sdp;
 
 pub use error::Error;
-pub use host::{Call, Config, Inbox, Incoming, Notice, Stack};
+pub use host::{Call, Config, Inbox, Incoming, Network, Notice, Stack};

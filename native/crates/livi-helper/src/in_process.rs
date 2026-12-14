@@ -43,6 +43,8 @@ pub struct Host {
     #[cfg(target_os = "android")]
     pub page_phone: crate::wireless::Page,
     pub bt_keys: PathBuf,
+    #[cfg(target_os = "linux")]
+    pub config: PathBuf,
 }
 
 struct Held {
@@ -167,6 +169,13 @@ fn serve(start: HelperStart, host: Host) -> Held {
     let dongle_ap = start.settings.wifi_iface == livi_link_host::link::CHOICE;
     let dongle = crate::bt_dongle::Dongle::default();
     let pairing = livi_helper_stack::pairing::Pairing::default();
+    let (offer, network) = watch::channel(false);
+    #[cfg(target_os = "linux")]
+    if start.settings.wireless_android_auto && bt_adapter != livi_core_proto::helper::MODULE {
+        tokio::spawn(livi_helper_stack::pan::follow(host.config.clone(), offer));
+    }
+    #[cfg(not(target_os = "linux"))]
+    drop(offer);
     let auth = SharedCoprocessor::new(chip.unwrap_or_else(|| Box::new(NoCoprocessor)));
     let (identity, cp) = crate::carplay(&start, Transport::Wired);
     #[cfg(all(target_os = "linux", feature = "bluez"))]
@@ -301,7 +310,7 @@ fn serve(start: HelperStart, host: Host) -> Held {
     }
     if over_dongle && !kernel_bt {
         let arrivals = crate::dongle::start_bluetooth(
-            radios(&start, &host, pairing.clone()),
+            radios(&start, &host, pairing.clone(), network.clone()),
             link.clone(),
             state.clone(),
             dongle.clone(),
@@ -418,6 +427,7 @@ fn serve(start: HelperStart, host: Host) -> Held {
             wired_phones: wired_phones.clone(),
             sco_sink: sco_sink.clone(),
             pairing: pairing.clone(),
+            network,
         };
         let shared = host.sockets.shared.clone();
         let fallback = pairing.clone();
@@ -612,6 +622,7 @@ fn radios(
     start: &HelperStart,
     host: &Host,
     pairing: livi_helper_stack::pairing::Pairing,
+    network: watch::Receiver<bool>,
 ) -> crate::dongle::Radios {
     let s = &start.settings;
     let channel = if s.channel == 0 {
@@ -631,6 +642,7 @@ fn radios(
         sockets: host.sockets.clone(),
         keys: host.bt_keys.clone(),
         pairing,
+        network,
     }
 }
 

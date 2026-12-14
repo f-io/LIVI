@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+use crate::l2cap::PSM_BNEP;
+
 pub const PDU_MAX: usize = 1024;
 
 pub const IAP_UUID: [u8; 16] = [
@@ -19,6 +21,7 @@ pub const ANDROID_AUTO_UUID: [u8; 16] = [
 pub const HANDS_FREE_GATEWAY: u16 = 0x111f;
 const HANDS_FREE: u16 = 0x111e;
 const GENERIC_AUDIO: u16 = 0x1203;
+const NETWORK_ACCESS_POINT: u16 = 0x1116;
 const HANDS_FREE_VERSION: u16 = 0x0108;
 const HANDS_FREE_FEATURES: u16 = 0x009c;
 
@@ -33,6 +36,7 @@ pub const fn full_uuid(id: u16) -> [u8; 16] {
 pub enum Profile {
     SerialPort,
     HandsFree,
+    Network,
 }
 
 pub struct Record {
@@ -41,6 +45,16 @@ pub struct Record {
     pub channel: u8,
     pub name: &'static str,
     pub profile: Profile,
+}
+
+impl Record {
+    fn transport(&self) -> u16 {
+        if self.profile == Profile::Network {
+            UUID_BNEP
+        } else {
+            UUID_RFCOMM
+        }
+    }
 }
 
 pub static IAP: Record = Record {
@@ -71,22 +85,36 @@ pub static HANDS_FREE_UNIT: Record = Record {
     name: "HFP Hands-Free",
     profile: Profile::HandsFree,
 };
+pub static NETWORK: Record = Record {
+    handle: 0x0001_0005,
+    uuid: full_uuid(NETWORK_ACCESS_POINT),
+    channel: 0,
+    name: "Network Access Point",
+    profile: Profile::Network,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Service {
     CarPlay,
     HandsFree,
     AndroidAuto,
+    Network,
 }
 
 impl Service {
-    pub const ALL: [Service; 3] = [Service::CarPlay, Service::HandsFree, Service::AndroidAuto];
+    pub const ALL: [Service; 4] = [
+        Service::CarPlay,
+        Service::HandsFree,
+        Service::AndroidAuto,
+        Service::Network,
+    ];
 
     pub fn records(self) -> Vec<&'static Record> {
         match self {
             Service::CarPlay => vec![&IAP, &CARPLAY],
             Service::HandsFree => vec![&HANDS_FREE_UNIT],
             Service::AndroidAuto => vec![&ANDROID_AUTO],
+            Service::Network => vec![&NETWORK],
         }
     }
 
@@ -95,6 +123,7 @@ impl Service {
             Service::CarPlay => vec![IAP_UUID, IAP_CLIENT_UUID, CARPLAY_UUID],
             Service::HandsFree => vec![HANDS_FREE_UNIT.uuid],
             Service::AndroidAuto => vec![ANDROID_AUTO_UUID],
+            Service::Network => vec![NETWORK.uuid],
         }
     }
 
@@ -107,8 +136,13 @@ impl Service {
 
 const UUID_L2CAP: u16 = 0x0100;
 const UUID_RFCOMM: u16 = 0x0003;
+const UUID_BNEP: u16 = 0x000f;
 const UUID_BROWSE_ROOT: u16 = 0x1002;
 const UUID_SERIAL_PORT: u16 = 0x1101;
+const BNEP_VERSION: u16 = 0x0100;
+const ETHERTYPE_IPV4: u16 = 0x0800;
+const ETHERTYPE_ARP: u16 = 0x0806;
+const NETWORK_ACCESS_OTHER: u16 = 0xfffe;
 
 const REQ_SERVICE_SEARCH: u8 = 0x02;
 const REQ_ATTRIBUTE: u8 = 0x04;
@@ -232,7 +266,7 @@ fn wanted(pattern: &[u8], record: &Record) -> bool {
                 let id = u16::from_be_bytes([value[0], value[1]]);
                 id == UUID_BROWSE_ROOT
                     || id == UUID_L2CAP
-                    || id == UUID_RFCOMM
+                    || id == record.transport()
                     || record.uuid == full_uuid(id)
             }
             16 => value == record.uuid,
@@ -258,11 +292,21 @@ fn record(record: &Record, attrs: &[u8]) -> Vec<u8> {
 }
 
 fn attributes(record: &Record) -> Vec<(u16, Vec<u8>)> {
-    let protocol = seq(&[
-        seq(&uuid16(UUID_L2CAP)),
-        seq(&[uuid16(UUID_RFCOMM), uint8(record.channel)].concat()),
-    ]
-    .concat());
+    let protocol = match record.profile {
+        Profile::Network => [
+            seq(&[uuid16(UUID_L2CAP), uint16(PSM_BNEP)].concat()),
+            seq(&[
+                uuid16(UUID_BNEP),
+                uint16(BNEP_VERSION),
+                seq(&[uint16(ETHERTYPE_IPV4), uint16(ETHERTYPE_ARP)].concat()),
+            ]
+            .concat()),
+        ],
+        _ => [
+            seq(&uuid16(UUID_L2CAP)),
+            seq(&[uuid16(UUID_RFCOMM), uint8(record.channel)].concat()),
+        ],
+    };
     let (class, profile) = match record.profile {
         Profile::SerialPort => (
             seq(&uuid128(&record.uuid)),
@@ -274,19 +318,31 @@ fn attributes(record: &Record) -> Vec<(u16, Vec<u8>)> {
                 &[uuid16(HANDS_FREE), uint16(HANDS_FREE_VERSION)].concat()
             )),
         ),
+        Profile::Network => (
+            seq(&uuid16(NETWORK_ACCESS_POINT)),
+            seq(&seq(
+                &[uuid16(NETWORK_ACCESS_POINT), uint16(0x0100)].concat()
+            )),
+        ),
     };
     let mut out = vec![
         (0x0000, uint32(record.handle)),
         (0x0001, class),
         (0x0002, uint32(0)),
-        (ATTR_PROTOCOLS, protocol),
+        (ATTR_PROTOCOLS, seq(&protocol.concat())),
         (0x0005, seq(&uuid16(UUID_BROWSE_ROOT))),
         (0x0008, uint8(0xff)),
         (0x0009, profile),
         (0x0100, text(record.name)),
     ];
-    if record.profile == Profile::HandsFree {
-        out.push((0x0311, uint16(HANDS_FREE_FEATURES)));
+    match record.profile {
+        Profile::SerialPort => {}
+        Profile::HandsFree => out.push((0x0311, uint16(HANDS_FREE_FEATURES))),
+        Profile::Network => out.extend([
+            (0x030a, uint16(0)),
+            (0x030b, uint16(NETWORK_ACCESS_OTHER)),
+            (0x030c, uint32(0)),
+        ]),
     }
     out
 }
@@ -480,6 +536,16 @@ mod tests {
         assert!(has(&[uuid16(HANDS_FREE), uuid16(GENERIC_AUDIO)].concat()));
         assert!(has(&[uuid16(UUID_RFCOMM), uint8(7)].concat()));
         assert!(has(&[uint16(0x0311), uint16(HANDS_FREE_FEATURES)].concat()));
+    }
+
+    #[test]
+    fn the_network_is_found_over_bnep_and_names_its_psm() {
+        assert!(wanted(&uuid16(NETWORK_ACCESS_POINT), &NETWORK));
+        assert!(wanted(&uuid16(UUID_BNEP), &NETWORK));
+        assert!(!wanted(&uuid16(UUID_RFCOMM), &NETWORK));
+        let body = record(&NETWORK, &ALL);
+        let psm = [uuid16(UUID_L2CAP), uint16(PSM_BNEP)].concat();
+        assert!(body.windows(psm.len()).any(|w| w == psm));
     }
 
     #[test]

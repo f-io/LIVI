@@ -127,7 +127,7 @@ fn standard_of(conf: &str) -> &'static str {
     }
 }
 
-fn run_cmd(cmd: &str, args: &[&str]) {
+pub(crate) fn run_cmd(cmd: &str, args: &[&str]) {
     let _ = Command::new(livi_base::sys::tool(cmd))
         .args(args)
         .stdout(Stdio::null())
@@ -264,7 +264,7 @@ pub fn teardown(iface: &str) {
     firewalld_restore(iface);
     run_cmd("pkill", &["-f", &format!("hostapd.*{HOST_CONF}")]);
     #[cfg(target_os = "linux")]
-    crate::gateway::clear();
+    crate::gateway::WIFI.clear();
     run_cmd("ip", &["addr", "flush", "dev", iface, "scope", "global"]);
     keep_awake(iface, false);
     let _ = std::fs::remove_file(NM_UNMANAGED_CONF);
@@ -503,50 +503,21 @@ fn serve_phones(_: &ApConfig, _: &std::path::Path) {}
 
 #[cfg(target_os = "linux")]
 fn serve_phones(cfg: &ApConfig, config: &std::path::Path) {
-    use std::sync::{Arc, Mutex, PoisonError};
-
-    use crate::gateway::{self, Gateway, Phones};
-    use livi_net::dhcp::{POOL, Router, Server};
+    use crate::gateway::{self, Phones};
 
     let Ok(address) = cfg.ap_ip.parse::<std::net::Ipv4Addr>() else {
         eprintln!("[wifi-ap] {} is no IPv4 address, no DHCP", cfg.ap_ip);
         return;
     };
-    let iface = cfg.iface.clone();
-    let router: Arc<Mutex<Option<Router>>> = Arc::default();
-    let phones = Phones {
-        iface: iface.clone(),
-        address,
-    };
-    let leases = config.with_file_name("dhcp-leases");
-    let told = router.clone();
-    let gateway = Gateway::start(
-        move || Some(phones.clone()),
+    std::mem::forget(gateway::serve(
+        gateway::WIFI,
+        Phones {
+            iface: cfg.iface.clone(),
+            address,
+        },
+        config.with_file_name("dhcp-leases"),
         gateway::shares_in(config.to_path_buf()),
-        move |now| *told.lock().unwrap_or_else(PoisonError::into_inner) = now,
-    );
-    std::thread::spawn(move || {
-        let _gateway = gateway;
-        loop {
-            let server = Server {
-                iface: &iface,
-                address,
-                pool: POOL,
-                store: &leases,
-                router: &|| {
-                    router
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .clone()
-                },
-                on_new: &|| {},
-            };
-            if let Err(e) = server.serve() {
-                eprintln!("[wifi-ap] dhcp on {iface}: {e}");
-            }
-            std::thread::sleep(Duration::from_secs(2));
-        }
-    });
+    ));
 }
 
 fn last_good() -> Option<(Channel, u32)> {

@@ -21,6 +21,8 @@ pub mod ident;
 pub mod livi_sock;
 pub mod net;
 pub mod pairing;
+#[cfg(target_os = "linux")]
+pub mod pan;
 pub mod privileged;
 pub mod reconnect;
 pub mod sco;

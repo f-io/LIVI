@@ -78,15 +78,17 @@ pub fn host() -> Host {
         mfi: config.with_file_name("mfi"),
         lockdown: crate::lockdown_dir(),
         bt_keys: config.with_file_name("bluetooth-keys"),
+        config,
     }
 }
 
 pub fn share_over_link() -> livi_helper_stack::gateway::Gateway {
-    use livi_helper_stack::gateway::{Gateway, Phones, shares_in};
+    use livi_helper_stack::gateway::{Gateway, Phones, WIFI, shares_in};
     use livi_link_host::link;
 
     let mut told = livi_link_host::ap::Gateway::default();
     Gateway::start(
+        WIFI,
         || {
             (DeviceConfig::load().text("wifiInterface") == link::CHOICE).then_some(())?;
             let iface = link::host_iface()?;

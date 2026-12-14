@@ -40,6 +40,7 @@ pub struct Bluetooth {
     pub wired_phones: WiredPhones,
     pub sco_sink: ScoSink,
     pub pairing: Pairing,
+    pub network: watch::Receiver<bool>,
 }
 
 pub fn session_cp(cp: &CpConfig, dongle_ap: bool) -> CpConfig {
@@ -145,6 +146,11 @@ pub async fn serve(b: Bluetooth, mut stop: watch::Receiver<bool>) -> Result<(), 
     );
 
     if wireless.android_auto {
+        tokio::spawn(bt::offer_network(
+            conn.clone(),
+            adapter.clone(),
+            b.network.clone(),
+        ));
         crate::aa::serve_wifi(
             livi_aa::consts::TCP_PORT,
             b.sockets.sessions.clone(),

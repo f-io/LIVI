@@ -394,15 +394,15 @@ fn forward(uplink: &str) -> io::Result<()> {
     for entry in std::fs::read_dir("/proc/sys/net/ipv6/conf")?.flatten() {
         let path = entry.path().join("accept_ra");
         if std::fs::read_to_string(&path).is_ok_and(|v| v.trim() == "1") {
-            super::switch(&path.to_string_lossy(), "2")?;
+            super::WIFI.switch(&path.to_string_lossy(), "2")?;
         }
     }
-    super::switch("/proc/sys/net/ipv6/conf/all/forwarding", "1")?;
-    super::switch(
+    super::WIFI.switch("/proc/sys/net/ipv6/conf/all/forwarding", "1")?;
+    super::WIFI.switch(
         &format!("/proc/sys/net/ipv6/neigh/{uplink}/proxy_delay"),
         "0",
     )?;
-    super::switch(&format!("/proc/sys/net/ipv6/conf/{uplink}/proxy_ndp"), "1")
+    super::WIFI.switch(&format!("/proc/sys/net/ipv6/conf/{uplink}/proxy_ndp"), "1")
 }
 
 pub struct Relay {
