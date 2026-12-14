@@ -17,10 +17,12 @@ use livi_core_proto::vss::{self, paths as p};
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
 
+use super::mirror::Mirror;
 use super::viss::auth::Keys;
 use super::viss::board::Board;
 use super::viss::{self, Viss};
 use crate::files::state_files::Saved;
+use crate::media::Activity;
 use crate::server::Core;
 
 const VOLUME_STEP: f64 = 0.005;
@@ -164,7 +166,7 @@ fn active(on: bool) -> &'static str {
     if on { "ACTIVE" } else { "NONE" }
 }
 
-fn reflected(s: &State, ui_path: &str) -> Value {
+fn reflected(s: &State, activity: Activity, ui_path: &str) -> Snapshot {
     let c = &s.config;
     let brightness = c
         .display_brightness_auto
@@ -188,7 +190,6 @@ fn reflected(s: &State, ui_path: &str) -> Value {
         Some(Protocol::Carplay | Protocol::Androidauto)
     );
     let mirroring = s.sessions.active == Some(Protocol::Airplay);
-    let playing = &s.now_playing;
     let calibration = [
         c.display_gamma,
         c.display_contrast,
@@ -220,18 +221,6 @@ fn reflected(s: &State, ui_path: &str) -> Value {
         (PAGE, page.into()),
         (EQ_PROFILE, c.eq_profile.clone().into()),
         (
-            p::Cabin::Infotainment::Media::Played::Track,
-            playing.title.clone().into(),
-        ),
-        (
-            p::Cabin::Infotainment::Media::Played::Artist,
-            playing.artist.clone().into(),
-        ),
-        (
-            p::Cabin::Infotainment::Media::Played::Album,
-            playing.album.clone().into(),
-        ),
-        (
             p::Cabin::Infotainment::Media::Played::Source,
             source(s).into(),
         ),
@@ -242,6 +231,30 @@ fn reflected(s: &State, ui_path: &str) -> Value {
         (
             p::Cabin::Infotainment::SmartphoneProjection::Source,
             projection.then(|| link(s)).into(),
+        ),
+        (
+            p::Cabin::Infotainment::SmartphoneProjection::ActiveMode,
+            match s.sessions.active {
+                Some(Protocol::Carplay) => "APPLE_CARPLAY".into(),
+                Some(Protocol::Androidauto) => "ANDROID_AUTO".into(),
+                _ => Value::Null,
+            },
+        ),
+        (
+            p::Cabin::Infotainment::SmartphoneProjection::IsMediaPlaying,
+            activity.media.into(),
+        ),
+        (
+            p::Cabin::Infotainment::SmartphoneProjection::IsCallActive,
+            activity.phone.into(),
+        ),
+        (
+            p::Cabin::Infotainment::SmartphoneProjection::IsVoiceAssistantActive,
+            activity.voice_assistant.into(),
+        ),
+        (
+            p::Cabin::Infotainment::Navigation::Guidance::IsAnnouncing,
+            activity.nav_announcing.into(),
         ),
         (
             p::Cabin::Infotainment::SmartphoneProjection::SupportedMode,
@@ -258,7 +271,7 @@ fn reflected(s: &State, ui_path: &str) -> Value {
     ] {
         out.insert(path.to_string(), v);
     }
-    Value::Object(out)
+    out
 }
 
 struct Api {
@@ -267,6 +280,7 @@ struct Api {
     snap: Snapshot,
     appearance: AppearanceMode,
     volume: Option<f64>,
+    mirror: Mirror,
     warned: HashSet<String>,
 }
 
@@ -279,6 +293,7 @@ impl Api {
             snap: Snapshot::new(),
             appearance: cfg.appearance_mode,
             volume: None,
+            mirror: Mirror::default(),
             warned: HashSet::new(),
         };
         api.seed(&cfg, saved);
@@ -488,7 +503,14 @@ impl Api {
     }
 
     async fn reflect(&mut self) {
-        let now = reflected(&self.core.hub.watch().borrow(), &self.core.ui_path.borrow());
+        let now = {
+            let state = self.core.hub.watch();
+            let state = state.borrow();
+            let activity = *self.core.activity().borrow();
+            let mut now = reflected(&state, activity, &self.core.ui_path.borrow());
+            self.mirror.changed(&state, &mut now);
+            Value::Object(now)
+        };
         let merged = merge(&mut self.snap, &now);
         if !merged.changed.is_empty() {
             self.publish(&merged.changed).await;
@@ -741,6 +763,7 @@ pub async fn run(core: Arc<Core>, mut from: Sources, saved: Saved, dir: std::pat
     let all = api.snap.clone();
     api.publish(&all).await;
     let mut state = core.hub.watch();
+    let mut activity = core.activity();
     loop {
         tokio::select! {
             Some(patch) = wishes.recv() => api.wish(&patch).await,
@@ -766,6 +789,10 @@ pub async fn run(core: Arc<Core>, mut from: Sources, saved: Saved, dir: std::pat
                 };
                 api.appearance(mode).await;
                 api.hu_volume(volume).await;
+                api.reflect().await;
+            }
+            Ok(()) = activity.changed() => {
+                activity.mark_unchanged();
                 api.reflect().await;
             }
             Ok(()) = ui_path.changed() => {
@@ -823,6 +850,7 @@ pub(crate) mod tests {
     use crate::files::config_file::tests::TempDir;
     use crate::files::config_file::{ConfigFile, defaults};
     use crate::hub::Hub;
+    use livi_core_proto::state::{Maneuver, MediaCaps, Navigation, NowPlaying, Repeat};
 
     pub(crate) fn state(config: Config, signals: Snapshot) -> State {
         State {
@@ -1137,6 +1165,94 @@ pub(crate) mod tests {
         let (kept, refused) = foreign(&json!({ track: "Mine", BRIGHTNESS: 40 }), false);
         assert_eq!(kept, json!({ BRIGHTNESS: 40 }));
         assert_eq!(refused[0].path, track);
+    }
+
+    #[tokio::test]
+    async fn playback_and_guidance_are_reported() {
+        use p::Cabin::Infotainment::Media::Played as m;
+        use p::Cabin::Infotainment::Navigation::Guidance as g;
+        let dir = TempDir::new();
+        let core = core(&dir, defaults());
+        let mut t = api(&core, &Saved::default());
+        core.hub.update(|s| {
+            s.sessions.active = Some(Protocol::Carplay);
+            s.now_playing = NowPlaying {
+                app: Some("Music".into()),
+                duration_ms: Some(180_000.0),
+                elapsed_ms: Some(42_000.5),
+                playing: Some(true),
+                artwork: Some("AAAA".into()),
+                repeat: Some(Repeat::One),
+                can: MediaCaps {
+                    next: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            s.navigation = Navigation {
+                active: Some(true),
+                road_name: Some("Ring".into()),
+                after_road_name: Some("B1".into()),
+                maneuver_type: Some(2),
+                turn_angle: Some(-90),
+                remain_distance: Some(350.0),
+                eta: Some(1_800_000_000.0),
+                image: Some("CCCC".into()),
+                current_maneuvers: vec![3],
+                maneuvers: vec![Maneuver {
+                    index: 3,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+        });
+        t.reflect().await;
+        assert_eq!(t.snap[m::App], "Music");
+        assert_eq!(t.snap[m::PlaybackRate], 1.0);
+        assert_eq!(t.snap[m::Position], 42_000);
+        assert_eq!(t.snap[m::Duration], 180_000);
+        assert_eq!(t.snap[m::RepeatMode], "ONE");
+        assert_eq!(t.snap[m::Actions], json!(["NEXT"]));
+        let artwork = t.snap[m::ArtworkURI].clone();
+        assert_eq!(artwork, viss::image_path("AAAA"));
+        assert_eq!(t.snap[g::IsActive], true);
+        assert_eq!(t.snap[g::Maneuver], 2);
+        assert_eq!(t.snap[g::ManeuverAngle], -90);
+        assert_eq!(t.snap[g::ManeuverDistance], 350);
+        assert_eq!(t.snap[g::ArrivalTime], "2027-01-15T08:00:00Z");
+        assert_eq!(t.snap[g::ImageURI], viss::image_path("CCCC"));
+        assert_eq!(t.snap[g::CurrentManeuvers], json!([3]));
+        let listed = t.snap[g::Maneuvers][0].as_str().unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(listed).unwrap()["index"],
+            json!(3)
+        );
+        assert_eq!(t.snap[g::CurrentRoad], "Ring");
+        assert_eq!(t.snap[g::ManeuverRoad], "B1");
+
+        core.hub.update(|s| {
+            s.sessions.active = Some(Protocol::Androidauto);
+            s.now_playing.playing = Some(false);
+            s.now_playing.artwork = Some("BBBB".into());
+            s.navigation.after_road_name = None;
+            s.navigation.maneuver_type = Some(200);
+        });
+        t.reflect().await;
+        assert_eq!(t.snap[m::PlaybackRate], 0.0);
+        assert_ne!(t.snap[m::ArtworkURI], artwork);
+        assert_eq!(t.snap[g::ManeuverRoad], "Ring");
+        assert!(!t.snap.contains_key(g::CurrentRoad));
+        assert!(!t.snap.contains_key(g::Maneuver), "an unknown code");
+
+        core.hub.update(|s| {
+            s.now_playing = Default::default();
+            s.navigation.active = Some(false);
+        });
+        t.reflect().await;
+        assert!(!t.snap.contains_key(m::ArtworkURI));
+        assert_eq!(t.snap[g::IsActive], false);
+        assert!(!t.snap.contains_key(g::ManeuverDistance));
+        assert!(!t.snap.contains_key(g::Maneuvers));
     }
 
     #[tokio::test]

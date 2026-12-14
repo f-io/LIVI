@@ -221,7 +221,15 @@ fn document() -> String {
          only.\n\
          - `Media.Played.Source` is `UNKNOWN` for a phone, VSS has no value for it yet. \
          `.Source` of `SmartphoneProjection` and `SmartphoneScreenMirroring` is `USB` or \
-         `WIFI`.\n\n\
+         `WIFI`.\n\
+         - `Media.Played.PlaybackRate` is 1 while playing and 0 while paused.\n\
+         - `Media.Played.ArtworkURI` and `Navigation.Guidance.ImageURI` are paths on this server, \
+         for example `https://livi.local:6443/_livi/image/...`. They return the image itself.\n\
+         - `Navigation.Guidance` carries the route guidance of carplay and android auto.\n\
+         - A list such as `Navigation.Guidance.Maneuvers` is an array of strings, each one a \
+         JSON object.\n\
+         - `LowVoltageSystemState` changing to `OFF` saves the last source and its position for the \
+         next start. Shutting LIVI down does the same.\n\n\
          ### Display\n\n\
          - `DriverSide` and `PassengerSide` map to left or right by the driving side set in \
          LIVI.\n\

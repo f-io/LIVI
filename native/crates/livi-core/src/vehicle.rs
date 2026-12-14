@@ -11,4 +11,5 @@ pub mod car_bridge;
 pub mod cp_signals;
 #[cfg(feature = "kuksa")]
 pub mod kuksa;
+pub mod mirror;
 pub mod viss;

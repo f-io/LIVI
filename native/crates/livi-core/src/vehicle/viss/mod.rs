@@ -8,6 +8,7 @@ mod filter;
 pub mod tls;
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -15,9 +16,11 @@ use std::sync::Arc;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequestParts, Query, Request, State as Shared};
-use axum::http::header::{AUTHORIZATION, UPGRADE, WWW_AUTHENTICATE};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, UPGRADE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use jiff::Timestamp;
 use livi_core_proto::state::State;
 use livi_core_proto::vss::{self, Datatype, Kind, Signal};
@@ -32,6 +35,7 @@ use self::filter::Trigger;
 
 pub const PORT: u16 = 6443;
 pub const FEED: &str = "/_livi/feed";
+const IMAGE: &str = "/_livi/image/";
 const SUBPROTOCOL: &str = "VISSv3";
 const MISSING: &str = "viss-inline:Data-not-available";
 const BODY_LIMIT: usize = 1 << 20;
@@ -131,6 +135,20 @@ pub fn from_viss(signal: &Signal, value: &Value) -> Result<Value, String> {
             .map(Value::Array)
     } else {
         one(value)
+    }
+}
+
+pub fn image_path(image: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    image.hash(&mut hasher);
+    format!("{IMAGE}{:016x}", hasher.finish())
+}
+
+fn image_type(image: &[u8]) -> &'static str {
+    match image {
+        [0xff, 0xd8, ..] => "image/jpeg",
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        _ => "application/octet-stream",
     }
 }
 
@@ -311,6 +329,21 @@ impl Viss {
         }
         let leaves = resolve(path, f.paths.as_deref())?;
         self.data(&leaves, f.paths.is_some())
+    }
+
+    fn image(&self, token: Option<&str>, path: &str) -> Result<Vec<u8>, Fail> {
+        self.grant(token)?;
+        let image = {
+            let s = self.state.borrow();
+            [&s.now_playing.artwork, &s.navigation.image]
+                .into_iter()
+                .flatten()
+                .find(|i| image_path(i) == path)
+                .cloned()
+        };
+        image
+            .and_then(|i| STANDARD.decode(i).ok())
+            .ok_or_else(|| Fail::unavailable("Data is unknown"))
     }
 
     pub fn get_many(&self, token: Option<&str>, paths: &[Value]) -> Result<Value, Fail> {
@@ -668,6 +701,12 @@ async fn handle(Shared(viss): Shared<Viss>, req: Request) -> Response {
             .ok_or_else(|| Fail::bad_request("Missing or invalid value"))
     };
     let path = parts.uri.path();
+    if parts.method == Method::GET && path.starts_with(IMAGE) {
+        return match viss.image(token, path) {
+            Ok(image) => ([(CONTENT_TYPE, image_type(&image))], image).into_response(),
+            Err(fail) => answer(Err(fail)),
+        };
+    }
     let result = match (&parts.method, path) {
         (&Method::POST, FEED) => viss.feed(token, &body).map(|()| Map::new()),
         (&Method::GET, "/") => Err(Fail::bad_request("Missing or invalid path")),

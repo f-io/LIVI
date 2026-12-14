@@ -361,6 +361,355 @@
                     "type": "actuator",
                     "datatype": "string",
                     "description": "Name of the active EQ profile, empty turns the EQ off."
+                  },
+                  "Played": {
+                    "type": "branch",
+                    "children": {
+                      "Actions": {
+                        "type": "sensor",
+                        "datatype": "string[]",
+                        "allowed": [
+                          "PAUSE",
+                          "NEXT",
+                          "PREVIOUS",
+                          "SEEK",
+                          "SHUFFLE",
+                          "REPEAT"
+                        ],
+                        "description": "What the player can do now."
+                      },
+                      "App": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "App that is playing."
+                      },
+                      "AppId": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Identifier of the app that is playing."
+                      },
+                      "ArtworkURI": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Path of the cover on this server, fetched over HTTPS. It changes with the cover."
+                      },
+                      "Duration": {
+                        "type": "sensor",
+                        "datatype": "uint32",
+                        "unit": "ms",
+                        "description": "Length of the track."
+                      },
+                      "IsShuffleOn": {
+                        "type": "sensor",
+                        "datatype": "boolean",
+                        "description": "Shuffle is on."
+                      },
+                      "Position": {
+                        "type": "sensor",
+                        "datatype": "uint32",
+                        "unit": "ms",
+                        "description": "Position in the track, as last reported by the player."
+                      },
+                      "RepeatMode": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "allowed": [
+                          "OFF",
+                          "ONE",
+                          "ALL"
+                        ],
+                        "description": "Repeat mode of the player."
+                      },
+                      "TrackNumber": {
+                        "type": "sensor",
+                        "datatype": "uint32",
+                        "description": "Number of the track on the disc."
+                      }
+                    },
+                    "description": "LIVI overlay."
+                  },
+                  "Radio": {
+                    "type": "branch",
+                    "children": {
+                      "DabStation": {
+                        "type": "sensor",
+                        "datatype": "uint32",
+                        "description": "Service ID of the DAB station on air, or of the last one."
+                      },
+                      "DabStations": {
+                        "type": "sensor",
+                        "datatype": "string[]",
+                        "description": "DAB stations in their order, one JSON object each."
+                      },
+                      "FmStation": {
+                        "type": "sensor",
+                        "datatype": "uint32",
+                        "description": "Frequency in kHz of the FM station on air, or of the last one."
+                      },
+                      "FmStations": {
+                        "type": "sensor",
+                        "datatype": "string[]",
+                        "description": "FM stations in their order, one JSON object each."
+                      }
+                    },
+                    "description": "LIVI overlay."
+                  }
+                },
+                "description": "LIVI overlay."
+              },
+              "Navigation": {
+                "type": "branch",
+                "children": {
+                  "Guidance": {
+                    "type": "branch",
+                    "children": {
+                      "App": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "App that guides."
+                      },
+                      "ArrivalTime": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "unit": "iso8601",
+                        "description": "Arrival time, carplay only."
+                      },
+                      "ArrivalTimeText": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Arrival time as the phone writes it, android auto only."
+                      },
+                      "CurrentManeuvers": {
+                        "type": "sensor",
+                        "datatype": "uint16[]",
+                        "description": "Index of the maneuvers shown now."
+                      },
+                      "CurrentRoad": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Road the car is on, carplay only."
+                      },
+                      "Destination": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Name or address of the destination."
+                      },
+                      "DestinationTimeZoneOffset": {
+                        "type": "sensor",
+                        "datatype": "int16",
+                        "unit": "min",
+                        "description": "Offset of the destination's time zone to UTC."
+                      },
+                      "DistanceToDestination": {
+                        "type": "sensor",
+                        "datatype": "uint32",
+                        "unit": "m",
+                        "description": "Remaining distance."
+                      },
+                      "DistanceToDestinationDisplay": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Remaining distance as the phone shows it, without its unit."
+                      },
+                      "DistanceToDestinationDisplayUnit": {
+                        "type": "sensor",
+                        "datatype": "uint8",
+                        "description": "Unit code the phone sends with it."
+                      },
+                      "DistanceToDestinationText": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Remaining distance as LIVI shows it."
+                      },
+                      "DrivingSide": {
+                        "type": "sensor",
+                        "datatype": "uint8",
+                        "enum": {
+                          "RIGHT": 0,
+                          "LEFT": 1
+                        },
+                        "description": "Side of the road traffic drives on."
+                      },
+                      "ImageURI": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Path of the maneuver image on this server, android auto only."
+                      },
+                      "IsActive": {
+                        "type": "sensor",
+                        "datatype": "boolean",
+                        "description": "The phone guides to a destination."
+                      },
+                      "IsAnnouncing": {
+                        "type": "sensor",
+                        "datatype": "boolean",
+                        "description": "The phone is speaking an announcement."
+                      },
+                      "IsLaneGuidanceShown": {
+                        "type": "sensor",
+                        "datatype": "boolean",
+                        "description": "The phone asks to show the lanes."
+                      },
+                      "IsShownInApp": {
+                        "type": "sensor",
+                        "datatype": "boolean",
+                        "description": "The app on the phone shows the guidance."
+                      },
+                      "IsSupported": {
+                        "type": "sensor",
+                        "datatype": "boolean",
+                        "description": "The app supports route guidance."
+                      },
+                      "JunctionType": {
+                        "type": "sensor",
+                        "datatype": "uint8",
+                        "enum": {
+                          "INTERSECTION": 0,
+                          "ROUNDABOUT": 1
+                        },
+                        "description": "Type of the junction."
+                      },
+                      "LaneGuidance": {
+                        "type": "sensor",
+                        "datatype": "string[]",
+                        "description": "Lanes at the junctions ahead, one JSON object each."
+                      },
+                      "LaneGuidanceCount": {
+                        "type": "sensor",
+                        "datatype": "uint16",
+                        "description": "Number of lane guidances on the route."
+                      },
+                      "LaneGuidanceIndex": {
+                        "type": "sensor",
+                        "datatype": "uint16",
+                        "description": "Index of the lane guidance shown now."
+                      },
+                      "Maneuver": {
+                        "type": "sensor",
+                        "datatype": "uint8",
+                        "enum": {
+                          "NO_TURN": 0,
+                          "LEFT_TURN": 1,
+                          "RIGHT_TURN": 2,
+                          "STRAIGHT": 3,
+                          "U_TURN": 4,
+                          "FOLLOW_ROAD": 5,
+                          "ENTER_ROUNDABOUT": 6,
+                          "EXIT_ROUNDABOUT": 7,
+                          "RAMP_OFF": 8,
+                          "RAMP_ON": 9,
+                          "END_OF_NAVIGATION": 10,
+                          "PROCEED_TO_ROUTE": 11,
+                          "ARRIVED": 12,
+                          "KEEP_LEFT": 13,
+                          "KEEP_RIGHT": 14,
+                          "ENTER_FERRY": 15,
+                          "EXIT_FERRY": 16,
+                          "CHANGE_FERRY": 17,
+                          "U_TURN_TO_ROUTE": 18,
+                          "ROUNDABOUT_U_TURN": 19,
+                          "END_OF_ROAD_LEFT": 20,
+                          "END_OF_ROAD_RIGHT": 21,
+                          "RAMP_OFF_LEFT": 22,
+                          "RAMP_OFF_RIGHT": 23,
+                          "ARRIVED_LEFT": 24,
+                          "ARRIVED_RIGHT": 25,
+                          "U_TURN_WHEN_POSSIBLE": 26,
+                          "END_OF_DIRECTIONS": 27,
+                          "ROUNDABOUT_EXIT_1": 28,
+                          "ROUNDABOUT_EXIT_2": 29,
+                          "ROUNDABOUT_EXIT_3": 30,
+                          "ROUNDABOUT_EXIT_4": 31,
+                          "ROUNDABOUT_EXIT_5": 32,
+                          "ROUNDABOUT_EXIT_6": 33,
+                          "ROUNDABOUT_EXIT_7": 34,
+                          "ROUNDABOUT_EXIT_8": 35,
+                          "ROUNDABOUT_EXIT_9": 36,
+                          "ROUNDABOUT_EXIT_10": 37,
+                          "ROUNDABOUT_EXIT_11": 38,
+                          "ROUNDABOUT_EXIT_12": 39,
+                          "ROUNDABOUT_EXIT_13": 40,
+                          "ROUNDABOUT_EXIT_14": 41,
+                          "ROUNDABOUT_EXIT_15": 42,
+                          "ROUNDABOUT_EXIT_16": 43,
+                          "ROUNDABOUT_EXIT_17": 44,
+                          "ROUNDABOUT_EXIT_18": 45,
+                          "ROUNDABOUT_EXIT_19": 46,
+                          "SHARP_LEFT": 47,
+                          "SHARP_RIGHT": 48,
+                          "SLIGHT_LEFT": 49,
+                          "SLIGHT_RIGHT": 50,
+                          "CHANGE_HIGHWAY": 51,
+                          "CHANGE_HIGHWAY_LEFT": 52,
+                          "CHANGE_HIGHWAY_RIGHT": 53
+                        },
+                        "description": "Next maneuver."
+                      },
+                      "ManeuverAngle": {
+                        "type": "sensor",
+                        "datatype": "int16",
+                        "unit": "degrees",
+                        "description": "Angle of the turn."
+                      },
+                      "ManeuverCount": {
+                        "type": "sensor",
+                        "datatype": "uint16",
+                        "description": "Number of maneuvers on the route."
+                      },
+                      "ManeuverDistance": {
+                        "type": "sensor",
+                        "datatype": "uint32",
+                        "unit": "m",
+                        "description": "Distance to the next maneuver."
+                      },
+                      "ManeuverDistanceDisplay": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Distance to the maneuver as the phone shows it, without its unit."
+                      },
+                      "ManeuverDistanceDisplayUnit": {
+                        "type": "sensor",
+                        "datatype": "uint8",
+                        "description": "Unit code the phone sends with it."
+                      },
+                      "ManeuverDistanceText": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Distance to the maneuver as LIVI shows it."
+                      },
+                      "ManeuverRoad": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Road after the next maneuver."
+                      },
+                      "ManeuverState": {
+                        "type": "sensor",
+                        "datatype": "uint8",
+                        "description": "State of the maneuver as the phone sends it."
+                      },
+                      "ManeuverText": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Next maneuver in LIVI's language."
+                      },
+                      "Maneuvers": {
+                        "type": "sensor",
+                        "datatype": "string[]",
+                        "description": "Maneuvers ahead, one JSON object each."
+                      },
+                      "TimeToDestination": {
+                        "type": "sensor",
+                        "datatype": "uint32",
+                        "unit": "s",
+                        "description": "Remaining time."
+                      },
+                      "TimeToDestinationText": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Remaining time as LIVI shows it."
+                      }
+                    },
+                    "description": "LIVI overlay."
                   }
                 },
                 "description": "LIVI overlay."
@@ -368,10 +717,34 @@
               "SmartphoneProjection": {
                 "type": "branch",
                 "children": {
+                  "ActiveMode": {
+                    "type": "sensor",
+                    "datatype": "string",
+                    "allowed": [
+                      "APPLE_CARPLAY",
+                      "ANDROID_AUTO"
+                    ],
+                    "description": "Projection that is active."
+                  },
                   "DrivingRestrictions": {
                     "type": "sensor",
                     "datatype": "uint8",
                     "description": "Bits: 1 no video, 2 no keyboard, 4 no voice, 8 no setup, 16 short text."
+                  },
+                  "IsCallActive": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "A call is active."
+                  },
+                  "IsMediaPlaying": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "The phone plays media over LIVI."
+                  },
+                  "IsVoiceAssistantActive": {
+                    "type": "sensor",
+                    "datatype": "boolean",
+                    "description": "The voice assistant is active."
                   }
                 },
                 "description": "LIVI overlay."
@@ -515,15 +888,136 @@
           "GNSSReceiver": {
             "type": "branch",
             "children": {
+              "Agc": {
+                "type": "sensor",
+                "datatype": "uint16",
+                "description": "Automatic gain control."
+              },
+              "AntennaPower": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Power of the antenna: off, on or unknown."
+              },
+              "AntennaStatus": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Status of the antenna: init, unknown, ok, short or open."
+              },
+              "BaudRate": {
+                "type": "sensor",
+                "datatype": "uint32",
+                "description": "Baud rate of the port."
+              },
+              "Constellations": {
+                "type": "sensor",
+                "datatype": "string[]",
+                "description": "Constellations in use."
+              },
+              "Device": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Port of the receiver."
+              },
+              "Error": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Why the receiver does not work."
+              },
+              "Firmware": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Firmware of the receiver."
+              },
+              "FixQuality": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Source of the fix: none, gps, dgps, pps, rtk, rtkFloat, estimated, manual or simulated."
+              },
+              "HDOP": {
+                "type": "sensor",
+                "datatype": "float",
+                "description": "Horizontal dilution of precision."
+              },
+              "Hardware": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Hardware version of the receiver."
+              },
               "IsConnected": {
                 "type": "sensor",
                 "datatype": "boolean",
                 "description": "The GNSS receiver is connected and sending data."
               },
+              "Jamming": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "State of the jamming monitor: unknown, ok, warning or critical."
+              },
+              "JammingIndicator": {
+                "type": "sensor",
+                "datatype": "uint8",
+                "description": "Level of the jamming, 0 to 255."
+              },
+              "Model": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Model of the receiver."
+              },
+              "Noise": {
+                "type": "sensor",
+                "datatype": "uint16",
+                "description": "Noise level."
+              },
+              "PDOP": {
+                "type": "sensor",
+                "datatype": "float",
+                "description": "Position dilution of precision."
+              },
+              "Protocol": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Protocol version of the receiver."
+              },
+              "ReceiverTime": {
+                "type": "sensor",
+                "datatype": "uint64",
+                "unit": "ms",
+                "description": "Unix time the receiver reports."
+              },
               "SatelliteCount": {
                 "type": "sensor",
                 "datatype": "uint8",
                 "description": "Satellites used for the fix."
+              },
+              "Satellites": {
+                "type": "sensor",
+                "datatype": "string[]",
+                "description": "Satellites in view, one JSON object each."
+              },
+              "Software": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Software version of the receiver."
+              },
+              "SupportedConstellations": {
+                "type": "sensor",
+                "datatype": "string[]",
+                "description": "Constellations the receiver supports."
+              },
+              "TimeZone": {
+                "type": "sensor",
+                "datatype": "string",
+                "description": "Time zone at the position."
+              },
+              "VDOP": {
+                "type": "sensor",
+                "datatype": "float",
+                "description": "Vertical dilution of precision."
+              },
+              "VisibleSatelliteCount": {
+                "type": "sensor",
+                "datatype": "uint8",
+                "description": "Satellites in view."
               }
             },
             "description": "LIVI overlay."

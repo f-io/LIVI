@@ -83,11 +83,24 @@ fn info_signals(info: &Value) -> Value {
     } else {
         mode.to_string()
     };
-    json!({
-        p::CurrentLocation::GNSSReceiver::IsConnected: info["connected"].as_bool() == Some(true),
-        p::CurrentLocation::GNSSReceiver::FixType: fix,
-        p::CurrentLocation::GNSSReceiver::SatelliteCount: info["satellitesUsed"].as_f64().map(|n| n.round() as u8),
-    })
+    let mut out = crate::vehicle::mirror::receiver(info);
+    for (path, value) in [
+        (
+            p::CurrentLocation::GNSSReceiver::IsConnected,
+            json!(info["connected"].as_bool() == Some(true)),
+        ),
+        (p::CurrentLocation::GNSSReceiver::FixType, fix.into()),
+        (
+            p::CurrentLocation::GNSSReceiver::SatelliteCount,
+            info["satellitesUsed"]
+                .as_f64()
+                .map(|n| n.round() as u8)
+                .into(),
+        ),
+    ] {
+        out.insert(path.into(), value);
+    }
+    Value::Object(out)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -608,16 +621,22 @@ mod tests {
                 .is_empty(),
             "{gps}"
         );
+        let info = info_signals(&json!({
+            "connected": true, "fixMode": "3d", "fixQuality": "dgps", "satellitesUsed": 9,
+            "rf": { "antennaStatus": "ok" }, "satellites": [{ "id": 4 }]
+        }));
+        assert_eq!(info[p::CurrentLocation::GNSSReceiver::IsConnected], true);
         assert_eq!(
-            info_signals(
-                &json!({ "connected": true, "fixMode": "3d", "fixQuality": "dgps", "satellitesUsed": 9 })
-            ),
-            json!({
-                p::CurrentLocation::GNSSReceiver::IsConnected: true,
-                p::CurrentLocation::GNSSReceiver::FixType: "THREE_D_GROUND_BASED_AUGMENTATION",
-                p::CurrentLocation::GNSSReceiver::SatelliteCount: 9,
-            })
+            info[p::CurrentLocation::GNSSReceiver::FixType],
+            "THREE_D_GROUND_BASED_AUGMENTATION"
         );
+        assert_eq!(info[p::CurrentLocation::GNSSReceiver::SatelliteCount], 9);
+        assert_eq!(info[p::CurrentLocation::GNSSReceiver::AntennaStatus], "ok");
+        assert_eq!(
+            info[p::CurrentLocation::GNSSReceiver::Satellites],
+            json!([r#"{"id":4}"#])
+        );
+        assert_eq!(info[p::CurrentLocation::GNSSReceiver::Error], Value::Null);
         let gnss = sent.iter().rev().find_map(|v| v.get("gnss")).unwrap();
         assert_eq!(gnss["connected"], true);
 
