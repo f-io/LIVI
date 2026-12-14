@@ -46,6 +46,8 @@ pub fn touch(
         .collect();
     Some(report(InputReportNotification {
         timestamp_us: ts_micros,
+        // Some phone stacks drop a touch that does not name its display.
+        display_channel_id: Some(u32::from(ch::VIDEO)),
         touchscreen_event: Some(TouchEvent {
             pointers,
             action_index: Some(action_index),
@@ -113,8 +115,8 @@ mod tests {
         assert_eq!(
             f.payload,
             [
-                0x08, 0xe8, 0x07, 0x1a, 0x0c, 0x0a, 0x06, 0x08, 0x0a, 0x10, 0x14, 0x18, 0x00, 0x10,
-                0x00, 0x18, 0x00
+                0x08, 0xe8, 0x07, 0x10, 0x03, 0x1a, 0x0c, 0x0a, 0x06, 0x08, 0x0a, 0x10, 0x14, 0x18,
+                0x00, 0x10, 0x00, 0x18, 0x00
             ]
         );
         assert!(touch(1, 0, &[], 0).is_none());

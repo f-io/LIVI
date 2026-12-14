@@ -49,6 +49,7 @@ message InputFeedbackNotification {
 
 message InputReportNotification {
   required uint64 timestamp_us = 1;
+  optional uint32 display_channel_id = 2;
   optional TouchEvent touchscreen_event = 3;
   optional KeyEventBatch key_event_batch = 4;
   optional AbsoluteEventBatch absolute_event_batch = 5;
