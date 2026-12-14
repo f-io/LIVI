@@ -11,6 +11,7 @@
 core|bluez|cmd:bluetoothctl|Bluetooth pairing for wireless Android Auto and CarPlay|bluez|bluez bluez-utils
 core|libspa-0.2-bluetooth|file:/usr/lib/*/spa-0.2/bluez5|Bluetooth audio profiles, wireless Android Auto needs HFP|pipewire-libs|pipewire
 core|hostapd|cmd:hostapd|Wi-Fi access point for wireless Android Auto and CarPlay|hostapd|hostapd
+core|network-manager|cmd:nmcli|Joining a Wi-Fi network from the settings|NetworkManager-wifi|networkmanager
 core|nftables|cmd:nft|Sharing the internet connection|nftables|nftables
 core|iw|cmd:iw|Wi-Fi interface control|iw|iw
 core|rfkill|cmd:rfkill|Wi-Fi and Bluetooth radio control|util-linux|util-linux
