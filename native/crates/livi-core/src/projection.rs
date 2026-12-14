@@ -38,9 +38,9 @@ use tokio::sync::{Notify, broadcast, mpsc, oneshot, watch};
 
 use crate::audio::spectrum;
 use crate::devices::{self, Devices, Seen};
-use crate::files::status_file::Activity;
 use crate::helper;
 use crate::hub::Hub;
+use crate::media::Activity;
 use crate::update::UpdateAsk;
 use crate::vehicle::aa_signals::AaSignals;
 use crate::vehicle::cp_signals::CpSignals;

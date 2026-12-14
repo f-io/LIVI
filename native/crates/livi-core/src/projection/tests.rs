@@ -1846,7 +1846,7 @@ async fn android_auto_media_and_guidance_reach_the_state_of_the_phone_in_front()
 }
 
 #[tokio::test]
-async fn what_the_phone_in_front_plays_reaches_the_status_file() {
+async fn what_the_phone_in_front_plays_is_known() {
     let mut rig = Rig::new();
     let (tx, seen) = watch::channel(Activity::default());
     rig.p.activity = Some(tx);

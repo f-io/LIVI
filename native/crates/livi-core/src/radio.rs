@@ -24,7 +24,8 @@ use tokio::sync::mpsc;
 pub use receiver::{now, run};
 
 /// One stick, so one band at a time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Band {
     Dab,
     Fm,

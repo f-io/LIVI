@@ -7,11 +7,34 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use livi_core_proto::message::MediaControl;
 use livi_core_proto::state::{NowPlaying, Player, State};
+use livi_cp::stack::AudioKind;
 use tokio::sync::{Notify, mpsc, watch};
 
-use crate::files::status_file::Activity;
 use crate::hub::Hub;
 use crate::radio::focus::{Focus, Turn};
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Activity {
+    pub media: bool,
+    pub speech: bool,
+    pub phone: bool,
+    pub voice_assistant: bool,
+    pub nav_announcing: bool,
+}
+
+impl Activity {
+    pub fn stream(&mut self, kind: AudioKind, playing: bool) {
+        match kind {
+            AudioKind::Media => self.media = playing,
+            AudioKind::Call => self.phone = playing,
+            AudioKind::Speech => self.voice_assistant = playing,
+            AudioKind::Alert => {
+                self.nav_announcing = playing;
+                self.speech = playing;
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {

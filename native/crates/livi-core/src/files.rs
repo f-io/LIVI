@@ -6,4 +6,3 @@ pub mod config_file;
 pub mod log_file;
 pub mod paths;
 pub mod state_files;
-pub mod status_file;

@@ -9,25 +9,28 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use livi_base::fs::{SHARED, write_atomic};
 use livi_base::time::civil_from_days;
 use livi_core_proto::signals::{self, Read};
-use livi_core_proto::state::State;
+use livi_core_proto::state::{NowPlaying, Player, State};
 use livi_core_proto::vss::{self, paths as p};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
+use tokio::task::JoinHandle;
 
-use crate::files::status_file::{self, Activity};
 use crate::radio::Band;
 use crate::server::Core;
 
 static CLIMATE: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(climate_paths);
 
 pub const DIR: &str = "state";
-const MOVED: [&str; 5] = [
+const GONE: [&str; 8] = [
     "statusData.json",
     "climateData.json",
     "gpsData.json",
     "mediaData.json",
     "navigationData.json",
+    "state/status.json",
+    "state/media.json",
+    "state/navigation.json",
 ];
 
 struct Kind {
@@ -37,11 +40,6 @@ struct Kind {
 }
 
 const QUICK: Duration = Duration::from_millis(50);
-const STATUS: Kind = Kind {
-    name: "status.json",
-    version: 2,
-    pace: QUICK,
-};
 const CLIMATE_FILE: Kind = Kind {
     name: "climate.json",
     version: 2,
@@ -52,13 +50,8 @@ const GPS: Kind = Kind {
     version: 4,
     pace: Duration::from_secs(1),
 };
-const MEDIA: Kind = Kind {
-    name: "media.json",
-    version: 1,
-    pace: QUICK,
-};
-const NAVIGATION: Kind = Kind {
-    name: "navigation.json",
+const RESUME: Kind = Kind {
+    name: "resume.json",
     version: 1,
     pace: QUICK,
 };
@@ -240,13 +233,14 @@ fn vehicle_of(state: &State) -> Option<Value> {
     (!kept.is_empty()).then_some(Value::Object(kept))
 }
 
-fn media_of(state: &State) -> Option<Value> {
-    state.now_playing.player?;
-    serde_json::to_value(&state.now_playing).ok()
-}
-
-fn navigation_of(state: &State) -> Option<Value> {
-    serde_json::to_value(&state.navigation).ok()
+fn playing_band(s: &State) -> Option<Band> {
+    if s.dab.active {
+        Some(Band::Dab)
+    } else if s.fm.active {
+        Some(Band::Fm)
+    } else {
+        None
+    }
 }
 
 type Payload = fn(&State) -> Option<Value>;
@@ -261,83 +255,144 @@ async fn follow(mut state: watch::Receiver<State>, mut writer: Writer, of: Paylo
     }
 }
 
-async fn status(
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Resume {
+    ui_path: String,
+    last_source: String,
+    radio: Option<Band>,
+    media: Option<NowPlaying>,
+}
+
+impl Resume {
+    fn follow(&mut self, state: &State, path: &str) {
+        self.ui_path = path.to_string();
+        if path.starts_with("/media/") {
+            self.last_source = path.to_string();
+        }
+        self.radio = playing_band(state);
+        let now = &state.now_playing;
+        self.media = match now.player {
+            None => self.media.take(),
+            Some(Player::Phone) => None,
+            Some(Player::Dab | Player::Fm) => Some(NowPlaying {
+                title: now.artist.clone().or_else(|| now.title.clone()),
+                player: now.player,
+                ..Default::default()
+            }),
+            Some(_) => Some(NowPlaying {
+                title: now.title.clone(),
+                artist: now.artist.clone(),
+                album: now.album.clone(),
+                duration_ms: now.duration_ms,
+                elapsed_ms: now.elapsed_ms,
+                playing: now.playing,
+                player: now.player,
+                item: now.item.clone(),
+                track: now.track,
+                ..Default::default()
+            }),
+        };
+    }
+
+    fn moved_on(&self, written: &Self) -> bool {
+        let still = |r: &Self| {
+            let mut r = r.clone();
+            if let Some(media) = &mut r.media {
+                media.elapsed_ms = None;
+            }
+            r
+        };
+        still(self) != still(written)
+    }
+}
+
+fn ignition_off(s: &State) -> bool {
+    s.signals.text(p::LowVoltageSystemState) == Some("OFF")
+}
+
+async fn resume(
     core: Arc<Core>,
-    mut activity: watch::Receiver<Activity>,
     mut writer: Writer,
-    last_source: Option<String>,
+    mut now: Resume,
+    mut leave: oneshot::Receiver<()>,
 ) {
     let mut state = core.hub.watch();
     let mut path = core.ui_path.subscribe();
-    let mut last_source = last_source.unwrap_or_default();
+    let mut written = None;
+    let mut was_off = false;
+    let mut leaving = false;
     loop {
-        let now = path.borrow_and_update().clone();
-        if now.starts_with("/media/") {
-            last_source = now;
-        }
-        let (active, radio) = {
+        let off = {
             let s = state.borrow_and_update();
-            let radio = if s.dab.active {
-                Some(Band::Dab)
-            } else if s.fm.active {
-                Some(Band::Fm)
-            } else {
-                None
-            };
-            (s.sessions.active, radio)
+            now.follow(&s, &path.borrow_and_update());
+            ignition_off(&s)
         };
-        let payload = status_file::payload(
-            &path.borrow(),
-            &last_source,
-            active,
-            *activity.borrow_and_update(),
-            radio,
-        );
-        writer.offer(Some(payload)).await;
+        let turned_off = !std::mem::replace(&mut was_off, off) && off;
+        if leaving || turned_off || written.as_ref().is_none_or(|w| now.moved_on(w)) {
+            writer.offer(Some(&now)).await;
+            written = Some(now.clone());
+        }
+        if leaving {
+            return;
+        }
         tokio::select! {
+            asked = &mut leave => if asked.is_err() { return } else { leaving = true },
             changed = state.changed() => if changed.is_err() { return },
-            changed = activity.changed() => if changed.is_err() { return },
             changed = path.changed() => if changed.is_err() { return },
         }
     }
 }
 
+pub struct Leaving {
+    ask: oneshot::Sender<()>,
+    saved: JoinHandle<()>,
+}
+
+impl Leaving {
+    pub async fn save(self) {
+        let _ = self.ask.send(());
+        let _ = self.saved.await;
+    }
+}
+
 fn tidy(user_data: &Path) {
-    for name in MOVED {
+    for name in GONE {
         let old = user_data.join(name);
         if !old.exists() {
             continue;
         }
         match std::fs::remove_file(&old) {
-            Ok(()) => println!("[core] removed {name}, LIVI writes its state into {DIR}/ now"),
+            Ok(()) => println!("[core] removed {name}, LIVI no longer writes it"),
             Err(e) => eprintln!("[core] cannot remove {}: {e}", old.display()),
         }
     }
 }
 
-pub fn start(
-    core: &Arc<Core>,
-    activity: watch::Receiver<Activity>,
-    user_data: &Path,
-    last_source: Option<String>,
-) {
+pub fn start(core: &Arc<Core>, user_data: &Path) -> Leaving {
     tidy(user_data);
-    tokio::spawn(status(
+    let (ask, leave) = oneshot::channel();
+    let saved = tokio::spawn(resume(
         core.clone(),
-        activity,
-        Writer::new(user_data, &STATUS),
-        last_source,
+        Writer::new(user_data, &RESUME),
+        resume_of(user_data),
+        leave,
     ));
-    let files: [(&Kind, Payload); 5] = [
+    let files: [(&Kind, Payload); 3] = [
         (&CLIMATE_FILE, climate_of),
         (&GPS, gps_of),
         (&VEHICLE, vehicle_of),
-        (&MEDIA, media_of),
-        (&NAVIGATION, navigation_of),
     ];
     for (kind, of) in files {
         tokio::spawn(follow(core.hub.watch(), Writer::new(user_data, kind), of));
     }
+    Leaving { ask, saved }
+}
+
+fn resume_of(user_data: &Path) -> Resume {
+    payload_of(user_data, &RESUME)
+        .and_then(|r| serde_json::from_value(r).ok())
+        .unwrap_or_default()
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -348,7 +403,7 @@ pub struct Saved {
     pub ui_path: Option<String>,
     pub last_source: Option<String>,
     pub radio: Option<Band>,
-    pub media: Option<livi_core_proto::state::NowPlaying>,
+    pub media: Option<NowPlaying>,
 }
 
 fn payload_of(user_data: &Path, kind: &Kind) -> Option<Value> {
@@ -375,21 +430,16 @@ pub fn saved(user_data: &Path) -> Saved {
             kept_of(&c, &kept)
         })
         .filter(|c| !c.is_empty());
-    let status = payload_of(user_data, &STATUS).unwrap_or(Value::Null);
+    let resume = resume_of(user_data);
+    let some = |s: String| (!s.is_empty()).then_some(s);
     Saved {
         climate,
         gps: object(gps).as_ref().and_then(fix_of),
         vehicle,
-        ui_path: status["ui"]["path"]
-            .as_str()
-            .filter(|p| !p.is_empty())
-            .map(str::to_string),
-        last_source: status["ui"]["lastSource"]
-            .as_str()
-            .filter(|p| !p.is_empty())
-            .map(str::to_string),
-        radio: status_file::band(status["media"]["source"].as_str().unwrap_or("")),
-        media: payload_of(user_data, &MEDIA).and_then(|m| serde_json::from_value(m).ok()),
+        ui_path: some(resume.ui_path),
+        last_source: some(resume.last_source),
+        radio: resume.radio,
+        media: resume.media,
     }
 }
 
@@ -492,8 +542,6 @@ mod tests {
         let empty = state(json!({}));
         assert_eq!(climate_of(&empty), None);
         assert_eq!(gps_of(&empty), None);
-        assert_eq!(media_of(&empty), None, "nothing played keeps the last one");
-        assert_eq!(navigation_of(&empty).unwrap()["active"], Value::Null);
 
         let full = with_gnss(
             json!({
@@ -566,43 +614,91 @@ mod tests {
     }
 
     #[test]
-    fn the_next_start_reads_the_last_page_and_source_back() {
+    fn the_next_start_reads_page_source_and_track_back() {
         let dir = TempDir::new();
-        let payload =
-            json!({ "ui": { "path": "/media/dabplus" }, "media": { "source": "dabplus" } });
-        write(
-            &dir.0.join(DIR).join("status.json"),
-            &render(STATUS.version, &payload, UNIX_EPOCH),
-        );
-        let back = saved(&dir.0);
-        assert_eq!(back.ui_path.as_deref(), Some("/media/dabplus"));
-        assert_eq!(back.radio, Some(Band::Dab));
-        let old = json!({ "ui": { "path": "/media" } });
-        write(
-            &dir.0.join(DIR).join("status.json"),
-            &render(1, &old, UNIX_EPOCH),
-        );
-        assert_eq!(saved(&dir.0), Saved::default(), "the old shape is ignored");
-    }
-
-    #[test]
-    fn the_next_start_reads_where_the_disc_stopped() {
-        let dir = TempDir::new();
-        let now = State {
-            now_playing: livi_core_proto::state::NowPlaying {
-                player: Some(livi_core_proto::state::Player::Cd),
-                item: Some("disc-1".into()),
-                track: Some(3),
-                elapsed_ms: Some(61_000.0),
-                ..Default::default()
-            },
+        let mut s = State::default();
+        s.dab.active = true;
+        s.now_playing = NowPlaying {
+            title: Some("Song".into()),
+            player: Some(Player::Cd),
+            item: Some("disc-1".into()),
+            track: Some(3),
+            elapsed_ms: Some(61_000.0),
+            artwork: Some("AAAA".into()),
             ..Default::default()
         };
+        let mut now = Resume::default();
+        now.follow(&s, "/media/cd");
+        now.follow(&s, "/settings");
         write(
-            &dir.0.join(DIR).join("media.json"),
-            &render(MEDIA.version, &media_of(&now).unwrap(), UNIX_EPOCH),
+            &dir.0.join(DIR).join("resume.json"),
+            &render(RESUME.version, &now, UNIX_EPOCH),
         );
-        assert_eq!(saved(&dir.0).media, Some(now.now_playing));
+        let back = saved(&dir.0);
+        assert_eq!(back.ui_path.as_deref(), Some("/settings"));
+        assert_eq!(back.last_source.as_deref(), Some("/media/cd"));
+        assert_eq!(back.radio, Some(Band::Dab));
+        let media = back.media.unwrap();
+        assert_eq!((media.track, media.elapsed_ms), (Some(3), Some(61_000.0)));
+        assert_eq!(media.artwork, None, "a cover is read from the source");
+
+        let written = now.clone();
+        s.now_playing.elapsed_ms = Some(171_000.0);
+        now.follow(&s, "/settings");
+        assert!(!now.moved_on(&written), "playing on is not worth a write");
+        s.now_playing.track = Some(4);
+        now.follow(&s, "/settings");
+        assert!(now.moved_on(&written));
+
+        s.now_playing.player = None;
+        now.follow(&s, "/settings");
+        assert!(now.media.is_some(), "nothing on air keeps the last one");
+        s.now_playing.player = Some(Player::Phone);
+        now.follow(&s, "/settings");
+        assert_eq!(now.media, None, "a phone brings its own");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_position_is_kept_at_ignition_off_and_on_leaving() {
+        let dir = TempDir::new();
+        let core = crate::vehicle::api::tests::core(&dir, defaults());
+        let at = |ms: f64| core.hub.update(|s| s.now_playing.elapsed_ms = Some(ms));
+        let supply = |v: &str| {
+            core.hub.update(|s| {
+                s.signals.insert(p::LowVoltageSystemState.into(), v.into());
+            })
+        };
+        let kept = async || {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            saved(&dir.0).media.and_then(|m| m.elapsed_ms)
+        };
+        core.hub.update(|s| s.now_playing.player = Some(Player::Cd));
+        at(1_000.0);
+        supply("ON");
+        let leaving = start(&core, &dir.0);
+        assert_eq!(kept().await, Some(1_000.0));
+        at(60_000.0);
+        assert_eq!(kept().await, Some(1_000.0));
+        supply("ACC");
+        assert_eq!(kept().await, Some(1_000.0), "the radio plays on");
+        supply("OFF");
+        assert_eq!(kept().await, Some(60_000.0));
+        at(61_000.0);
+        assert_eq!(
+            kept().await,
+            Some(60_000.0),
+            "only the change to off counts"
+        );
+        supply("ON");
+        at(62_000.0);
+        assert_eq!(kept().await, Some(60_000.0));
+        supply("OFF");
+        assert_eq!(kept().await, Some(62_000.0), "every time");
+        at(63_000.0);
+        leaving.save().await;
+        assert_eq!(saved(&dir.0).media.unwrap().elapsed_ms, Some(63_000.0));
+        core.hub.update(|s| s.now_playing = NowPlaying::default());
+        assert_eq!(kept().await, Some(63_000.0), "closing down changes nothing");
     }
 
     #[test]
