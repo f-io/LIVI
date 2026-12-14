@@ -1,5 +1,5 @@
 # Sourced by build.sh: static gstreamer-full. Video from a URL (playbin3, HLS) does not fit the NOR.
-# Needs TOP, HERE, JOBS, CROSS_COMPILE, REALGCC, US_ARCH, log(), apply_patches(), download().
+# Needs TOP, HERE, JOBS, CROSS_COMPILE, REALGCC, US_ARCH, log(), apply_patches(), fetch().
 GST_VER=${GST_VER:-1.28.9}
 GST_SRC=$TOP/gstreamer-$GST_VER
 GST_PREFIX=$TOP/gst-prefix
@@ -13,20 +13,12 @@ FAAD_SHA=3fcbd305e4abd34768c62050e18ca0986f7d9c5eca343fb98275418013065c0e
 FFMPEG_VER=7.1.2
 FFMPEG_SHA=089bc60fb59d6aecc5d994ff530fd0dcb3ee39aa55867849a2bbc4e555f9c304
 
-gst_fetch() {
-  local url=$1 out=$2 sha=$3
-  echo "$sha  $out" | sha256sum -c --status 2>/dev/null && return 0
-  log "fetch $(basename "$out")"
-  download "$url" -o "$out"
-  echo "$sha  $out" | sha256sum -c --status || { rm -f "$out"; log "$(basename "$out") does not match its hash"; exit 3; }
-}
-
 gst_deps() {
   local cc=$TOP/userspace/stage/musl-$US_ARCH/bin/musl-gcc src=$TOP/gst-deps
   rm -rf "$src"
   mkdir -p "$src"
 
-  gst_fetch "https://www.alsa-project.org/files/pub/lib/alsa-lib-$ALSA_VER.tar.bz2" "$TOP/alsa-lib-$ALSA_VER.tar.bz2" "$ALSA_SHA"
+  fetch "https://www.alsa-project.org/files/pub/lib/alsa-lib-$ALSA_VER.tar.bz2" "$TOP/alsa-lib-$ALSA_VER.tar.bz2" "$ALSA_SHA"
   tar -xjf "$TOP/alsa-lib-$ALSA_VER.tar.bz2" -C "$src"
   log "alsa-lib $ALSA_VER"
   # seq and rawmidi stay: gstalsa builds its midi source along.
@@ -37,7 +29,7 @@ gst_deps() {
     --with-pcm-plugins="plug rate linear route copy dmix dsnoop asym softvol null hooks" --with-ctl-plugins= >/dev/null \
     && make -j"$JOBS" >/dev/null && make install alsaconfigdir="$GST_PREFIX/share/alsa" >/dev/null)
 
-  gst_fetch "https://github.com/knik0/faad2/archive/refs/tags/$FAAD_VER.tar.gz" "$TOP/faad2-$FAAD_VER.tar.gz" "$FAAD_SHA"
+  fetch "https://github.com/knik0/faad2/archive/refs/tags/$FAAD_VER.tar.gz" "$TOP/faad2-$FAAD_VER.tar.gz" "$FAAD_SHA"
   tar -xzf "$TOP/faad2-$FAAD_VER.tar.gz" -C "$src"
   log "faad2 $FAAD_VER"
   cmake -S "$src/faad2-$FAAD_VER" -B "$src/faad2-$FAAD_VER/b" -DCMAKE_SYSTEM_NAME=Linux \
@@ -46,7 +38,7 @@ gst_deps() {
   cmake --build "$src/faad2-$FAAD_VER/b" -j"$JOBS" >/dev/null
   cmake --install "$src/faad2-$FAAD_VER/b" >/dev/null
 
-  gst_fetch "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz" "$TOP/ffmpeg-$FFMPEG_VER.tar.xz" "$FFMPEG_SHA"
+  fetch "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz" "$TOP/ffmpeg-$FFMPEG_VER.tar.xz" "$FFMPEG_SHA"
   tar -xJf "$TOP/ffmpeg-$FFMPEG_VER.tar.xz" -C "$src"
   log "ffmpeg $FFMPEG_VER (aac, ac3, alac, eac3, mp3)"
   # Only audio: the video decodes in the VE through v4l2codecs.

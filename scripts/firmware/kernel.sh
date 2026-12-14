@@ -3,6 +3,7 @@
 KVER=7.3.8
 KMAJOR=${KVER%%.*}
 KURL="https://cdn.kernel.org/pub/linux/kernel/v${KMAJOR}.x/linux-${KVER}.tar.xz"
+MIRROR=https://sources.buildroot.net
 KDIR=$TOP/linux-$KVER
 OUT=$TOP/out
 USERSPACE=${USERSPACE:-$TOP/userspace/out}
@@ -17,6 +18,22 @@ krelease() { cat "$KDIR/include/config/kernel.release"; }
 
 # A dead server fails after the connect timeout instead of the system's two minutes per try.
 download() { curl -fsSL --connect-timeout 15 --retry 5 --retry-all-errors --retry-delay 5 "$@"; }
+
+fetch() {
+  local url=$1 out=$2 sha=$3 file=${2##*/} mirror from
+  mirror=$MIRROR/${file%-*}/$file
+  echo "$sha  $out" | sha256sum -c --status 2>/dev/null && return 0
+  for from in "$url" "$mirror" "$url" "$mirror" "$url" "$mirror"; do
+    log "fetch $from"
+    if download --retry 0 "$from" -o "$out" && echo "$sha  $out" | sha256sum -c --status; then
+      return 0
+    fi
+    sleep 5
+  done
+  rm -f "$out"
+  log "no source has $file with its hash"
+  exit 3
+}
 
 # Vanilla kernel.org tarball, checked against kernel.org's own published
 # sha256sums rather than a hash we would have to keep in sync by hand.

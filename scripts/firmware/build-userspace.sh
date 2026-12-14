@@ -77,21 +77,6 @@ if [[ "$(cat "$BUILD/pins" 2>/dev/null)" != "$PINS" ]]; then
     "$USERSPACE/lib/libc.so" "$USERSPACE/usr/lib"/libnl-*
 fi
 
-fetch() {
-  local url=$1 out=$2 sha=$3
-  if [[ -f "$out" ]] && echo "$sha  $out" | sha256sum -c --status 2>/dev/null; then
-    return 0
-  fi
-  rm -f "$out"
-  log "fetch $(basename "$out")"
-  download "$url" -o "$out"
-  echo "$sha  $out" | sha256sum -c || {
-    rm -f "$out"
-    log "$(basename "$out") does not match its hash"
-    exit 3
-  }
-}
-
 if [[ ! -f "$MUSL_PREFIX/lib/libc.a" ]]; then
   fetch "$MUSL_URL" "$SRC/musl-${MUSL_VER}.tar.gz" "$MUSL_SHA"
   rm -rf "$SRC/musl-${MUSL_VER}"
