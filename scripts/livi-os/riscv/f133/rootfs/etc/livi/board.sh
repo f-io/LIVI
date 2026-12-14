@@ -29,12 +29,12 @@ board_start() {
     busybox mdev -d
     home=/mnt/data
     mount -t jffs2 mtd:data $home || { home=/tmp/home; mkdir -p $home; echo "[livi] no data partition, settings stay in RAM"; }
-    # 512 KB of data partition: state files and logs stay in RAM, else they fill it and pairings are not saved.
-    for d in state log; do
-        rm -rf $home/.config/LIVI/$d
-        mkdir -p /tmp/livi/$d $home/.config/LIVI
-        ln -s /tmp/livi/$d $home/.config/LIVI/$d
-    done
+    # 512 KB of data partition: no state files, and the logs stay in RAM, else they fill it and
+    # pairings are not saved.
+    rm -rf $home/.config/LIVI/state $home/.config/LIVI/log
+    mkdir -p /tmp/livi/log $home/.config/LIVI
+    ln -s /tmp/livi/log $home/.config/LIVI/log
+    export LIVI_STATE_FILES=0
     # core applies these at load and on every change, the config file keeps only what the user chose.
     # Hidden settings keep the board's value: the codec is the only audio device, 48 kHz is its rate.
     export LIVI_BOARD_DEFAULTS='{"uiZoomPercent":140,"wifiInterface":"wlan0","wifiDedicatedInterface":true,"btAdapter":"module"}'

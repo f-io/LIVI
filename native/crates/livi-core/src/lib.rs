@@ -229,7 +229,8 @@ pub async fn run(
     drop(update_asks);
     #[cfg(feature = "net")]
     tokio::spawn(fonts::follow(core.clone(), user_data.join("fonts")));
-    let leaving = files::state_files::start(&core, &user_data);
+    let leaving =
+        files::state_files::wanted().then(|| files::state_files::start(&core, &user_data));
     tokio::spawn(audio::audio_devices::follow(
         core.hub.clone(),
         res.gstreamer.clone(),
@@ -295,7 +296,9 @@ pub async fn run(
         _ = quit.notified() => println!("[core] stopping"),
     }
     core.flush_config();
-    let _ = tokio::time::timeout(Duration::from_secs(2), leaving.save()).await;
+    if let Some(leaving) = leaving {
+        let _ = tokio::time::timeout(Duration::from_secs(2), leaving.save()).await;
+    }
     let _ = tokio::time::timeout(Duration::from_secs(2), system::gvfs_guard::stop()).await;
     goodbye(&core).await;
     services.stop().await;

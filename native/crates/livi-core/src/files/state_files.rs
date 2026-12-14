@@ -369,6 +369,10 @@ fn tidy(user_data: &Path) {
     }
 }
 
+pub fn wanted() -> bool {
+    std::env::var("LIVI_STATE_FILES").map_or(true, |v| v.trim() != "0")
+}
+
 pub fn start(core: &Arc<Core>, user_data: &Path) -> Leaving {
     tidy(user_data);
     let (ask, leave) = oneshot::channel();
