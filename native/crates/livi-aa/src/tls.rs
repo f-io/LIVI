@@ -193,31 +193,26 @@ impl TlsEngine {
         flags: u8,
         record: &[u8],
     ) -> Result<Vec<Message>, Error> {
+        // Decrypt every frame at once to keep TLS order, but a frame may hold
+        // only part of a TLS record and yield no plaintext yet: keep the
+        // message open anyway, or its later frames get dropped.
         let plain = self.feed(record)?;
-        let mut out = Vec::new();
-        if plain.is_empty() {
-            return Ok(out);
-        }
         let first = flags & frame_flags::FIRST != 0;
         let last = flags & frame_flags::LAST != 0;
-        if first && last {
-            out.extend(message(ch, flags, plain));
-            return Ok(out);
-        }
-        if first {
-            self.fragments.insert(ch, (flags, plain));
-            return Ok(out);
-        }
-        let Some((first_flags, mut buf)) = self.fragments.remove(&ch) else {
-            return Ok(out);
+        let (first_flags, buf) = if first {
+            (flags, plain)
+        } else {
+            let Some((first_flags, mut buf)) = self.fragments.remove(&ch) else {
+                return Ok(Vec::new());
+            };
+            buf.extend_from_slice(&plain);
+            (first_flags, buf)
         };
-        buf.extend_from_slice(&plain);
         if !last {
             self.fragments.insert(ch, (first_flags, buf));
-            return Ok(out);
+            return Ok(Vec::new());
         }
-        out.extend(message(ch, first_flags, buf));
-        Ok(out)
+        Ok(message(ch, first_flags, buf).into_iter().collect())
     }
 
     pub fn encrypt(
@@ -383,5 +378,23 @@ mod tests {
                 payload: vec![1, 2, 3, 4]
             }]
         );
+    }
+
+    #[test]
+    fn a_message_whose_tls_record_is_split_over_frames_comes_through() {
+        let (mut hu, mut phone) = handshake();
+        phone.writer().write_all(&[0x00, 0x07, 0x08, 0x03]).unwrap();
+        let records = pump(&mut phone, &[]);
+        let (a, b) = records.split_at(records.len() / 2);
+        let enc = frame_flags::ENCRYPTED;
+        assert!(
+            hu.inject_record(0, enc | frame_flags::FIRST, a)
+                .unwrap()
+                .is_empty()
+        );
+        let msgs = hu.inject_record(0, enc | frame_flags::LAST, b).unwrap();
+        assert_eq!(msgs.len(), 1);
+        assert_eq!(msgs[0].msg_id, 0x0007);
+        assert_eq!(msgs[0].payload, vec![8, 3]);
     }
 }
