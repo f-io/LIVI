@@ -6,11 +6,11 @@ A standalone, native-first vertical (`1080×1920`) infotainment system for the 2
 
 ## 1. Overview & Hardware Target
 
-* **Primary Compute:** Raspberry Pi 5 (4 GB RAM, quad-core Cortex-A76, VideoCore VII GPU with OpenGL ES 3.1 / Vulkan).
+* **Primary Compute:** Raspberry Pi 5 (8 GB RAM, quad-core Cortex-A76, VideoCore VII GPU with OpenGL ES 3.1 / Vulkan). Target the **8 GB RAM** model, not the 4 GB model.
 * **Display:** Portrait `1080×1920` (9:16) touchscreen above the persistent [`Gx470ClimateDock`](native/crates/gx470-ui/ui/climate_dock.slint).
 * **Design Language:** Dual-mode [`GxTheme`](native/crates/gx470-ui/ui/theme.slint) — **Obsidian Dark** (`#08080b`) at night and **Daylight Platinum** (`#eaedf2`) during the day, driven automatically by the vehicle's `ILL+` light sensor.
 
-### Pi 5 (4 GB) RAM Budget
+### Pi 5 (8 GB) RAM Budget
 
 | Component | Est. RAM | Notes |
 | :--- | :--- | :--- |
@@ -18,13 +18,13 @@ A standalone, native-first vertical (`1080×1920`) infotainment system for the 2
 | `gx470-ui` (Slint `femtovg`) + `livid` + `gx470-canbox` | ~140 MB | Native UI, CANbus UART, Bluetooth HFP/AVRCP |
 | Shared Chromium Runtime (MapLibre + hidden YT Music) | ~450 MB | Single browser process powering 3D map & `music.youtube.com` |
 | Local Voice Front-End (`openWakeWord` + `whisper.cpp` + `Piper`) | ~280 MB | `tiny.en` STT (~0.4s) + local neural TTS |
-| **Total Active Footprint** | **~1.15–1.5 GB** | Leaves >2.4 GB headroom for map tile caching & dashcam |
+| **Total Active Footprint** | **~1.15–1.5 GB** | Leaves >6.4 GB headroom for map tile caching & dashcam |
 
 ### Hardware Bill of Materials (BOM)
 
 | Part | Purpose | Notes |
 | :--- | :--- | :--- |
-| **Raspberry Pi 5 (4 GB)** + active cooler | Headunit compute | NVMe HAT or high-endurance A2 microSD for offline maps & dashcam |
+| **Raspberry Pi 5 (8 GB)** + active cooler | Headunit compute | Target the 8 GB RAM model (not 4 GB); NVMe HAT or high-endurance A2 microSD for offline maps & dashcam |
 | **USB u-blox M8/M10 GPS Puck (5–10 Hz)** | Smooth 3D map heading & speed | ~$20, tucked under dash top, read via `gpsd` |
 | **Echo-Canceling USB Mic** | In-cabin voice input | Directional/conference puck (e.g., ReSpeaker USB) near visor/mirror |
 | **Timed 12V→5V Automotive Power Module** | Clean ignition-off shutdown | CarPiHAT / Mausberry / PiJuice; holds power 2–5 min after key-off for Tailscale sync |
@@ -40,7 +40,7 @@ Heavy AI, messaging bridges, media libraries, and tile/routing servers run on an
 
 ```text
 ┌───────────────────────────────────────────────────────────────────────────┐
-│                           LEXUS GX 470 (Pi 5 4GB)                         │
+│                           LEXUS GX 470 (Pi 5 8GB)                         │
 │                                                                           │
 │  ┌─────────────────────────┐    ┌──────────────────────────────────────┐  │
 │  │ gx470-ui (Slint)        │◄──►│ gx470-canbox (UART 0x2E)             │  │
