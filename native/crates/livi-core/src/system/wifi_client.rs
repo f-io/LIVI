@@ -30,7 +30,7 @@ pub enum WifiAsk {
 async fn helper(p: &Privileged, args: &[&str], input: Option<String>) -> Result<String, String> {
     let mut cmd = Command::new("sudo");
     cmd.arg("-n")
-        .arg(&p.helper_named)
+        .arg(&p.helper)
         .args(args)
         .stdin(if input.is_some() {
             Stdio::piped()

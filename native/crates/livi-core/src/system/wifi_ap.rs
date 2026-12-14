@@ -114,9 +114,11 @@ async fn release_interface(p: &Privileged) {
     let helper = if Path::new(UNIT_HELPER).exists() {
         UNIT_HELPER.to_string()
     } else {
-        p.helper_named.display().to_string()
+        p.helper.display().to_string()
     };
-    sudo(&[&helper, "--wifi-ap-teardown"]).await;
+    if !sudo(&[&helper, "--wifi-ap-teardown"]).await {
+        eprintln!("[wifi-ap] {helper} did not hand the interface back");
+    }
 }
 
 async fn reconcile(p: &Privileged, cfg: &Config) -> bool {

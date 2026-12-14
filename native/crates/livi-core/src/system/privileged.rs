@@ -15,7 +15,6 @@ const INSTALL_TIMEOUT: Duration = Duration::from_secs(20);
 pub struct Privileged {
     pub templates: PathBuf,
     pub helper: PathBuf,
-    pub helper_named: PathBuf,
     pub user_data: PathBuf,
 }
 
@@ -101,7 +100,7 @@ impl Privileged {
     pub fn render(&self, name: &str) -> std::io::Result<String> {
         let text = std::fs::read_to_string(self.templates.join(name))?;
         Ok(text
-            .replace("__HELPER__", &self.helper_named.display().to_string())
+            .replace("__HELPER__", &self.helper.display().to_string())
             .replace("__USERNAME__", &username())
             .replace("__USER_DATA__", &self.user_data.display().to_string())
             .replace("__SYSTEMCTL__", &systemctl()))
@@ -167,8 +166,7 @@ mod tests {
     fn privileged(dir: &TempDir) -> Privileged {
         Privileged {
             templates: dir.0.clone(),
-            helper: dir.0.join("helper"),
-            helper_named: PathBuf::from("/home/u/.config/LIVI/driver/livi-helperd"),
+            helper: PathBuf::from("/home/u/.config/LIVI/driver/livi-helperd"),
             user_data: dir.0.clone(),
         }
     }

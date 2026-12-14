@@ -243,7 +243,6 @@ pub async fn run(
         .map(|(helper, templates)| system::privileged::Privileged {
             templates,
             helper: helper::resolve_bin(helper, &user_data),
-            helper_named: user_data.join("driver/livi-helperd"),
             user_data: user_data.clone(),
         });
     if let Some(privileged) = privileged {
