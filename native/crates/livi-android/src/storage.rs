@@ -50,6 +50,23 @@ impl Granted for Shared {
         }
     }
 
+    fn folders(&self) -> Vec<String> {
+        crate::activity::with(|env, activity| {
+            let folders = env
+                .call_method(
+                    activity,
+                    jni_str!("sharedFolders"),
+                    jni_sig!("()[Ljava/lang/String;"),
+                    &[],
+                )?
+                .l()?;
+            strings(env, folders)
+        })
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+    }
+
     fn list(&self, root: &str, path: &str) -> Option<Vec<(String, bool)>> {
         let entries = crate::activity::with(|env, activity| {
             let root = env.new_string(root)?;

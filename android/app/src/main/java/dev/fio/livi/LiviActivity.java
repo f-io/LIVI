@@ -478,6 +478,10 @@ public class LiviActivity extends NativeActivity {
         return LiviStorage.roots(this);
     }
 
+    private String[] sharedFolders() {
+        return LiviStorage.folders(this);
+    }
+
     private String[] removableList(String root, String path) {
         return LiviStorage.list(this, root, path);
     }

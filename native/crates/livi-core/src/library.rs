@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use livi_core_proto::state::{Library, Volume, VolumeKind};
 
@@ -82,12 +82,8 @@ struct Found {
     name: String,
     path: PathBuf,
     tracks: u32,
-    stamp: Option<SystemTime>,
+    chosen: bool,
     settling: bool,
-}
-
-fn stamp(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 #[cfg(not(target_os = "android"))]
@@ -109,6 +105,12 @@ fn local_roots() -> Vec<PathBuf> {
     let mut roots = vec![shared.join("Music")];
     if cfg!(feature = "video-files") {
         roots.push(shared.join("Movies"));
+    }
+    for folder in crate::removable::folders() {
+        let path = shared.join(folder);
+        if !roots.iter().any(|r| path.starts_with(r)) {
+            roots.push(path);
+        }
     }
     roots
 }
@@ -151,7 +153,7 @@ fn locals() -> Vec<Found> {
         .map(|path| Found {
             kind: VolumeKind::Local,
             name: String::new(),
-            stamp: stamp(&path),
+            chosen: true,
             path,
             tracks: 0,
             settling: false,
@@ -189,7 +191,7 @@ fn mounted() -> Vec<Found> {
                 name: name(&path),
                 path,
                 tracks,
-                stamp: None,
+                chosen: false,
                 settling: false,
             })
         })
@@ -261,7 +263,7 @@ fn mounted() -> Vec<Found> {
             name: name(&path),
             path,
             tracks: 0,
-            stamp: None,
+            chosen: false,
             settling: false,
         })
         .chain(cd_drives())
@@ -285,7 +287,7 @@ fn cd_drives() -> Vec<Found> {
                 tracks: tracks.unwrap_or(0),
                 settling: tracks.is_none(),
                 path,
-                stamp: None,
+                chosen: false,
             }
         })
         .collect()
@@ -346,7 +348,7 @@ fn mounted() -> Vec<Found> {
             name: String::new(),
             path: e.path(),
             tracks: 0,
-            stamp: None,
+            chosen: false,
             settling: false,
         })
         .chain(granted())
@@ -362,7 +364,7 @@ fn granted() -> impl Iterator<Item = Found> {
             name,
             path,
             tracks: 0,
-            stamp: None,
+            chosen: true,
             settling: false,
         })
 }
@@ -446,7 +448,7 @@ async fn look(known: &mut HashMap<PathBuf, (Found, bool)>, wanted: Wanted) -> Li
         fresh
             .into_iter()
             .map(|f| {
-                let media = f.kind == VolumeKind::Cd || has_media(&f.path);
+                let media = f.chosen || f.kind == VolumeKind::Cd || has_media(&f.path);
                 (f, media)
             })
             .collect::<Vec<_>>()

@@ -5,13 +5,13 @@
 package dev.fio.livi;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.UriPermission;
 import android.database.Cursor;
-import android.hardware.usb.UsbConstants;
-import android.hardware.usb.UsbDevice;
-import android.hardware.usb.UsbManager;
 import android.net.Uri;
+import android.os.Environment;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.os.storage.StorageManager;
@@ -20,42 +20,93 @@ import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.util.Log;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 final class LiviStorage {
     static final int TREE_REQUEST = 4;
     private static final String TAG = "livi";
     private static final String AUTHORITY = "com.android.externalstorage.documents";
+    private static final String PRIMARY = "primary:";
+    private static final String ASKED = "asked";
     private static final long SETTLE_MS = 5_000;
-    private static final Map<String, Long> seen = new HashMap<>();
-    private static final Set<String> asked = new HashSet<>();
+    private static final long GONE_MS = 30_000;
+    private static final Map<String, long[]> seen = new HashMap<>();
 
     private LiviStorage() {}
 
     static synchronized String[] roots(Activity activity) {
         List<String> out = new ArrayList<>();
-        for (UriPermission permission : activity.getContentResolver().getPersistedUriPermissions()) {
-            String root = root(permission.getUri());
-            if (root == null || !permission.isReadPermission()) {
+        Set<String> granted = grants(activity);
+        for (String id : granted) {
+            if (id.startsWith(PRIMARY)) {
                 continue;
             }
-            String name = name(activity, root);
+            String name = name(activity, id);
             if (name != null) {
-                out.add(root);
+                out.add(root(id));
                 out.add(name);
             }
         }
-        offer(activity, !out.isEmpty());
+        offer(activity, granted);
         return out.toArray(new String[0]);
     }
 
+    static String[] folders(Activity activity) {
+        List<String> out = new ArrayList<>();
+        for (String id : grants(activity)) {
+            if (id.startsWith(PRIMARY)) {
+                out.add(id.substring(PRIMARY.length()));
+            }
+        }
+        return out.toArray(new String[0]);
+    }
+
+    private static Set<String> grants(Activity activity) {
+        Set<String> ids = new TreeSet<>();
+        for (UriPermission permission : activity.getContentResolver().getPersistedUriPermissions()) {
+            Uri uri = permission.getUri();
+            if (permission.isReadPermission()
+                    && AUTHORITY.equals(uri.getAuthority())
+                    && DocumentsContract.isTreeUri(uri)) {
+                ids.add(DocumentsContract.getTreeDocumentId(uri));
+            }
+        }
+        Set<String> out = new TreeSet<>();
+        for (String id : ids) {
+            boolean inside = false;
+            for (String other : out) {
+                inside |= id.startsWith(other.endsWith(":") ? other : other + "/");
+            }
+            if (!inside && id.indexOf(':') > 0) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
+    private static String root(String id) {
+        return id.endsWith(":") ? id.substring(0, id.length() - 1) : id.replace('/', ':');
+    }
+
+    private static String id(String root) {
+        int volume = root.indexOf(':');
+        return volume < 0 ? root + ":" : root.substring(0, volume + 1) + root.substring(volume + 1).replace(':', '/');
+    }
+
+    private static String inside(String id, String path) {
+        return path.isEmpty() || id.endsWith(":") ? id + path : id + "/" + path;
+    }
+
     static String[] list(Activity activity, String root, String path) {
-        Uri tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, root + ":");
-        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, root + ":" + path);
+        String id = id(root);
+        Uri tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, id);
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, inside(id, path));
         String[] columns = {Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE};
         try (Cursor cursor = activity.getContentResolver().query(children, columns, null, null, null)) {
             if (cursor == null) {
@@ -74,8 +125,9 @@ final class LiviStorage {
     }
 
     static int open(Activity activity, String root, String path) {
-        Uri tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, root + ":");
-        Uri document = DocumentsContract.buildDocumentUriUsingTree(tree, root + ":" + path);
+        String id = id(root);
+        Uri tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, id);
+        Uri document = DocumentsContract.buildDocumentUriUsingTree(tree, inside(id, path));
         try (ParcelFileDescriptor file = activity.getContentResolver().openFileDescriptor(document, "r")) {
             return file == null ? -1 : file.detachFd();
         } catch (Exception e) {
@@ -93,26 +145,15 @@ final class LiviStorage {
         Log.i(TAG, "[storage] reads " + tree);
     }
 
-    private static String root(Uri uri) {
-        if (!AUTHORITY.equals(uri.getAuthority()) || !DocumentsContract.isTreeUri(uri)) {
-            return null;
-        }
-        String id = DocumentsContract.getTreeDocumentId(uri);
-        if (id == null || !id.endsWith(":") || id.length() < 2) {
-            return null;
-        }
-        return id.substring(0, id.length() - 1);
-    }
-
-    private static String name(Activity activity, String root) {
-        Uri tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, root + ":");
-        Uri document = DocumentsContract.buildDocumentUriUsingTree(tree, root + ":");
+    private static String name(Activity activity, String id) {
+        Uri tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, id);
+        Uri document = DocumentsContract.buildDocumentUriUsingTree(tree, id);
         String[] columns = {Document.COLUMN_DISPLAY_NAME};
         try (Cursor cursor = activity.getContentResolver().query(document, columns, null, null, null)) {
             if (cursor == null || !cursor.moveToFirst()) {
                 return null;
             }
-            String label = label(activity, root);
+            String label = id.endsWith(":") ? label(activity, root(id)) : null;
             return label == null ? cursor.getString(0) : label;
         } catch (RuntimeException e) {
             return null;
@@ -131,35 +172,42 @@ final class LiviStorage {
         return null;
     }
 
-    private static void offer(Activity activity, boolean reachable) {
-        UsbManager usb = activity.getSystemService(UsbManager.class);
-        if (usb == null) {
+    private static void offer(Activity activity, Set<String> granted) {
+        StorageManager storage = activity.getSystemService(StorageManager.class);
+        if (storage == null) {
             return;
         }
+        SharedPreferences prefs = activity.getSharedPreferences("storage", Context.MODE_PRIVATE);
+        Set<String> asked = new HashSet<>(prefs.getStringSet(ASKED, Collections.emptySet()));
         long now = SystemClock.elapsedRealtime();
-        Set<String> present = new HashSet<>();
-        boolean ask = false;
-        for (UsbDevice device : usb.getDeviceList().values()) {
-            if (!storage(device)) {
+        StorageVolume wanted = null;
+        for (StorageVolume volume : storage.getStorageVolumes()) {
+            String uuid = volume.getUuid();
+            if (uuid == null || !volume.isRemovable() || !mounted(volume)) {
                 continue;
             }
-            String id = device.getDeviceName();
-            present.add(id);
-            Long first = seen.get(id);
-            if (first == null) {
-                seen.put(id, now);
-                Log.i(TAG, "[storage] USB storage " + id + " is on the bus");
-            } else if (!reachable && now - first >= SETTLE_MS && asked.add(id)) {
-                ask = true;
+            long[] times = seen.computeIfAbsent(uuid, k -> new long[] {now, now});
+            times[1] = now;
+            if (wanted == null
+                    && now - times[0] >= SETTLE_MS
+                    && !asked.contains(uuid)
+                    && granted.stream().noneMatch(id -> id.startsWith(uuid + ":"))) {
+                wanted = volume;
             }
         }
-        seen.keySet().retainAll(present);
-        asked.retainAll(present);
-        if (ask) {
-            Log.i(TAG, "[storage] asking for access to the USB storage");
+        boolean changed = seen.entrySet().removeIf(e -> now - e.getValue()[1] >= GONE_MS && forget(asked, e.getKey()));
+        if (wanted != null) {
+            changed |= asked.add(wanted.getUuid());
+        }
+        if (changed) {
+            prefs.edit().putStringSet(ASKED, asked).apply();
+        }
+        if (wanted != null) {
+            Intent picker = wanted.createOpenDocumentTreeIntent();
+            Log.i(TAG, "[storage] asking for access to " + wanted.getUuid());
             activity.runOnUiThread(() -> {
                 try {
-                    activity.startActivityForResult(picker(activity), TREE_REQUEST);
+                    activity.startActivityForResult(picker, TREE_REQUEST);
                 } catch (RuntimeException e) {
                     Log.w(TAG, "[storage] no folder picker: " + e);
                 }
@@ -167,24 +215,13 @@ final class LiviStorage {
         }
     }
 
-    private static Intent picker(Activity activity) {
-        StorageManager storage = activity.getSystemService(StorageManager.class);
-        if (storage != null) {
-            for (StorageVolume volume : storage.getStorageVolumes()) {
-                if (volume.isRemovable() && volume.getUuid() != null) {
-                    return volume.createOpenDocumentTreeIntent();
-                }
-            }
-        }
-        return new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+    private static boolean forget(Set<String> asked, String uuid) {
+        asked.remove(uuid);
+        return true;
     }
 
-    private static boolean storage(UsbDevice device) {
-        for (int i = 0; i < device.getInterfaceCount(); i++) {
-            if (device.getInterface(i).getInterfaceClass() == UsbConstants.USB_CLASS_MASS_STORAGE) {
-                return true;
-            }
-        }
-        return false;
+    private static boolean mounted(StorageVolume volume) {
+        String state = volume.getState();
+        return Environment.MEDIA_MOUNTED.equals(state) || Environment.MEDIA_MOUNTED_READ_ONLY.equals(state);
     }
 }

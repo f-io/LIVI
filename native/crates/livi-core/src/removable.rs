@@ -12,6 +12,9 @@ const LET_GO: Duration = Duration::from_secs(1);
 
 pub trait Granted: Send + Sync {
     fn roots(&self) -> Vec<(String, String)>;
+    fn folders(&self) -> Vec<String> {
+        Vec::new()
+    }
     fn list(&self, _root: &str, _path: &str) -> Option<Vec<(String, bool)>> {
         None
     }
@@ -34,9 +37,19 @@ pub(crate) fn roots() -> Vec<(PathBuf, String)> {
     granted
         .roots()
         .into_iter()
+        .filter(|(root, _)| !mounted(root))
         .map(|(root, name)| (Path::new(MOUNTS).join(root), name))
-        .filter(|(path, _)| !path.is_dir())
         .collect()
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn folders() -> Vec<String> {
+    GRANTED.get().map(|g| g.folders()).unwrap_or_default()
+}
+
+fn mounted(root: &str) -> bool {
+    let volume = root.split(':').next().unwrap_or(root);
+    Path::new(MOUNTS).join(volume).is_dir()
 }
 
 #[cfg(target_os = "ios")]
@@ -59,7 +72,7 @@ fn split(path: &Path) -> Option<(&'static dyn Granted, String, String)> {
     }
     let mut parts = rest.components();
     let root = parts.next()?.as_os_str().to_str()?.to_string();
-    if Path::new(MOUNTS).join(&root).is_dir() {
+    if mounted(&root) {
         return None;
     }
     let inner = parts.as_path().to_string_lossy().into_owned();
