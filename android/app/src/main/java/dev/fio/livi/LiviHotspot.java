@@ -79,74 +79,87 @@ final class LiviHotspot {
                 return null;
             }
             WifiManager wifi = activity.getSystemService(WifiManager.class);
-            if (!localRefused && Build.VERSION.SDK_INT >= 36 && frequency >= 5000) {
-                granted = local(wifi, name, passphrase, frequency);
-                if (granted != null) {
-                    return granted;
-                }
-                localRefused = true;
+            int shared = wifi.getConnectionInfo().getFrequency();
+            if (shared >= 5000 && shared < 5900 && shared != frequency) {
+                Log.i(TAG, "[ap] the connected Wi-Fi is at " + shared + " MHz, trying that first");
+                granted = open(activity, wifi, name, passphrase, shared, false);
             }
-            if (!enabled(activity, wifi)) {
-                Log.w(TAG, "[ap] Wi-Fi stayed off");
-                return null;
+            if (granted == null) {
+                granted = open(activity, wifi, name, passphrase, frequency, true);
             }
-            if (manager == null) {
-                manager = activity.getSystemService(WifiP2pManager.class);
-                if (manager == null) {
-                    Log.w(TAG, "[ap] this device has no Wi-Fi Direct");
-                    return null;
-                }
-                HandlerThread thread = new HandlerThread("livi-p2p");
-                thread.start();
-                channel = manager.initialize(activity, thread.getLooper(), LiviHotspot::gone);
-                watch(activity);
-            }
-            if (!p2pReady()) {
-                Log.w(TAG, "[ap] Wi-Fi Direct stayed off");
-                return null;
-            }
-            call(done -> manager.removeGroup(channel, done));
-            String network = PREFIX + name;
-            int refused = create(new WifiP2pConfig.Builder()
-                    .setNetworkName(network)
-                    .setPassphrase(passphrase)
-                    .setGroupOperatingFrequency(frequency)
-                    .build());
-            if (refused != DONE) {
-                Log.w(TAG, "[ap] " + network + " at " + frequency + " MHz refused with reason " + refused
-                        + ", trying the band");
-                refused = create(new WifiP2pConfig.Builder()
-                        .setNetworkName(network)
-                        .setPassphrase(passphrase)
-                        .setGroupOperatingBand(frequency >= 5000
-                                ? WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
-                                : WifiP2pConfig.GROUP_OWNER_BAND_2GHZ)
-                        .build());
-            }
-            if (refused != DONE) {
-                Log.w(TAG, "[ap] " + network + " refused with reason " + refused);
-                return null;
-            }
-            WifiP2pGroup group = formed();
-            if (group == null) {
-                Log.w(TAG, "[ap] " + network + " did not come up");
-                return null;
-            }
-            String iface = group.getInterface();
-            if (!addressed(iface)) {
-                Log.w(TAG, "[ap] " + group.getNetworkName() + " is up, but " + iface + " has no address");
-                return null;
-            }
-            Log.i(TAG, "[ap] " + group.getNetworkName() + " is up on " + iface + " at "
-                    + group.getFrequency() + " MHz");
-            granted = new String[] {
-                iface, group.getNetworkName(), group.getPassphrase(), Integer.toString(group.getFrequency())
-            };
             return granted;
         } catch (Exception e) {
             Log.w(TAG, "[ap] " + e);
             return null;
         }
+    }
+
+    private static String[] open(
+            Activity activity, WifiManager wifi, String name, String passphrase, int frequency, boolean anyInBand)
+            throws Exception {
+        if (!localRefused && Build.VERSION.SDK_INT >= 36 && frequency >= 5000) {
+            String[] up = local(wifi, name, passphrase, frequency);
+            if (up != null) {
+                return up;
+            }
+            localRefused = anyInBand;
+        }
+        if (!enabled(activity, wifi)) {
+            Log.w(TAG, "[ap] Wi-Fi stayed off");
+            return null;
+        }
+        if (manager == null) {
+            manager = activity.getSystemService(WifiP2pManager.class);
+            if (manager == null) {
+                Log.w(TAG, "[ap] this device has no Wi-Fi Direct");
+                return null;
+            }
+            HandlerThread thread = new HandlerThread("livi-p2p");
+            thread.start();
+            channel = manager.initialize(activity, thread.getLooper(), LiviHotspot::gone);
+            watch(activity);
+        }
+        if (!p2pReady()) {
+            Log.w(TAG, "[ap] Wi-Fi Direct stayed off");
+            return null;
+        }
+        call(done -> manager.removeGroup(channel, done));
+        String network = PREFIX + name;
+        int refused = create(new WifiP2pConfig.Builder()
+                .setNetworkName(network)
+                .setPassphrase(passphrase)
+                .setGroupOperatingFrequency(frequency)
+                .build());
+        if (refused != DONE && anyInBand) {
+            Log.w(TAG, "[ap] " + network + " at " + frequency + " MHz refused with reason " + refused
+                    + ", trying the band");
+            refused = create(new WifiP2pConfig.Builder()
+                    .setNetworkName(network)
+                    .setPassphrase(passphrase)
+                    .setGroupOperatingBand(frequency >= 5000
+                            ? WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+                            : WifiP2pConfig.GROUP_OWNER_BAND_2GHZ)
+                    .build());
+        }
+        if (refused != DONE) {
+            Log.w(TAG, "[ap] " + network + " at " + frequency + " MHz refused with reason " + refused);
+            return null;
+        }
+        WifiP2pGroup group = formed();
+        if (group == null) {
+            Log.w(TAG, "[ap] " + network + " at " + frequency + " MHz did not come up");
+            return null;
+        }
+        String iface = group.getInterface();
+        if (!addressed(iface)) {
+            Log.w(TAG, "[ap] " + group.getNetworkName() + " is up, but " + iface + " has no address");
+            return null;
+        }
+        Log.i(TAG, "[ap] " + group.getNetworkName() + " is up on " + iface + " at "
+                + group.getFrequency() + " MHz");
+        return new String[] {
+            iface, group.getNetworkName(), group.getPassphrase(), Integer.toString(group.getFrequency())
+        };
     }
 
     static synchronized void stop() {
