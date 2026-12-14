@@ -98,8 +98,8 @@ thread_local! {
     static LAST_MAIN_MASK: Cell<Option<livi_ui_model::mask::Mask>> = const { Cell::new(None) };
 }
 
-pub(crate) const DOCK_OPEN_LOGICAL: f32 = 188.0;
-pub(crate) const DOCK_COLLAPSED_LOGICAL: f32 = 60.0;
+pub(crate) const DOCK_OPEN_LOGICAL: f32 = 190.0;
+pub(crate) const DOCK_COLLAPSED_LOGICAL: f32 = 74.0;
 
 pub(crate) fn dock_view_area_bottom(
     win_logical: (f32, f32),
@@ -308,8 +308,8 @@ fn apply_look(ui: &AppWindow, look: Look) {
     theme.set_dark(look.dark);
     if look.dark {
         theme.set_primary_override(rgb_or(look.primary, [0xc8, 0xa9, 0x7e]));
-        theme.set_highlight_override(rgb_or(look.highlight, [0xe4, 0xe4, 0xe7]));
-        theme.set_background_override(rgb_or(look.background, [0x08, 0x08, 0x0a]));
+        theme.set_highlight_override(rgb_or(look.highlight, [0xc8, 0xa9, 0x7e]));
+        theme.set_background_override(rgb_or(look.background, [0x08, 0x08, 0x0b]));
         theme.set_text_override(rgb_or(look.text, [0xf4, 0xf4, 0xf6]));
     } else {
         theme.set_primary_override(rgb(look.primary));
@@ -930,15 +930,15 @@ mod tests {
     fn computes_dock_view_area_bottom_for_portrait_and_landscape() {
         assert_eq!(
             dock_view_area_bottom((540.0, 960.0), (1080, 1920), DOCK_OPEN_LOGICAL),
-            376
+            380
         );
         assert_eq!(
             dock_view_area_bottom((540.0, 960.0), (1080, 1920), DOCK_COLLAPSED_LOGICAL),
-            120
+            148
         );
         assert_eq!(
             dock_view_area_bottom((450.0, 800.0), (1080, 1920), DOCK_OPEN_LOGICAL),
-            452
+            456
         );
         assert_eq!(
             dock_view_area_bottom((540.0, 960.0), (1280, 720), DOCK_OPEN_LOGICAL),

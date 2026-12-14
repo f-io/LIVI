@@ -141,11 +141,11 @@ mod tests {
 
     #[test]
     fn dock_hit_test_guards_bottom_region() {
-        // 1080x1920 physical at scale 2.0 => open dock is 376px tall (y >= 1544).
-        assert!(!in_climate_dock(1543.0, 1920.0, 2.0, true));
-        assert!(in_climate_dock(1544.0, 1920.0, 2.0, true));
-        // Collapsed dock is 120px tall (y >= 1800).
-        assert!(!in_climate_dock(1799.0, 1920.0, 2.0, false));
-        assert!(in_climate_dock(1800.0, 1920.0, 2.0, false));
+        // 1080x1920 physical at scale 2.0 => open dock is 380px tall (y >= 1540).
+        assert!(!in_climate_dock(1539.0, 1920.0, 2.0, true));
+        assert!(in_climate_dock(1540.0, 1920.0, 2.0, true));
+        // Collapsed dock is 148px tall (y >= 1772).
+        assert!(!in_climate_dock(1771.0, 1920.0, 2.0, false));
+        assert!(in_climate_dock(1772.0, 1920.0, 2.0, false));
     }
 }

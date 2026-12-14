@@ -60,10 +60,11 @@ fn preview_fixture() -> Value {
                 "id": "preview-iphone",
                 "name": "Mitchell's iPhone",
                 "protocol": "carplay",
-                "lastTransport": "wireless",
+                "lastTransport": "wifi",
                 "status": "available",
-                "batteryLevel": 0.88,
+                "batteryLevel": 88,
                 "batteryCharging": false,
+                "signalStrength": 4,
                 "carrierName": "5G"
             }
         ],

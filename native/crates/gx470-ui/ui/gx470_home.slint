@@ -8,25 +8,42 @@ import { Page, PhoneState } from "../../livi-ui/ui/nav.slint";
 component VitalCell inherits Rectangle {
     in property <string> label;
     in property <string> value;
+    in property <color> bar-color;
+    in property <float> fill-ratio: 0.65;
 
     VerticalLayout {
         alignment: center;
-        spacing: 4px;
+        spacing: 5px;
+        padding-left: 12px;
+        padding-right: 12px;
 
         Text {
             text: root.label;
             color: GxTheme.text-muted;
             font-size: 9px;
             font-weight: 500;
-            letter-spacing: 1.4px;
-            horizontal-alignment: center;
+            letter-spacing: 1.2px;
         }
         Text {
             text: root.value;
             color: GxTheme.text-primary;
-            font-size: 19px;
+            font-size: 18px;
             font-weight: 400;
-            horizontal-alignment: center;
+        }
+        Rectangle {
+            height: 2px;
+            border-radius: 1px;
+            background: #ffffff14;
+            clip: true;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width * root.fill-ratio;
+                height: parent.height;
+                border-radius: 1px;
+                background: root.bar-color;
+            }
         }
     }
 }
@@ -37,12 +54,21 @@ component QuickTile inherits Rectangle {
     in property <image> icon;
     callback clicked();
 
-    height: 64px;
+    height: 66px;
     border-radius: GxTheme.radius-md;
     background: ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
     border-width: 1px;
-    border-color: GxTheme.hairline;
-    animate background { duration: 100ms; }
+    border-color: ta.pressed ? GxTheme.hairline-strong : GxTheme.hairline;
+    clip: true;
+    animate background, border-color { duration: 140ms; easing: cubic-bezier(0.23, 1, 0.32, 1); }
+
+    Rectangle {
+        x: 12px;
+        y: 0px;
+        width: parent.width - 24px;
+        height: 1px;
+        background: GxTheme.specular;
+    }
 
     HorizontalLayout {
         padding-left: 14px;
@@ -108,7 +134,7 @@ export component Gx470HomeView inherits Rectangle {
     callback prev();
     callback next();
 
-    background: @linear-gradient(180deg, #111116 0%, #08080a 36%, #08080a 100%);
+    background: @linear-gradient(180deg, #111118 0%, #08080b 32%, #08080b 100%);
 
     Flickable {
         width: root.width;
@@ -119,209 +145,148 @@ export component Gx470HomeView inherits Rectangle {
         content := VerticalLayout {
             width: root.width;
             alignment: start;
-            padding-left: 20px;
-            padding-right: 20px;
-            padding-top: 16px;
-            padding-bottom: 18px;
-            spacing: 14px;
+            padding-left: 18px;
+            padding-right: 18px;
+            padding-top: 10px;
+            padding-bottom: 12px;
+            spacing: 12px;
 
-            // Frameless Ambient Top Bar
+            // Row 1: Studio Hero Clock + Compact CarPlay/AA Card
             HorizontalLayout {
-                height: 26px;
-                spacing: 8px;
+                spacing: 12px;
+                height: 82px;
 
-                HorizontalLayout {
-                    spacing: 0px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 4px;
+
                     Text {
-                        text: "LEXUS";
-                        color: GxTheme.accent-warm;
-                        font-size: 11px;
-                        font-weight: 500;
-                        letter-spacing: 2.8px;
-                        vertical-alignment: center;
+                        text: root.clock;
+                        color: GxTheme.text-primary;
+                        font-size: 54px;
+                        font-weight: 300;
+                        letter-spacing: -1.5px;
                     }
-                    Text {
-                        text: "  GX 470";
+                    if Gx470State.date-text != "": Text {
+                        text: Gx470State.date-text;
                         color: GxTheme.text-secondary;
-                        font-size: 11px;
+                        font-size: 12.5px;
                         font-weight: 400;
-                        letter-spacing: 2.2px;
-                        vertical-alignment: center;
                     }
-                }
-
-                Rectangle { horizontal-stretch: 1; }
-
-                Text {
-                    text: Gx470State.outside-temp;
-                    color: GxTheme.text-secondary;
-                    font-size: 12px;
-                    font-weight: 400;
-                    vertical-alignment: center;
                 }
 
                 Rectangle {
-                    width: 54px;
-                    height: 24px;
-                    y: 1px;
-                    border-radius: 12px;
-                    background: rec-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                    width: 196px;
+                    height: 76px;
+                    y: 3px;
+                    border-radius: GxTheme.radius-md;
+                    background: proj-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
                     border-width: 1px;
-                    border-color: GxTheme.hairline;
+                    border-color: root.phone == PhoneState.streaming
+                        ? #4ca67455
+                        : (root.phone == PhoneState.connected ? #5ba4e555 : GxTheme.hairline);
+                    clip: true;
+                    animate background { duration: 120ms; }
+
+                    Rectangle {
+                        x: 12px;
+                        y: 0px;
+                        width: parent.width - 24px;
+                        height: 1px;
+                        background: GxTheme.specular;
+                    }
 
                     HorizontalLayout {
-                        alignment: center;
-                        spacing: 5px;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 12px;
+
                         Rectangle {
-                            width: 5px;
-                            height: 5px;
+                            width: 38px;
+                            height: 38px;
                             y: (parent.height - self.height) / 2;
-                            border-radius: 2.5px;
-                            background: Gx470State.dashcam-rec ? GxTheme.accent-rec : #52525b;
+                            border-radius: 10px;
+                            background: #5ba4e524;
+
+                            Image {
+                                width: 19px;
+                                height: 19px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                source: @image-url("../../livi-ui/ui/icons/PhoneIphoneOutlined.svg");
+                                colorize: #7cc0fa;
+                            }
                         }
-                        Text {
-                            text: "REC";
-                            color: Gx470State.dashcam-rec ? #d4d4d8 : #71717a;
-                            font-size: 9px;
-                            font-weight: 500;
-                            letter-spacing: 0.6px;
-                            vertical-alignment: center;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+
+                            Text {
+                                text: "CarPlay & AA";
+                                color: GxTheme.text-primary;
+                                font-size: 14px;
+                                font-weight: 500;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: root.phone == PhoneState.streaming
+                                    ? "Active"
+                                    : (root.phone == PhoneState.connected ? "Connecting…" : "Wireless Ready");
+                                color: GxTheme.text-secondary;
+                                font-size: 11px;
+                                font-weight: 400;
+                                overflow: elide;
+                            }
+                        }
+
+                        if root.phone != PhoneState.none: Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 3px;
+                            background: root.phone == PhoneState.streaming ? GxTheme.accent-ok : GxTheme.accent-cool;
                         }
                     }
 
-                    rec-ta := TouchArea { clicked => { Gx470State.toggle-dashcam(); } }
+                    proj-ta := TouchArea { clicked => { root.open-page(Page.projection); } }
                 }
             }
 
-            // Frameless Hero Clock & Date
-            VerticalLayout {
-                padding-top: 6px;
-                padding-bottom: 4px;
-                spacing: 4px;
-
-                Text {
-                    text: root.clock;
-                    color: GxTheme.text-primary;
-                    font-size: 62px;
-                    font-weight: 300;
-                    letter-spacing: -1.5px;
-                }
-                if Gx470State.date-text != "": Text {
-                    text: Gx470State.date-text;
-                    color: GxTheme.text-secondary;
-                    font-size: 13px;
-                    font-weight: 400;
-                    letter-spacing: 0.4px;
-                }
-            }
-
-            // Phone Projection Hero Card
+            // Row 2: Studio Now Playing Glass Card
             Rectangle {
-                height: 78px;
-                border-radius: GxTheme.radius-lg;
-                background: proj-ta.pressed
-                    ? GxTheme.surface-pressed
-                    : @linear-gradient(180deg, #1a1a20 0%, #131317 100%);
-                border-width: 1px;
-                border-color: root.phone == PhoneState.streaming
-                    ? #4ca67455
-                    : (root.phone == PhoneState.connected ? #5ba4e555 : GxTheme.hairline);
-                animate background { duration: 100ms; }
-
-                HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    spacing: 14px;
-
-                    Rectangle {
-                        width: 44px;
-                        height: 44px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 22px;
-                        background: #222229;
-
-                        Image {
-                            width: 20px;
-                            height: 20px;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            source: @image-url("../../livi-ui/ui/icons/PhoneIphoneOutlined.svg");
-                            colorize: GxTheme.text-primary;
-                        }
-                    }
-
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        spacing: 3px;
-
-                        Text {
-                            text: root.phone == PhoneState.streaming
-                                ? "Projection Active"
-                                : (root.phone == PhoneState.connected
-                                    ? "Connecting Phone…"
-                                    : "CarPlay & Android Auto");
-                            color: GxTheme.text-primary;
-                            font-size: 15px;
-                            font-weight: 500;
-                            overflow: elide;
-                        }
-                        Text {
-                            text: root.phone == PhoneState.streaming
-                                ? "Tap to return to full-screen session"
-                                : "Wireless & USB ready";
-                            color: GxTheme.text-secondary;
-                            font-size: 12px;
-                            font-weight: 400;
-                            overflow: elide;
-                        }
-                    }
-
-                    if root.phone != PhoneState.none: Rectangle {
-                        width: 6px;
-                        height: 6px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 3px;
-                        background: root.phone == PhoneState.streaming ? GxTheme.accent-ok : GxTheme.accent-cool;
-                    }
-
-                    Rectangle {
-                        width: 14px;
-                        Image {
-                            width: 13px;
-                            height: 13px;
-                            x: 0px;
-                            y: (parent.height - self.height) / 2;
-                            source: @image-url("../../livi-ui/ui/icons/ArrowForwardIosOutlined.svg");
-                            colorize: GxTheme.text-muted;
-                        }
-                    }
-                }
-
-                proj-ta := TouchArea { clicked => { root.open-page(Page.projection); } }
-            }
-
-            // Now Playing Media Card
-            Rectangle {
-                height: 158px;
-                border-radius: GxTheme.radius-lg;
+                height: 162px;
+                border-radius: GxTheme.radius-md;
                 background: GxTheme.surface;
                 border-width: 1px;
                 border-color: GxTheme.hairline;
+                clip: true;
+
+                Rectangle {
+                    x: 16px;
+                    y: 0px;
+                    width: parent.width - 32px;
+                    height: 1px;
+                    background: GxTheme.specular;
+                }
 
                 VerticalLayout {
                     padding: 16px;
-                    spacing: 14px;
+                    spacing: 12px;
 
                     HorizontalLayout {
-                        height: 60px;
+                        height: 62px;
                         spacing: 14px;
 
                         Rectangle {
-                            width: 60px;
-                            height: 60px;
-                            border-radius: 10px;
+                            width: 62px;
+                            height: 62px;
+                            border-radius: 12px;
                             background: GxTheme.surface-elevated;
+                            border-width: 1px;
+                            border-color: GxTheme.hairline;
                             clip: true;
 
                             if root.has-artwork: Image {
@@ -345,10 +310,18 @@ export component Gx470HomeView inherits Rectangle {
                             alignment: center;
                             spacing: 2px;
 
+                            if root.app != "": Text {
+                                text: root.app;
+                                color: GxTheme.accent-warm;
+                                font-size: 9.5px;
+                                font-weight: 500;
+                                letter-spacing: 1.2px;
+                                overflow: elide;
+                            }
                             Text {
                                 text: (root.track-title != "" && root.track-title != "-") ? root.track-title : "No Media Playing";
                                 color: GxTheme.text-primary;
-                                font-size: 15px;
+                                font-size: 16px;
                                 font-weight: 500;
                                 overflow: elide;
                             }
@@ -359,39 +332,33 @@ export component Gx470HomeView inherits Rectangle {
                                 font-weight: 400;
                                 overflow: elide;
                             }
-                            if root.app != "": Text {
-                                text: root.app;
-                                color: GxTheme.text-muted;
-                                font-size: 10px;
-                                font-weight: 500;
-                                letter-spacing: 0.8px;
-                                overflow: elide;
-                            }
                         }
 
                         Rectangle {
-                            width: 36px;
-                            height: 36px;
+                            width: 72px;
+                            height: 30px;
                             y: (parent.height - self.height) / 2;
-                            border-radius: 18px;
-                            background: src-ta.pressed ? GxTheme.surface-pressed : transparent;
+                            border-radius: 10px;
+                            background: src-ta.pressed ? GxTheme.surface-pressed : #ffffff0f;
+                            border-width: 1px;
+                            border-color: GxTheme.hairline;
 
-                            Image {
-                                width: 19px;
-                                height: 19px;
-                                x: (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
-                                source: @image-url("../../livi-ui/ui/icons/LibraryMusicOutlined.svg");
-                                colorize: src-ta.pressed ? GxTheme.text-primary : GxTheme.text-secondary;
+                            Text {
+                                text: "Sources";
+                                color: GxTheme.text-primary;
+                                font-size: 11.5px;
+                                font-weight: 500;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
                             }
                             src-ta := TouchArea { clicked => { root.open-page(Page.media); } }
                         }
                     }
 
-                    // Subtle Progress Hairline
+                    // Champagne Progress Hairline
                     Rectangle {
-                        height: 2px;
-                        border-radius: 1px;
+                        height: 3px;
+                        border-radius: 1.5px;
                         background: #ffffff14;
                         clip: true;
 
@@ -400,24 +367,25 @@ export component Gx470HomeView inherits Rectangle {
                             y: 0px;
                             width: parent.width * clamp(root.progress, 0.0, 1.0);
                             height: parent.height;
-                            background: GxTheme.text-primary;
+                            background: GxTheme.accent-warm;
                         }
                     }
 
-                    // Minimal Transport Controls
+                    // Studio Tactile Transport
                     HorizontalLayout {
-                        height: 44px;
+                        height: 46px;
                         alignment: center;
-                        spacing: 32px;
+                        spacing: 30px;
 
                         Rectangle {
                             width: 44px;
                             height: 44px;
-                            border-radius: 22px;
-                            background: prev-ta.pressed ? #ffffff14 : transparent;
+                            y: 1px;
+                            border-radius: 12px;
+                            background: prev-ta.pressed ? GxTheme.surface-pressed : #ffffff0d;
                             Image {
-                                width: 24px;
-                                height: 24px;
+                                width: 22px;
+                                height: 22px;
                                 x: (parent.width - self.width) / 2;
                                 y: (parent.height - self.height) / 2;
                                 source: @image-url("../../livi-ui/ui/icons/SkipPrevious.svg");
@@ -427,19 +395,19 @@ export component Gx470HomeView inherits Rectangle {
                         }
 
                         Rectangle {
-                            width: 44px;
-                            height: 44px;
-                            border-radius: 22px;
+                            width: 48px;
+                            height: 48px;
+                            border-radius: 12px;
                             background: pp-ta.pressed ? #d4d4d8 : GxTheme.text-primary;
                             Image {
                                 width: 22px;
                                 height: 22px;
-                                x: (parent.width - self.width) / 2;
+                                x: (parent.width - self.width) / 2 + (root.playing ? 0px : 1.5px);
                                 y: (parent.height - self.height) / 2;
                                 source: root.playing
                                     ? @image-url("../../livi-ui/ui/icons/Pause.svg")
                                     : @image-url("../../livi-ui/ui/icons/PlayArrow.svg");
-                                colorize: #08080a;
+                                colorize: #08080b;
                             }
                             pp-ta := TouchArea { clicked => { root.play-pause(); } }
                         }
@@ -447,11 +415,12 @@ export component Gx470HomeView inherits Rectangle {
                         Rectangle {
                             width: 44px;
                             height: 44px;
-                            border-radius: 22px;
-                            background: next-ta.pressed ? #ffffff14 : transparent;
+                            y: 1px;
+                            border-radius: 12px;
+                            background: next-ta.pressed ? GxTheme.surface-pressed : #ffffff0d;
                             Image {
-                                width: 24px;
-                                height: 24px;
+                                width: 22px;
+                                height: 22px;
                                 x: (parent.width - self.width) / 2;
                                 y: (parent.height - self.height) / 2;
                                 source: @image-url("../../livi-ui/ui/icons/SkipNext.svg");
@@ -463,13 +432,22 @@ export component Gx470HomeView inherits Rectangle {
                 }
             }
 
-            // Unified 3-Column Vehicle Vitals Bar
+            // Row 3: Watch-Grade 3-Column Vehicle Vitals Card
             Rectangle {
-                height: 74px;
+                height: 78px;
                 border-radius: GxTheme.radius-md;
-                background: #111115;
+                background: GxTheme.surface;
                 border-width: 1px;
                 border-color: GxTheme.hairline;
+                clip: true;
+
+                Rectangle {
+                    x: 16px;
+                    y: 0px;
+                    width: parent.width - 32px;
+                    height: 1px;
+                    background: GxTheme.specular;
+                }
 
                 HorizontalLayout {
                     spacing: 0px;
@@ -478,37 +456,27 @@ export component Gx470HomeView inherits Rectangle {
                         horizontal-stretch: 1;
                         label: "TRANSMISSION";
                         value: Gx470State.trans-temp;
+                        bar-color: GxTheme.accent-warm;
+                        fill-ratio: 0.62;
                     }
-
-                    Rectangle {
-                        width: 1px;
-                        height: 34px;
-                        y: (parent.height - self.height) / 2;
-                        background: #ffffff12;
-                    }
-
                     VitalCell {
                         horizontal-stretch: 1;
                         label: "COOLANT";
                         value: Gx470State.coolant-temp;
+                        bar-color: GxTheme.accent-cool;
+                        fill-ratio: 0.70;
                     }
-
-                    Rectangle {
-                        width: 1px;
-                        height: 34px;
-                        y: (parent.height - self.height) / 2;
-                        background: #ffffff12;
-                    }
-
                     VitalCell {
                         horizontal-stretch: 1;
                         label: "BATTERY";
                         value: Gx470State.battery-volts;
+                        bar-color: GxTheme.accent-ok;
+                        fill-ratio: 0.88;
                     }
                 }
             }
 
-            // 2x2 Quick Access Grid
+            // Row 4: 2x2 Quick Access Grid
             VerticalLayout {
                 spacing: 10px;
 

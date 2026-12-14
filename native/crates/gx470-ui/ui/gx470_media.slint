@@ -1,0 +1,435 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres & Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { GxTheme } from "theme.slint";
+import { DabPage, DabState } from "../../livi-ui/ui/dab.slint";
+import { SourcePicker } from "../../livi-ui/ui/sources.slint";
+import { FileBrowser } from "../../livi-ui/ui/files.slint";
+import { MediaSource, MediaText, Spectrum } from "../../livi-ui/ui/media_parts.slint";
+
+export component Gx470MediaView inherits Rectangle {
+    in property <string> track-title;
+    in property <string> artist;
+    in property <string> album;
+    in property <string> app;
+    in property <image> artwork;
+    in property <bool> has-artwork;
+    in property <bool> playing;
+    in property <float> progress;
+    in property <float> elapsed-ms;
+    in property <float> total-ms;
+    in property <bool> can-seek;
+    in-out property <bool> show-spectrum;
+    callback play-pause();
+    callback prev();
+    callback next();
+    callback seek(float);
+    callback spectrum-changed(bool);
+
+    property <bool> browsing: DabState.view == MediaSource.files && DabState.files-browsing;
+    property <bool> dab-shown: DabState.receiver && (DabState.view == MediaSource.dab || DabState.view == MediaSource.fm);
+    property <bool> line-shown: DabState.view == MediaSource.line;
+    property <bool> files-shown: DabState.view == MediaSource.files;
+    property <bool> cd-shown: DabState.view == MediaSource.cd;
+    property <bool> tracks-shown: root.cd-shown || root.files-shown;
+
+    property <string> active-title: root.line-shown
+        ? MediaText.line-source
+        : (root.tracks-shown ? DabState.source-title : root.track-title);
+    property <string> active-artist: (root.line-shown || root.tracks-shown)
+        ? DabState.source-detail
+        : root.artist;
+    property <string> active-album: (root.line-shown || root.tracks-shown) ? "" : root.album;
+    property <string> active-app: (root.line-shown || root.tracks-shown) ? "" : root.app;
+    property <image> active-art: root.tracks-shown ? DabState.track-art : root.artwork;
+    property <bool> active-has-art: root.tracks-shown ? DabState.track-has-art : (!root.line-shown && root.has-artwork);
+    property <bool> active-playing: root.line-shown ? DabState.line-playing : (root.tracks-shown ? DabState.track-playing : root.playing);
+    property <float> active-progress: root.tracks-shown ? DabState.track-progress : (root.line-shown ? 0 : root.progress);
+    property <float> active-elapsed: root.tracks-shown ? DabState.track-elapsed-ms : (root.line-shown ? 0 : root.elapsed-ms);
+    property <float> active-total: root.tracks-shown ? DabState.track-total-ms : (root.line-shown ? 0 : root.total-ms);
+    property <bool> active-can-seek: root.tracks-shown
+        ? (DabState.track-active && DabState.track-total-ms > 0)
+        : (!root.line-shown && root.can-seek);
+
+    property <bool> dragging: false;
+    property <float> drag-share: 0.0;
+    property <float> shown-progress: root.dragging ? root.drag-share : clamp(root.active-progress, 0.0, 1.0);
+    property <float> shown-ms: root.shown-progress * root.active-total;
+
+    pure function fmt-clock(ms: float) -> string {
+        let s = floor(max(ms, 0) / 1000);
+        let m = floor(s / 60);
+        let r = mod(s, 60);
+        return m + ":" + (r < 10 ? "0" : "") + r;
+    }
+
+    background: GxTheme.bg;
+
+    if DabState.picking: SourcePicker {
+        width: parent.width;
+        height: parent.height;
+    }
+
+    if !DabState.picking && root.browsing: FileBrowser {
+        width: parent.width;
+        height: parent.height;
+        focus-base: 0;
+    }
+
+    if !DabState.picking && !root.browsing && root.dab-shown: DabPage {
+        width: parent.width;
+        height: parent.height;
+        focus-base: 0;
+        tabs-h: 0px;
+        show-spectrum <=> root.show-spectrum;
+        spectrum-changed(on) => { root.spectrum-changed(on); }
+    }
+
+    // Portrait Monolith Studio Player
+    if !DabState.picking && !root.browsing && !root.dab-shown: VerticalLayout {
+        padding-left: 22px;
+        padding-right: 22px;
+        padding-top: 14px;
+        padding-bottom: 18px;
+        spacing: 14px;
+
+        // Top Source Bar
+        HorizontalLayout {
+            height: 36px;
+            spacing: 8px;
+
+            Rectangle {
+                width: src-row.preferred-width + 24px;
+                height: 34px;
+                border-radius: 17px;
+                background: src-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+
+                src-row := HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 7px;
+
+                    Image {
+                        width: 16px;
+                        height: 16px;
+                        y: (parent.height - self.height) / 2;
+                        source: DabState.source-icon;
+                        colorize: GxTheme.accent-warm;
+                    }
+                    Text {
+                        text: DabState.view == MediaSource.phone ? MediaText.phone-source
+                            : (DabState.view == MediaSource.dab ? MediaText.dab-source
+                            : (DabState.view == MediaSource.fm ? MediaText.fm-source
+                            : (DabState.view == MediaSource.line ? MediaText.line-source
+                            : (DabState.view == MediaSource.cd ? MediaText.cd-source : MediaText.usb-source))));
+                        color: GxTheme.text-primary;
+                        font-size: 12.5px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                    if DabState.can-pick: Image {
+                        width: 12px;
+                        height: 12px;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/ExpandMore.svg");
+                        colorize: GxTheme.text-secondary;
+                    }
+                }
+
+                src-ta := TouchArea {
+                    enabled: DabState.can-pick;
+                    clicked => { DabState.to-picker(); }
+                }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            if root.files-shown: Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 17px;
+                background: browse-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+                Image {
+                    width: 17px;
+                    height: 17px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/FolderOutlined.svg");
+                    colorize: GxTheme.text-primary;
+                }
+                browse-ta := TouchArea { clicked => { DabState.files-browse(); } }
+            }
+
+            if root.cd-shown: Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 17px;
+                background: eject-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+                Image {
+                    width: 17px;
+                    height: 17px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/Eject.svg");
+                    colorize: GxTheme.text-primary;
+                }
+                eject-ta := TouchArea { clicked => { DabState.cd-eject(); } }
+            }
+        }
+
+        // Centered Portrait Artwork Stage
+        Rectangle {
+            vertical-stretch: 1;
+
+            Rectangle {
+                width: min(230px, min(parent.width, parent.height));
+                height: self.width;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: 24px;
+                background: GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.hairline-strong;
+                clip: true;
+
+                if !root.show-spectrum && root.active-has-art: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.active-art;
+                    image-fit: cover;
+                }
+
+                if !root.show-spectrum && !root.active-has-art: Image {
+                    width: 56px;
+                    height: 56px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/MusicNoteOutlined.svg");
+                    colorize: GxTheme.accent-warm;
+                }
+
+                if root.show-spectrum: Spectrum {
+                    x: 12px;
+                    y: 18px;
+                    width: parent.width - 24px;
+                    height: parent.height - 36px;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.show-spectrum = !root.show-spectrum;
+                        root.spectrum-changed(root.show-spectrum);
+                    }
+                }
+            }
+        }
+
+        // Full-Width Centered Metadata (Zero Truncation)
+        VerticalLayout {
+            spacing: 4px;
+
+            if root.active-app != "": Text {
+                text: root.active-app;
+                color: GxTheme.accent-warm;
+                font-size: 10px;
+                font-weight: 500;
+                letter-spacing: 1.4px;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: (root.active-title != "" && root.active-title != "-") ? root.active-title : "No Media Playing";
+                color: GxTheme.text-primary;
+                font-size: 22px;
+                font-weight: 500;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: (root.active-artist != "" && root.active-artist != "-") ? root.active-artist : "Select source to listen";
+                color: GxTheme.text-secondary;
+                font-size: 14px;
+                font-weight: 400;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            if root.active-album != "": Text {
+                text: root.active-album;
+                color: GxTheme.text-muted;
+                font-size: 12px;
+                font-weight: 400;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        // Interactive Champagne Scrubber
+        VerticalLayout {
+            spacing: 8px;
+
+            Rectangle {
+                height: 18px;
+
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: #ffffff14;
+                    clip: true;
+
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width * root.shown-progress;
+                        height: parent.height;
+                        background: GxTheme.accent-warm;
+                    }
+                }
+
+                TouchArea {
+                    enabled: root.active-can-seek && root.active-total > 0;
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) {
+                            root.dragging = true;
+                            root.drag-share = clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0);
+                        } else if (e.kind == PointerEventKind.up && root.dragging) {
+                            root.dragging = false;
+                            root.seek(clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0));
+                        } else if (e.kind == PointerEventKind.cancel) {
+                            root.dragging = false;
+                        }
+                    }
+                    moved => {
+                        if (root.dragging) {
+                            root.drag-share = clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0);
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                Text {
+                    text: root.fmt-clock(root.dragging ? root.shown-ms : root.active-elapsed);
+                    color: GxTheme.text-muted;
+                    font-size: 12px;
+                    font-weight: 400;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.active-total > 0
+                        ? ("-" + root.fmt-clock(root.active-total - (root.dragging ? root.shown-ms : root.active-elapsed)))
+                        : "0:00";
+                    color: GxTheme.text-muted;
+                    font-size: 12px;
+                    font-weight: 400;
+                    horizontal-alignment: right;
+                }
+            }
+        }
+
+        // Transport Controls
+        HorizontalLayout {
+            height: 62px;
+            alignment: center;
+            spacing: root.tracks-shown ? 18px : 32px;
+
+            if root.tracks-shown: Rectangle {
+                width: 42px;
+                height: 42px;
+                y: 10px;
+                border-radius: 12px;
+                background: shuf-ta.pressed ? GxTheme.surface-pressed : transparent;
+                Image {
+                    width: 20px;
+                    height: 20px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/Shuffle.svg");
+                    colorize: DabState.track-shuffle ? GxTheme.accent-warm : GxTheme.text-muted;
+                }
+                shuf-ta := TouchArea { clicked => { DabState.track-shuffle-toggle(); } }
+            }
+
+            Rectangle {
+                width: 52px;
+                height: 52px;
+                y: 5px;
+                border-radius: 14px;
+                background: prev-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/SkipPrevious.svg");
+                    colorize: GxTheme.text-primary;
+                }
+                prev-ta := TouchArea { clicked => { root.prev(); } }
+            }
+
+            Rectangle {
+                width: 62px;
+                height: 62px;
+                border-radius: 18px;
+                background: pp-ta.pressed ? #d4d4d8 : GxTheme.text-primary;
+                Image {
+                    width: 26px;
+                    height: 26px;
+                    x: (parent.width - self.width) / 2 + (root.active-playing ? 0px : 1.5px);
+                    y: (parent.height - self.height) / 2;
+                    source: root.active-playing
+                        ? @image-url("../../livi-ui/ui/icons/Pause.svg")
+                        : @image-url("../../livi-ui/ui/icons/PlayArrow.svg");
+                    colorize: GxTheme.bg;
+                }
+                pp-ta := TouchArea { clicked => { root.play-pause(); } }
+            }
+
+            Rectangle {
+                width: 52px;
+                height: 52px;
+                y: 5px;
+                border-radius: 14px;
+                background: next-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/SkipNext.svg");
+                    colorize: GxTheme.text-primary;
+                }
+                next-ta := TouchArea { clicked => { root.next(); } }
+            }
+
+            if root.tracks-shown: Rectangle {
+                width: 42px;
+                height: 42px;
+                y: 10px;
+                border-radius: 12px;
+                background: rep-ta.pressed ? GxTheme.surface-pressed : transparent;
+                Image {
+                    width: 20px;
+                    height: 20px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: DabState.track-repeat == 2
+                        ? @image-url("../../livi-ui/ui/icons/RepeatOne.svg")
+                        : @image-url("../../livi-ui/ui/icons/Repeat.svg");
+                    colorize: DabState.track-repeat > 0 ? GxTheme.accent-warm : GxTheme.text-muted;
+                }
+                rep-ta := TouchArea { clicked => { DabState.track-repeat-cycle(); } }
+            }
+        }
+    }
+}

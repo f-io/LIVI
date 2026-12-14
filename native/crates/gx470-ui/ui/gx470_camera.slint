@@ -72,6 +72,15 @@ export component Gx470CameraView inherits Rectangle {
         background: GxTheme.surface;
         border-width: 1px;
         border-color: GxTheme.hairline;
+        clip: true;
+
+        Rectangle {
+            x: 16px;
+            y: 0px;
+            width: parent.width - 32px;
+            height: 1px;
+            background: GxTheme.specular;
+        }
 
         VerticalLayout {
             alignment: center;
@@ -109,16 +118,25 @@ export component Gx470CameraView inherits Rectangle {
         }
     }
 
-    // Floating translucent top bar
+    // Floating translucent glass top bar
     Rectangle {
-        x: 16px;
-        y: 16px;
-        width: root.width - 32px;
+        x: 14px;
+        y: 14px;
+        width: root.width - 28px;
         height: 48px;
-        border-radius: GxTheme.radius-md;
-        background: #08080acc;
+        border-radius: 18px;
+        background: #101015dc;
         border-width: 1px;
-        border-color: GxTheme.hairline;
+        border-color: GxTheme.hairline-strong;
+        clip: true;
+
+        Rectangle {
+            x: 14px;
+            y: 0px;
+            width: parent.width - 28px;
+            height: 1px;
+            background: GxTheme.specular;
+        }
 
         HorizontalLayout {
             padding-left: 16px;
