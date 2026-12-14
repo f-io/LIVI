@@ -32,6 +32,7 @@
     "wifiClientEnabled": "已启用",
     "wifiNetworks": "网络",
     "wifiNetworksFound": "{{count}} 个网络",
+    "wifiScan": "扫描",
     "wifiScanning": "正在扫描",
     "wifiJoining": "正在连接",
     "wifiOpen": "开放",

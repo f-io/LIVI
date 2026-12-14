@@ -206,7 +206,7 @@ pub fn networks(state: &Value, t: &Strings) -> Vec<Row> {
         button: if c.scanning {
             t.t("settings.wifiScanning", "Scanning")
         } else {
-            t.t("settings.dabScan", "Scan")
+            t.t("settings.wifiScan", "Scan")
         },
         action: Some(Action::WifiScan),
         enabled: !c.scanning && !c.joining,

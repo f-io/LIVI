@@ -32,6 +32,7 @@
     "wifiClientEnabled": "Увімкнено",
     "wifiNetworks": "Мережі",
     "wifiNetworksFound": "Мереж: {{count}}",
+    "wifiScan": "Пошук мереж",
     "wifiScanning": "Пошук",
     "wifiJoining": "Підключення",
     "wifiOpen": "Відкрита",
