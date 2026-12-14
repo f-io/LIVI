@@ -27,6 +27,8 @@ LIVI_GST_DEBUG=1 ./LIVI*.AppImage
 - **stdout / stderr**: everything is printed to the console, timestamped. When LIVI
   is started from the autostart entry, the output is redirected to `LIVI.log` next
   to the AppImage.
+- **access point**: LIVI's own access point and the internet shared with it run in their
+  own service, so `[wifi-ap]` and `[gateway]` lines are in `journalctl -u livi-wifi-ap`.
 - **livi-output crash backtrace**: on a pipeline crash the child writes
   `livi-output-crash.log` next to the AppImage (or the working directory), and
   core prints it as well.
