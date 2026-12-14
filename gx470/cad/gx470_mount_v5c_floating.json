@@ -1,0 +1,1397 @@
+{
+  "commands": [
+    {
+      "command": "parameters.add",
+      "params": {
+        "name": "panel_w",
+        "expression": "212.3 mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "name": "panel_h",
+        "expression": "360.0 mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "name": "panel_t",
+        "expression": "5.5 mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "name": "glass_w",
+        "expression": "231.8 mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "name": "glass_h",
+        "expression": "387.4 mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "name": "bezel_w",
+        "expression": "234.8 mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "name": "bezel_h",
+        "expression": "391.0 mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "name": "dash_bolt_w",
+        "expression": "184.0 mm"
+      }
+    },
+    {
+      "command": "parameters.add",
+      "params": {
+        "name": "dash_bolt_h",
+        "expression": "100.0 mm"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 12.0,
+        "name": "SkBezelFront"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          "-(bezel_w)/2",
+          "-(bezel_h)/2"
+        ],
+        "p1": [
+          "(bezel_w)/2",
+          "(bezel_h)/2"
+        ],
+        "radius": 6.5
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 5.5,
+        "name": "SkBezelBack"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          "-(bezel_w)/2",
+          "-(bezel_h)/2"
+        ],
+        "p1": [
+          "(bezel_w)/2",
+          "(bezel_h)/2"
+        ],
+        "radius": 6.5
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.loft",
+      "params": {
+        "sections": [
+          {
+            "sketch": "SkBezelFront"
+          },
+          {
+            "sketch": "SkBezelBack"
+          }
+        ],
+        "operation": "new",
+        "body_name": "FrontBezel",
+        "name": "FrontBezelLoft"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 12.0,
+        "name": "SkGlassPocket"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          "-glass_w/2",
+          "-glass_h/2"
+        ],
+        "p1": [
+          "glass_w/2",
+          "glass_h/2"
+        ],
+        "radius": 4.0
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.extrude",
+      "params": {
+        "sketch": "SkGlassPocket",
+        "distance": 2.5,
+        "direction": "negative",
+        "operation": "cut",
+        "targets": [
+          "FrontBezel"
+        ],
+        "name": "FrontGlassPocket"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 9.6,
+        "name": "SkLcdCavity"
+      }
+    },
+    {
+      "command": "sketch.rectangle.two_point",
+      "params": {
+        "p0": [
+          -107.9,
+          -181.2
+        ],
+        "p1": [
+          107.9,
+          181.2
+        ]
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.extrude",
+      "params": {
+        "sketch": "SkLcdCavity",
+        "distance": 14.0,
+        "direction": "negative",
+        "operation": "cut",
+        "targets": [
+          "FrontBezel"
+        ],
+        "name": "FrontLcdCavity"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 7.5,
+        "name": "SkPcbaRelief"
+      }
+    },
+    {
+      "command": "sketch.rectangle.two_point",
+      "params": {
+        "p0": [
+          -113.4,
+          -141.7
+        ],
+        "p1": [
+          -107.0,
+          141.7
+        ]
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.extrude",
+      "params": {
+        "sketch": "SkPcbaRelief",
+        "distance": 12.0,
+        "direction": "negative",
+        "operation": "cut",
+        "targets": [
+          "FrontBezel"
+        ],
+        "name": "FrontPcbaRelief"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 11.8,
+        "name": "SkTouchGlass"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          -115.1,
+          -192.9
+        ],
+        "p1": [
+          115.1,
+          192.9
+        ],
+        "radius": 3.5
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.extrude",
+      "params": {
+        "sketch": "SkTouchGlass",
+        "distance": 2.2,
+        "direction": "negative",
+        "operation": "new",
+        "body_name": "TouchGlass",
+        "name": "TouchGlassExtrude"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 9.2,
+        "name": "SkDisplayPanel"
+      }
+    },
+    {
+      "command": "sketch.rectangle.two_point",
+      "params": {
+        "p0": [
+          "-panel_w/2",
+          "-panel_h/2"
+        ],
+        "p1": [
+          "panel_w/2",
+          "panel_h/2"
+        ]
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.extrude",
+      "params": {
+        "sketch": "SkDisplayPanel",
+        "distance": "panel_t",
+        "direction": "negative",
+        "operation": "new",
+        "body_name": "DisplayPanel",
+        "name": "DisplayPanelExtrude"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 5.6,
+        "name": "SkKnifeFront"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          "-(bezel_w)/2",
+          "-(bezel_h)/2"
+        ],
+        "p1": [
+          "(bezel_w)/2",
+          "(bezel_h)/2"
+        ],
+        "radius": 6.5
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 1.5,
+        "name": "SkKnifeMid"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          -107.0,
+          -186.0
+        ],
+        "p1": [
+          107.0,
+          186.0
+        ],
+        "radius": 11.0
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": -4.0,
+        "name": "SkKnifeBack"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          -92.0,
+          -170.0
+        ],
+        "p1": [
+          92.0,
+          170.0
+        ],
+        "radius": 18.0
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.loft",
+      "params": {
+        "sections": [
+          {
+            "sketch": "SkKnifeFront"
+          },
+          {
+            "sketch": "SkKnifeMid"
+          },
+          {
+            "sketch": "SkKnifeBack"
+          }
+        ],
+        "operation": "new",
+        "body_name": "RearKnifeShell",
+        "name": "RearKnifeShellLoft"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 6.0,
+        "name": "SkKnifeCable"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          -30.0,
+          -55.0
+        ],
+        "p1": [
+          30.0,
+          -25.0
+        ],
+        "radius": 4.0
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.extrude",
+      "params": {
+        "sketch": "SkKnifeCable",
+        "distance": 12.0,
+        "direction": "negative",
+        "operation": "cut",
+        "targets": [
+          "RearKnifeShell"
+        ],
+        "name": "KnifeShellCableCut"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": 6.0,
+        "name": "SkKnifeBolts"
+      }
+    },
+    {
+      "command": "sketch.circle.center",
+      "params": {
+        "center": [
+          -50.0,
+          -55.0
+        ],
+        "diameter": 4.5
+      }
+    },
+    {
+      "command": "sketch.circle.center",
+      "params": {
+        "center": [
+          -50.0,
+          55.0
+        ],
+        "diameter": 4.5
+      }
+    },
+    {
+      "command": "sketch.circle.center",
+      "params": {
+        "center": [
+          50.0,
+          -55.0
+        ],
+        "diameter": 4.5
+      }
+    },
+    {
+      "command": "sketch.circle.center",
+      "params": {
+        "center": [
+          50.0,
+          55.0
+        ],
+        "diameter": 4.5
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.extrude",
+      "params": {
+        "sketch": "SkKnifeBolts",
+        "distance": 12.0,
+        "direction": "negative",
+        "operation": "cut",
+        "targets": [
+          "RearKnifeShell"
+        ],
+        "name": "KnifeShellBoltHoles"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": "YZ",
+        "offset": 0,
+        "name": "SkBridgeProfile"
+      }
+    },
+    {
+      "command": "sketch.line",
+      "params": {
+        "points": [
+          [
+            24.0,
+            -58.0
+          ],
+          [
+            14.0,
+            -20.0
+          ],
+          [
+            1.0,
+            25.0
+          ],
+          [
+            3.0,
+            60.0
+          ],
+          [
+            13.0,
+            90.0
+          ],
+          [
+            24.0,
+            130.0
+          ],
+          [
+            38.0,
+            175.0
+          ],
+          [
+            56.0,
+            202.0
+          ],
+          [
+            96.0,
+            228.0
+          ],
+          [
+            118.0,
+            230.0
+          ],
+          [
+            118.0,
+            186.0
+          ],
+          [
+            76.0,
+            174.0
+          ],
+          [
+            76.0,
+            10.0
+          ],
+          [
+            56.0,
+            -58.0
+          ]
+        ],
+        "closed": true
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.extrude",
+      "params": {
+        "sketch": "SkBridgeProfile",
+        "distance": 182.0,
+        "direction": "symmetric",
+        "operation": "new",
+        "body_name": "DashBridgePanel",
+        "name": "DashBridgeExtrude"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": -3.8,
+        "name": "SkSpineFront"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          -71.0,
+          -93.0
+        ],
+        "p1": [
+          71.0,
+          93.0
+        ],
+        "radius": 16.0
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": -22.0,
+        "name": "SkSpineMid"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          -64.0,
+          -87.0
+        ],
+        "p1": [
+          64.0,
+          87.0
+        ],
+        "radius": 18.0
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": -46.0,
+        "name": "SkSpineBase"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          -74.0,
+          -99.0
+        ],
+        "p1": [
+          74.0,
+          99.0
+        ],
+        "radius": 20.0
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.loft",
+      "params": {
+        "sections": [
+          {
+            "sketch": "SkSpineFront"
+          },
+          {
+            "sketch": "SkSpineMid"
+          },
+          {
+            "sketch": "SkSpineBase"
+          }
+        ],
+        "operation": "join",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "CantileverSpineLoft"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": -2.0,
+        "name": "SkSpineHoles"
+      }
+    },
+    {
+      "command": "sketch.circle.center",
+      "params": {
+        "center": [
+          -50.0,
+          -55.0
+        ],
+        "diameter": 4.5
+      }
+    },
+    {
+      "command": "sketch.circle.center",
+      "params": {
+        "center": [
+          -50.0,
+          55.0
+        ],
+        "diameter": 4.5
+      }
+    },
+    {
+      "command": "sketch.circle.center",
+      "params": {
+        "center": [
+          50.0,
+          -55.0
+        ],
+        "diameter": 4.5
+      }
+    },
+    {
+      "command": "sketch.circle.center",
+      "params": {
+        "center": [
+          50.0,
+          55.0
+        ],
+        "diameter": 4.5
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.extrude",
+      "params": {
+        "sketch": "SkSpineHoles",
+        "distance": 24.0,
+        "direction": "negative",
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "SpineBoltHoles"
+      }
+    },
+    {
+      "command": "sketch.create",
+      "params": {
+        "plane": {
+          "origin": [
+            0.0,
+            -10.0,
+            102.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "y_dir": [
+            0.0,
+            0.241922,
+            0.970296
+          ]
+        },
+        "offset": -2.0,
+        "name": "SkSpineCable"
+      }
+    },
+    {
+      "command": "sketch.rectangle.rounded",
+      "params": {
+        "p0": [
+          -30.0,
+          -55.0
+        ],
+        "p1": [
+          30.0,
+          -25.0
+        ],
+        "radius": 4.0
+      }
+    },
+    {
+      "command": "sketch.finish",
+      "params": {}
+    },
+    {
+      "command": "solid.extrude",
+      "params": {
+        "sketch": "SkSpineCable",
+        "distance": 62.0,
+        "direction": "negative",
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "SpineCableTunnel"
+      }
+    },
+    {
+      "command": "solid.box",
+      "params": {
+        "length": 22.0,
+        "width": 10.0,
+        "height": 124.0,
+        "center": [
+          89.0,
+          70.0,
+          70.0
+        ],
+        "operation": "join",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "SubDashFlangeR"
+      }
+    },
+    {
+      "command": "solid.box",
+      "params": {
+        "length": 22.0,
+        "width": 10.0,
+        "height": 124.0,
+        "center": [
+          -89.0,
+          70.0,
+          70.0
+        ],
+        "operation": "join",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "SubDashFlangeL"
+      }
+    },
+    {
+      "command": "solid.box",
+      "params": {
+        "length": 144.0,
+        "width": 44.0,
+        "height": 120.0,
+        "center": [
+          0.0,
+          50.0,
+          68.0
+        ],
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "Pi5Cavity"
+      }
+    },
+    {
+      "command": "solid.cylinder",
+      "params": {
+        "diameter": 7.0,
+        "height": 26.0,
+        "base": [
+          "1 * dash_bolt_w / 2",
+          57.0,
+          "120.0 + (0) * dash_bolt_h"
+        ],
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "DashBoltTR"
+      }
+    },
+    {
+      "command": "solid.cylinder",
+      "params": {
+        "diameter": 7.0,
+        "height": 26.0,
+        "base": [
+          "-1 * dash_bolt_w / 2",
+          57.0,
+          "120.0 + (0) * dash_bolt_h"
+        ],
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "DashBoltTL"
+      }
+    },
+    {
+      "command": "solid.cylinder",
+      "params": {
+        "diameter": 7.0,
+        "height": 26.0,
+        "base": [
+          "1 * dash_bolt_w / 2",
+          57.0,
+          "120.0 + (-1) * dash_bolt_h"
+        ],
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "DashBoltBR"
+      }
+    },
+    {
+      "command": "solid.cylinder",
+      "params": {
+        "diameter": 7.0,
+        "height": 26.0,
+        "base": [
+          "-1 * dash_bolt_w / 2",
+          57.0,
+          "120.0 + (-1) * dash_bolt_h"
+        ],
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "DashBoltBL"
+      }
+    },
+    {
+      "command": "solid.box",
+      "params": {
+        "length": 134.0,
+        "width": 56.0,
+        "height": 6.0,
+        "center": [
+          0.0,
+          48.0,
+          10.0
+        ],
+        "operation": "join",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "Pi5Shelf"
+      }
+    },
+    {
+      "command": "solid.cylinder",
+      "params": {
+        "diameter": 2.8,
+        "height": 12.0,
+        "base": [
+          29.0,
+          23.5,
+          5.0
+        ],
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "PiMountFR"
+      }
+    },
+    {
+      "command": "solid.cylinder",
+      "params": {
+        "diameter": 2.8,
+        "height": 12.0,
+        "base": [
+          -29.0,
+          23.5,
+          5.0
+        ],
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "PiMountFL"
+      }
+    },
+    {
+      "command": "solid.cylinder",
+      "params": {
+        "diameter": 2.8,
+        "height": 12.0,
+        "base": [
+          29.0,
+          72.5,
+          5.0
+        ],
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "PiMountRR"
+      }
+    },
+    {
+      "command": "solid.cylinder",
+      "params": {
+        "diameter": 2.8,
+        "height": 12.0,
+        "base": [
+          -29.0,
+          72.5,
+          5.0
+        ],
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "PiMountRL"
+      }
+    },
+    {
+      "command": "solid.box",
+      "params": {
+        "length": 60.0,
+        "width": 44.0,
+        "height": 30.0,
+        "center": [
+          0.0,
+          28.0,
+          62.0
+        ],
+        "operation": "cut",
+        "targets": [
+          "DashBridgePanel"
+        ],
+        "name": "CablePassthrough"
+      }
+    },
+    {
+      "command": "appearance.assign",
+      "params": {
+        "bodies": [
+          "FrontBezel"
+        ],
+        "color": "#1b1e23"
+      }
+    },
+    {
+      "command": "appearance.assign",
+      "params": {
+        "bodies": [
+          "TouchGlass"
+        ],
+        "color": "#0a0d14"
+      }
+    },
+    {
+      "command": "appearance.assign",
+      "params": {
+        "bodies": [
+          "DisplayPanel"
+        ],
+        "color": "#162030"
+      }
+    },
+    {
+      "command": "appearance.assign",
+      "params": {
+        "bodies": [
+          "RearKnifeShell"
+        ],
+        "color": "#262a31"
+      }
+    },
+    {
+      "command": "appearance.assign",
+      "params": {
+        "bodies": [
+          "DashBridgePanel"
+        ],
+        "color": "#30353e"
+      }
+    }
+  ]
+}
