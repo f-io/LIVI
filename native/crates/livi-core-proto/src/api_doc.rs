@@ -178,6 +178,8 @@ fn document() -> String {
          To use your own token issuer, put its public keys (`*.pub`) into `api/jwt`. LIVI then \
          only accepts tokens signed with those keys and issues none itself. Otherwise LIVI \
          creates its own key pair, and `livi-core api token <scope>` issues tokens.\n\n\
+         On Android and iOS, create the token under Settings > General > Connections > API. It \
+         can set actuators and send car data until you delete it.\n\n\
          ## Examples\n\n\
          WebSocket:\n\n\
          ```json\n\

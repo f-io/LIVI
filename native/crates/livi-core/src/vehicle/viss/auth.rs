@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
+use livi_base::fs::{PRIVATE, write_atomic};
 use serde::{Deserialize, Serialize};
 
 use super::write_private;
@@ -15,6 +16,9 @@ const KUKSA: &str = "kuksa.val";
 const OWN_KEY: &str = "own.key";
 const OWN_PUB: &str = "own.pub";
 const ISSUER: &str = "livi";
+const ISSUED: &str = "issued.jwt";
+const ISSUED_SCOPE: &str = "actuate provide";
+const ISSUED_VALID: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Action {
@@ -170,6 +174,23 @@ fn own_pair(dir: &Path) -> Result<(), String> {
     std::fs::write(dir.join(OWN_PUB), pair.public_key_pem()).map_err(|e| e.to_string())?;
     println!("[api] created LIVI's own token key in {}", dir.display());
     Ok(())
+}
+
+pub fn issued(dir: &Path) -> Option<String> {
+    std::fs::read_to_string(dir.join(ISSUED)).ok()
+}
+
+pub fn issue(dir: &Path) -> Result<String, String> {
+    let token = Keys::load(dir, true).create(ISSUED_SCOPE, ISSUED_VALID)?;
+    write_atomic(&dir.join(ISSUED), &token, PRIVATE).map_err(|e| e.to_string())?;
+    Ok(token)
+}
+
+pub fn revoke(dir: &Path) -> Result<(), String> {
+    match std::fs::remove_file(dir.join(ISSUED)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
 }
 
 impl Keys {

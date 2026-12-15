@@ -136,6 +136,8 @@ pub enum Action {
     RemoveMfi {
         file: MfiFile,
     },
+    CreateApiToken,
+    DeleteApiToken,
     ApplySettings,
     CheckUpdate,
     DownloadUpdate,

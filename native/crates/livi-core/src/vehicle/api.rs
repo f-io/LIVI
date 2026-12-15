@@ -878,6 +878,7 @@ pub(crate) mod tests {
             library: Default::default(),
             interaction: None,
             cameras: Vec::new(),
+            api_token: None,
             mfi: Default::default(),
             config,
         }

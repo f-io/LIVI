@@ -75,6 +75,7 @@ pub struct Core {
     asks: UiSenders,
     uid: u32,
     mfi_dir: PathBuf,
+    jwt_dir: PathBuf,
     pub shared: Shared,
 }
 
@@ -107,6 +108,7 @@ impl Core {
             asks,
             uid,
             mfi_dir: PathBuf::new(),
+            jwt_dir: PathBuf::new(),
             shared: Shared::new(PathBuf::new()),
         }
     }
@@ -117,6 +119,11 @@ impl Core {
 
     pub fn with_mfi(mut self, dir: PathBuf) -> Self {
         self.mfi_dir = dir;
+        self
+    }
+
+    pub fn with_jwt(mut self, dir: PathBuf) -> Self {
+        self.jwt_dir = dir;
         self
     }
 
@@ -330,6 +337,16 @@ impl Core {
             Action::RemoveMfi { file } => {
                 crate::mfi::remove(&self.mfi_dir, file)?;
                 self.refresh_mfi().await
+            }
+            Action::CreateApiToken => {
+                let token = crate::vehicle::viss::auth::issue(&self.jwt_dir)?;
+                self.hub.update(|s| s.api_token = Some(token));
+                Ok(())
+            }
+            Action::DeleteApiToken => {
+                crate::vehicle::viss::auth::revoke(&self.jwt_dir)?;
+                self.hub.update(|s| s.api_token = None);
+                Ok(())
             }
             Action::DabScan => self.ask_radio(RadioAsk::Scan(Band::Dab)),
             Action::WifiScan => self.ask_wifi(crate::system::wifi_client::WifiAsk::Scan),
@@ -763,6 +780,7 @@ pub(crate) mod tests {
             library: Default::default(),
             interaction: None,
             cameras: Vec::new(),
+            api_token: None,
             mfi: Default::default(),
             config: defaults(),
         });

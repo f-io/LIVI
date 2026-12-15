@@ -151,6 +151,7 @@ impl Hub {
 macro_rules! sections {
     ($then:ident) => {
         $then!(
+            api_token "apiToken",
             audio "audio",
             cameras "cameras",
             cd "cd",
@@ -243,6 +244,7 @@ mod tests {
             library: Default::default(),
             interaction: None,
             cameras: Vec::new(),
+            api_token: None,
             mfi: Default::default(),
             config: defaults(),
         })

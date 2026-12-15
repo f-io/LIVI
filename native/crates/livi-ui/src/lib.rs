@@ -62,6 +62,7 @@ slint::include_modules!();
 
 type Kiosk = Box<dyn Fn(bool)>;
 type Pick = Box<dyn Fn()>;
+type Copier = Box<dyn Fn(&str)>;
 type MediaSink = Box<dyn Fn(bool, bool)>;
 type NowSink = Box<dyn Fn(&NowPlaying)>;
 type ProjectionSink = Box<dyn Fn(Option<Protocol>)>;
@@ -75,6 +76,7 @@ thread_local! {
     static PROJECTION_SINK: RefCell<Option<ProjectionSink>> = const { RefCell::new(None) };
     static PICK_STICK: RefCell<Option<Pick>> = const { RefCell::new(None) };
     static PICK: RefCell<Option<Pick>> = const { RefCell::new(None) };
+    static COPIER: RefCell<Option<Copier>> = const { RefCell::new(None) };
     static BASE_SCALE: Cell<Option<f32>> = const { Cell::new(None) };
     static ZOOM: Cell<f32> = const { Cell::new(1.0) };
     static SCREEN_MM: Cell<Option<(u32, u32)>> = const { Cell::new(None) };
@@ -92,6 +94,18 @@ pub(crate) fn pick_stick() {
     PICK_STICK.with_borrow(|p| {
         if let Some(pick) = p {
             pick();
+        }
+    });
+}
+
+pub fn set_copier(copy: impl Fn(&str) + 'static) {
+    COPIER.with_borrow_mut(|c| *c = Some(Box::new(copy)));
+}
+
+pub(crate) fn copy(text: &str) {
+    COPIER.with_borrow(|c| {
+        if let Some(copy) = c {
+            copy(text);
         }
     });
 }

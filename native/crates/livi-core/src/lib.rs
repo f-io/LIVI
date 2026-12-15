@@ -164,12 +164,14 @@ pub async fn run(
         interaction: None,
         cameras: Vec::new(),
         mfi: Default::default(),
+        api_token: vehicle::viss::auth::issued(&user_data.join("api/jwt")),
         config,
     });
     let (asks_tx, asks, dongle_asks, update_asks) = projection::ui_channels(wants);
     let core = Arc::new(
         Core::new(hub, config_file, uid, quit.clone(), asks_tx)
             .with_mfi(user_data.join("mfi"))
+            .with_jwt(user_data.join("api/jwt"))
             .with_shared(Shared::new(&paths.helper.shared)),
     );
     if let Err(e) = core.refresh_mfi().await {

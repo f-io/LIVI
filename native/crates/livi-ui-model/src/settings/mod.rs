@@ -14,9 +14,9 @@ pub mod view;
 
 use node::{Label, Node};
 
-pub const STATE_READ: [&str; 13] = [
+pub const STATE_READ: [&str; 14] = [
     "config", "audio", "system", "signals", "gnss", "mfi", "dab", "fm", "update", "sessions",
-    "devices", "cluster", "cameras",
+    "devices", "cluster", "cameras", "apiToken",
 ];
 
 pub fn schema() -> Node {
@@ -127,7 +127,7 @@ mod tests {
             all.iter()
                 .filter(|n| matches!(n.kind, Kind::Custom(_)))
                 .count()
-                == 32
+                == 33
         );
     }
 }

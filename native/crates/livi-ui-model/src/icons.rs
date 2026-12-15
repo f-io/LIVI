@@ -28,6 +28,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("wirelessAa", "AndroidOutlined"),
     ("wirelessCp", "PhoneIphoneOutlined"),
     ("airplay", "TvOutlined"),
+    ("api", "KeyOutlined"),
     ("autoConnect", "AutorenewOutlined"),
     ("mainScreen", "MonitorOutlined"),
     ("clusterScreen", "SpeedOutlined"),

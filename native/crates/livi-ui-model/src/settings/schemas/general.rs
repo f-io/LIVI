@@ -457,6 +457,17 @@ fn connections() -> Node {
                 "autoConn",
             )
             .icon("autoConnect"),
+            Node::route(
+                "api",
+                Label::new("settings.api", "API"),
+                vec![Node::custom(
+                    Label::new("settings.apiToken", "Token"),
+                    "apiToken",
+                    CustomPage::ApiToken,
+                )],
+            )
+            .icon("api")
+            .hidden(Condition::HasShell),
         ],
     )
     .icon("connections")

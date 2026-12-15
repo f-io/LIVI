@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+mod api;
 mod bindings;
 mod car;
 pub mod clock;
@@ -43,6 +44,7 @@ pub fn rows(page: CustomPage, state: &Value, t: &Strings, facts: &Facts) -> Opti
         CustomPage::DabStations => radio::stations(&radio::dab(state), t),
         CustomPage::FmReceiver => radio::fm_receiver(&radio::fm(state), t),
         CustomPage::FmStations => radio::fm_stations(&radio::fm(state), t),
+        CustomPage::ApiToken => api::rows(state, t),
         CustomPage::About => system::about(t, facts),
         CustomPage::AudioInfo => system::audio(state, t),
         CustomPage::SoftwareUpdate => system::update(state, t, facts),

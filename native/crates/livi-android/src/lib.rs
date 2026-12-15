@@ -64,6 +64,11 @@ fn start(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("[android] now playing: {e}");
         }
     });
+    livi_ui::set_copier(|text| {
+        if let Err(e) = copy(text) {
+            eprintln!("[android] clipboard: {e}");
+        }
+    });
     livi_ui::set_projection_sink(|projection| {
         let kind = match projection {
             Some(livi_ui::Protocol::Carplay) => 1,
@@ -242,6 +247,19 @@ fn now_playing(now: &livi_ui::NowPlaying) -> jni::errors::Result<()> {
                 JValue::Int(width),
                 JValue::Int(height),
             ],
+        )
+        .map(drop)
+    })
+}
+
+fn copy(text: &str) -> jni::errors::Result<()> {
+    activity::with(|env, activity| {
+        let text = env.new_string(text)?;
+        env.call_method(
+            activity,
+            jni_str!("copy"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&text)],
         )
         .map(drop)
     })

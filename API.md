@@ -28,6 +28,8 @@ Tokens are JWTs, the same as in KUKSA. The `aud` claim must contain `livi`, so a
 
 To use your own token issuer, put its public keys (`*.pub`) into `api/jwt`. LIVI then only accepts tokens signed with those keys and issues none itself. Otherwise LIVI creates its own key pair, and `livi-core api token <scope>` issues tokens.
 
+On Android and iOS, create the token under Settings > General > Connections > API. It can set actuators and send car data until you delete it.
+
 ## Examples
 
 WebSocket:

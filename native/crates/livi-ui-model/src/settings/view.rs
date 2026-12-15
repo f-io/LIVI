@@ -117,6 +117,7 @@ pub enum Local {
     Browse(crate::settings::custom::files::Wanted),
     PickEntry(usize),
     CalibrateTouch(usize),
+    Copy(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]

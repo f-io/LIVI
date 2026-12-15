@@ -47,6 +47,7 @@ pub enum Shown {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Condition {
     NotLinux,
+    HasShell,
     Never,
     Matches(&'static [(&'static str, &'static [&'static str])]),
     DisplaysSettable,
@@ -111,6 +112,7 @@ pub struct Choice {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CustomPage {
     About,
+    ApiToken,
     AudioInfo,
     CarReadings,
     ColorCalibration,

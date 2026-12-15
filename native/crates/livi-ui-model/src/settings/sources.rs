@@ -43,6 +43,7 @@ pub fn holds(when: Condition, state: &Value) -> bool {
             })
         }
         Condition::NotLinux => cfg!(not(target_os = "linux")),
+        Condition::HasShell => cfg!(not(any(target_os = "android", target_os = "ios"))),
         Condition::Never => true,
         Condition::DisplaysSettable => system["displaysSettable"].as_bool() == Some(true),
         Condition::DisplaysNotSettable => system["displaysSettable"].as_bool() != Some(true),

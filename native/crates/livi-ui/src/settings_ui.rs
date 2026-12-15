@@ -272,6 +272,7 @@ pub fn wire(ui: &AppWindow, client: &Client, lang: &str) {
                         (Vec::new(), false)
                     });
                 }
+                Some(Local::Copy(text)) => crate::copy(&text),
                 Some(Local::Back) => act(&weak, &client, |_, _| (Vec::new(), true)),
                 Some(Local::Confirm(ask)) => {
                     if let Some(ui) = weak.upgrade() {

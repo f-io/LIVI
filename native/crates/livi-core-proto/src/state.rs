@@ -26,6 +26,8 @@ pub struct State {
     pub devices: Vec<DeviceView>,
     pub cameras: Vec<CameraView>,
     pub mfi: Mfi,
+    #[serde(default)]
+    pub api_token: Option<String>,
     pub signals: Map<String, Value>,
     #[serde(default)]
     pub gnss: Value,
@@ -82,6 +84,7 @@ impl State {
             "devices" => self.devices = read(value)?,
             "cameras" => self.cameras = read(value)?,
             "mfi" => self.mfi = read(value)?,
+            "apiToken" => self.api_token = read(value)?,
             "signals" => self.signals = read(value)?,
             "gnss" => self.gnss = read(value)?,
             "update" => self.update = read(value)?,

@@ -154,6 +154,7 @@ mod tests {
             library: Default::default(),
             interaction: None,
             cameras,
+            api_token: None,
             mfi: Default::default(),
             config,
         }

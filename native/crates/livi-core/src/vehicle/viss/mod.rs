@@ -231,6 +231,7 @@ pub struct Viss {
     wishes: mpsc::UnboundedSender<Value>,
     feeds: mpsc::UnboundedSender<Value>,
     started: Timestamp,
+    issued_only: bool,
 }
 
 impl Viss {
@@ -244,6 +245,7 @@ impl Viss {
             wishes,
             feeds,
             started: Timestamp::now(),
+            issued_only: cfg!(in_process),
         };
         (
             viss,
@@ -291,7 +293,14 @@ impl Viss {
     fn grant(&self, token: Option<&str>) -> Result<Option<Grant>, Fail> {
         token
             .map(|t| {
-                self.keys.check(t).map_err(|e| {
+                let unknown =
+                    self.issued_only && self.state.borrow().api_token.as_deref() != Some(t);
+                let grant = if unknown {
+                    Err("it is not the one from the settings".to_string())
+                } else {
+                    self.keys.check(t)
+                };
+                grant.map_err(|e| {
                     Fail::new(
                         401,
                         "invalid_token",

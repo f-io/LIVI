@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use livi_core::{Exit, Helper, Instance, OutputBackend, Paths, Resources};
 use livi_helper::in_process::{Host, InProcessHelper};
+use objc2_foundation::NSString;
+use objc2_ui_kit::UIPasteboard;
 
 const CORE_START: Duration = Duration::from_secs(15);
 
@@ -22,6 +24,10 @@ pub fn start() -> Result<(), Box<dyn std::error::Error>> {
     crate::remote::start();
     livi_ui::set_stick_picker(|| {
         crate::picker::pick_folder();
+    });
+    livi_ui::set_copier(|text| {
+        // SAFETY: the UI calls this on the main thread.
+        unsafe { UIPasteboard::generalPasteboard().setString(Some(&NSString::from_str(text))) };
     });
     livi_ui::run(
         || livi_core_client::wait_for_socket(&socket, CORE_START),

@@ -358,6 +358,7 @@ mod tests {
             files: Default::default(),
             library: Default::default(),
             cameras: Vec::new(),
+            api_token: None,
             mfi: Default::default(),
             config: crate::files::config_file::defaults(),
         };

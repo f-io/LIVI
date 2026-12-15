@@ -9,6 +9,8 @@ import android.app.NativeActivity;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -409,6 +411,11 @@ public class LiviActivity extends NativeActivity {
         } finally {
             unregisterReceiver(receiver);
         }
+    }
+
+    private void copy(String text) {
+        runOnUiThread(() -> getSystemService(ClipboardManager.class)
+                .setPrimaryClip(ClipData.newPlainText("LIVI", text)));
     }
 
     private void pick() {

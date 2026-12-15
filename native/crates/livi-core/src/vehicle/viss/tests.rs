@@ -233,3 +233,24 @@ async fn https_reads_sets_and_feeds_with_pin_and_token() {
     .unwrap_err();
     assert!(refused.contains("403"), "{refused}");
 }
+
+#[test]
+fn the_issued_token_may_do_everything_until_it_is_deleted() {
+    let dir = TempDir::new();
+    let (mut viss, _inputs, state) = viss(&dir, json!({}));
+    viss.issued_only = true;
+    let jwt = dir.0.join("jwt");
+    let token = auth::issue(&jwt).unwrap();
+    assert_eq!(auth::issued(&jwt).as_deref(), Some(token.as_str()));
+    let set = |viss: &Viss| viss.set(Some(&token), &[(FAN.into(), json!("40"))]);
+    let feed = |viss: &Viss| viss.feed(Some(&token), br#"{"Vehicle.Speed":73}"#);
+    assert_eq!(set(&viss).unwrap_err().number, 401);
+    state.send_modify(|s| s.api_token = Some(token.clone()));
+    assert_eq!(set(&viss), Ok(()));
+    assert_eq!(feed(&viss), Ok(()));
+    auth::revoke(&jwt).unwrap();
+    assert_eq!(auth::issued(&jwt), None);
+    state.send_modify(|s| s.api_token = None);
+    assert_eq!(set(&viss).unwrap_err().number, 401);
+    assert_eq!(feed(&viss).unwrap_err().number, 401);
+}
