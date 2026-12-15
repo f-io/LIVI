@@ -148,7 +148,9 @@ async function tick() {
       const s = await r.json();
       for (const k of ['model','kernel','uptime','cpu','load','mem','mac','cp']) document.getElementById(k).textContent = s[k] || '—';
       document.getElementById('firmware').textContent = `${s.version} (${s.build})`;
-      installed = { target: s.target, version: s.version, build: s.build };
+      installed = { target: s.target, version: s.version, build: s.build, sha256: s.sha256 };
+      const mac = document.getElementById('mac');
+      mac.hidden = mac.previousElementSibling.hidden = s.mac === undefined;
     }
   } catch {}
   try {
@@ -190,13 +192,20 @@ const ledColor = document.getElementById('led-color');
 const ledBri   = document.getElementById('led-brightness');
 const ledBriV  = document.getElementById('led-brightness-val');
 const ledMsg = document.getElementById('status-msg');
+const rebootBtn = document.getElementById('reboot');
 
 // Which sections this dongle offers. flash.mtd: it takes a .lfwb bundle.
 let CAPS = { flash: {}, led: false };
 (async () => {
   try {
     CAPS = await (await fetch('/api/caps')).json();
+    if (CAPS.restart) rebootBtn.textContent = 'Restart';
     if (CAPS.led) document.getElementById('sec-led').hidden = false;
+    if (CAPS.flash.image) {
+      document.getElementById('sec-flash').hidden = false;
+      document.getElementById('flash-slot').textContent = 'file';
+      document.getElementById('flash-name').textContent = 'downloaded AppImage';
+    }
     if ((CAPS.flash || {}).mtd) {
       document.getElementById('sec-flash').hidden = false;
       document.getElementById('flash-slot').textContent = '.lfwb';
@@ -250,7 +259,7 @@ function say(txt, cls) {
 }
 
 const bar = document.getElementById('status-progress');
-function fmtKB(n) { return (n/1024).toFixed(0) + ' KiB'; }
+function fmtKB(n) { return n < 64 << 20 ? (n/1024).toFixed(0) + ' KiB' : (n/1048576).toFixed(0) + ' MiB'; }
 
 async function flashFile(file) {
   say('Freeing memory for the update…');
@@ -336,7 +345,7 @@ async function flashFile(file) {
   });
   xhr.addEventListener('abort', () => { stopPoll(); bar.hidden = true; resume(); say('upload aborted', 'err'); });
   // The bundle carries a CRC per image, the dongle checks them before it writes anything.
-  xhr.open('POST', '/api/flash');
+  xhr.open('POST', '/api/flash' + (CAPS.flash.image ? imageSum(file) : ''));
   xhr.setRequestHeader('Content-Type', 'application/octet-stream');
   xhr.send(file);
 }
@@ -391,7 +400,30 @@ async function otaRelease() {
   if (r.status === 404) throw new Error(otaNightly.checked ? 'there is no nightly' : 'there is no release');
   if (!r.ok) throw new Error(`release feed: ${r.status}`);
   const rel = await r.json();
-  return { name: rel.name || rel.tag_name, ref: rel.tag_name };
+  return { name: rel.name || rel.tag_name, ref: rel.tag_name, assets: rel.assets };
+}
+
+const IMAGE = 'livi-image';
+function checkImage(rel) {
+  const asset = (rel.assets || []).find(a => a.name.endsWith(CAPS.flash.image));
+  if (!asset) throw new Error(`${rel.name} carries no build for this machine`);
+  const sha256 = (asset.digest || '').replace('sha256:', '');
+  if (sha256 && sha256 === installed.sha256) {
+    otaState.textContent = `Up to date: ${rel.name}`;
+    return;
+  }
+  offered = { url: asset.browser_download_url };
+  try { localStorage.setItem(IMAGE, JSON.stringify({ size: asset.size, sha256 })); } catch {}
+  otaState.textContent = `Available: ${rel.name}, ${fmtKB(asset.size)}`;
+  otaInstall.textContent = 'Download';
+  otaInstall.hidden = false;
+}
+function imageSum(file) {
+  try {
+    const known = JSON.parse(localStorage.getItem(IMAGE));
+    if (known.sha256 && known.size === file.size) return '?sha256=' + known.sha256;
+  } catch {}
+  return '';
 }
 
 document.getElementById('ota-check').addEventListener('click', async () => {
@@ -400,6 +432,7 @@ document.getElementById('ota-check').addEventListener('click', async () => {
   try {
     if (!installed) throw new Error('no firmware reported yet');
     const rel = await otaRelease();
+    if (CAPS.flash.image) { checkImage(rel); return; }
     const base = `${OTA_FIRMWARE}/${rel.ref}/${installed.target}`;
     const r = await fetch(`${base}/firmware.json`, { cache: 'no-store' });
     if (r.status === 404) throw new Error(`${rel.name} carries no firmware for this target`);
@@ -421,6 +454,7 @@ document.getElementById('ota-check').addEventListener('click', async () => {
 
 otaInstall.addEventListener('click', async () => {
   if (!offered) return;
+  if (offered.url) { location.href = offered.url; return; }
   const fw = offered;
   if (!confirm(`${fw.downgrade ? 'Downgrade to' : 'Update to'} ${fw.version} (${fw.build})? It will restart or reboot.`)) return;
   otaInstall.disabled = true;
@@ -444,11 +478,17 @@ otaInstall.addEventListener('click', async () => {
   }
 });
 
-document.getElementById('reboot').addEventListener('click', async () => {
-  if (!confirm('Reboot now?')) return;
+rebootBtn.addEventListener('click', async () => {
+  if (!confirm(`${rebootBtn.textContent} now?`)) return;
+  if (CAPS.flash.image) say('Please confirm on the LIVI display within 10 s…');
   try {
-    await fetch('/api/reboot', { method: 'POST' });
-    say('reboot requested — device will be back in ~5 s', 'ok');
+    const r = await fetch('/api/reboot', { method: 'POST' });
+    if (CAPS.flash.image) {
+      const j = await r.json();
+      say(j.message || j.error, r.ok ? 'ok' : 'err');
+    } else {
+      say('reboot requested — device will be back in ~5 s', 'ok');
+    }
   } catch (e) { say(String(e), 'err'); }
 });
 

@@ -89,16 +89,61 @@ fn bt_mac_in(dir: &Path, adapter: &str) -> Result<Option<String>, ()> {
         .find_map(|name| mac_in(&dir.join(name).join("address"))))
 }
 
-fn busctl(adapter: &str) -> Option<String> {
+fn busctl(adapter: &str, properties: &[&str]) -> Option<String> {
     let out = Command::new("busctl")
         .args(["--system", "get-property", "org.bluez"])
         .arg(format!("/org/bluez/{adapter}"))
-        .args(["org.bluez.Adapter1", "Address"])
+        .arg("org.bluez.Adapter1")
+        .args(properties)
         .output()
         .ok()?;
-    let text = String::from_utf8_lossy(&out.stdout);
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn bluez_mac(adapter: &str) -> Option<String> {
+    let text = busctl(adapter, &["Address"])?;
     let quoted = text.split('"').nth(1)?;
     is_mac(quoted).then(|| quoted.to_uppercase())
+}
+
+#[cfg(all(target_os = "linux", feature = "net"))]
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Bluez {
+    pub mac: String,
+    pub name: String,
+    pub powered: bool,
+}
+
+#[cfg(all(target_os = "linux", feature = "net"))]
+pub fn bluez(chosen: &str) -> Option<Bluez> {
+    let dir = Path::new(BT_SYSFS);
+    let hci = match chosen {
+        livi_link_host::link::CHOICE => entries(dir).into_iter().find(|n| tunnelled(dir, n))?,
+        "" => "hci0".into(),
+        name => name.into(),
+    };
+    if !dir.join(&hci).exists() {
+        return None;
+    }
+    busctl(&hci, &["Address", "Alias", "Powered"]).map(|text| bluez_in(&text))
+}
+
+#[cfg(all(target_os = "linux", feature = "net"))]
+fn bluez_in(text: &str) -> Bluez {
+    let mut lines = text.lines();
+    let mut quoted = || {
+        lines
+            .next()
+            .and_then(|l| l.strip_prefix("s \"")?.strip_suffix('"'))
+            .unwrap_or_default()
+            .to_string()
+    };
+    let (mac, name) = (quoted(), quoted());
+    Bluez {
+        mac,
+        name,
+        powered: lines.next() == Some("b true"),
+    }
 }
 
 pub fn bt_mac(adapter: &str) -> Option<String> {
@@ -118,7 +163,7 @@ pub fn bt_mac(adapter: &str) -> Option<String> {
     match bt_mac_in(Path::new(BT_SYSFS), adapter) {
         Ok(Some(mac)) => Some(mac),
         Ok(None) if cfg!(target_os = "linux") => {
-            busctl(if adapter.is_empty() { "hci0" } else { adapter })
+            bluez_mac(if adapter.is_empty() { "hci0" } else { adapter })
         }
         Ok(None) | Err(()) => None,
     }
@@ -275,6 +320,21 @@ mod tests {
     fn write(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    #[cfg(all(target_os = "linux", feature = "net"))]
+    #[test]
+    fn the_adapter_is_read_from_bluez() {
+        let adapter = bluez_in("s \"60:FF:9E:87:A3:3D\"\ns \"blacky #2\"\nb true\n");
+        assert_eq!(
+            adapter,
+            Bluez {
+                mac: "60:FF:9E:87:A3:3D".into(),
+                name: "blacky #2".into(),
+                powered: true,
+            }
+        );
+        assert_eq!(bluez_in(""), Bluez::default());
     }
 
     #[test]

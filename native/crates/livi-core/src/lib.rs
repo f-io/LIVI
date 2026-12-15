@@ -47,6 +47,8 @@ mod ui;
 #[cfg_attr(not(feature = "net"), allow(dead_code, unused_imports))]
 mod update;
 mod vehicle;
+#[cfg(all(target_os = "linux", feature = "net"))]
+mod web;
 
 pub use app::main;
 
@@ -225,6 +227,8 @@ pub async fn run(
         update_asks,
         res.installer.clone(),
     ));
+    #[cfg(all(target_os = "linux", feature = "net"))]
+    tokio::spawn(web::run(core.clone(), paths.helper.web.clone()));
     #[cfg(not(feature = "net"))]
     drop(update_asks);
     #[cfg(feature = "net")]
@@ -303,6 +307,7 @@ pub async fn run(
     goodbye(&core).await;
     services.stop().await;
     let _ = tokio::time::timeout(Duration::from_secs(2), system::wifi_ap::release_for_quit()).await;
+    let _ = fs::remove_file(&paths.helper.web);
     let _ = fs::remove_file(&socket);
     Ok(if core.restart.load(Ordering::SeqCst) {
         Exit::Restart(

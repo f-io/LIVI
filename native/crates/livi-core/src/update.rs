@@ -34,10 +34,12 @@ pub struct Installer {
     pub install: Arc<Install>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateAsk {
     Check,
     Download,
+    #[cfg(target_os = "linux")]
+    Uploaded(PathBuf),
     Install,
     Abort,
 }
@@ -405,6 +407,21 @@ pub async fn run(
                     });
                     running = Some(Download { stop: Some(stop) });
                     file = Some(target);
+                }
+                #[cfg(target_os = "linux")]
+                Some(UpdateAsk::Uploaded(path)) => {
+                    if !matches!(state.phase, UpdatePhase::Idle | UpdatePhase::Error) {
+                        let _ = tokio::fs::remove_file(path).await;
+                        continue;
+                    }
+                    state = Update {
+                        latest: state.latest.take(),
+                        checked: state.checked,
+                        phase: UpdatePhase::Ready,
+                        ..Default::default()
+                    };
+                    file = Some(path);
+                    publish(&core, &state);
                 }
                 Some(UpdateAsk::Abort) => {
                     if let Some(mut d) = running.take() {

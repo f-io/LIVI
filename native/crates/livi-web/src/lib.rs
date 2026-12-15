@@ -71,14 +71,15 @@ const BUILD: &str = match option_env!("LIVI_BUILD") {
 static CAPS: OnceLock<WebCaps> = OnceLock::new();
 static PAGE: OnceLock<Vec<u8>> = OnceLock::new();
 
+pub fn page_for(product: &str, host: &str) -> String {
+    INDEX_HTML
+        .replace("LIVI Link", product)
+        .replace("livi-link.local", host)
+}
+
 fn page() -> Vec<u8> {
-    PAGE.get_or_init(|| {
-        INDEX_HTML
-            .replace("LIVI Link", &caps().product)
-            .replace("livi-link.local", &caps().host)
-            .into_bytes()
-    })
-    .clone()
+    PAGE.get_or_init(|| page_for(&caps().product, &caps().host).into_bytes())
+        .clone()
 }
 
 fn caps() -> &'static WebCaps {

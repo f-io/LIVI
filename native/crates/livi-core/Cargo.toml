@@ -15,7 +15,7 @@ video-files = []
 sdr = ["dep:livi-dab", "dep:livi-fm", "dep:livi-raon", "dep:livi-rtlsdr"]
 mutter = ["dep:zbus"]
 kuksa = ["dep:livi-kuksa"]
-net = ["dep:reqwest", "dep:skrifa"]
+net = ["dep:livi-web", "dep:reqwest", "dep:skrifa"]
 uart-module = []
 ab5301 = ["uart-module"]
 
@@ -69,6 +69,10 @@ zbus = { workspace = true, features = ["tokio"], optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 livi-aaudio.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+futures-util.workspace = true
+livi-web = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 plist = "1"

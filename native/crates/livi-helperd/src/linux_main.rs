@@ -115,6 +115,25 @@ fn net(path: &std::path::Path) -> Option<std::sync::Arc<livi_netstack::host::Hos
     Some(net)
 }
 
+fn ap_ip() -> String {
+    std::env::var("LIVI_AP_IP").unwrap_or_else(|_| "10.10.0.1".into())
+}
+
+pub fn serve_web() {
+    crate::web::start(HelperSockets::system().web, || {
+        let config = DeviceConfig::load();
+        let over_link = config.text("wifiInterface") == livi_link_host::link::CHOICE;
+        let iface = if over_link {
+            livi_link_host::link::host_iface()?
+        } else {
+            config.ap_iface()
+        };
+        let address = livi_helper_stack::net::ipv4_of(&iface)?;
+        (over_link || address.to_string() == ap_ip())
+            .then_some(crate::web::Facing { iface, address })
+    });
+}
+
 pub fn run_wifi_ap() -> ExitCode {
     let dc = DeviceConfig::load();
     let cfg = livi_helper_stack::wifi_ap::ApConfig {
@@ -124,7 +143,7 @@ pub fn run_wifi_ap() -> ExitCode {
         channel: dc.channel(),
         width: dc.number("wifiChannelWidth"),
         country: dc.text("country"),
-        ap_ip: std::env::var("LIVI_AP_IP").unwrap_or_else(|_| "10.10.0.1".into()),
+        ap_ip: ap_ip(),
     };
     livi_helper_stack::wifi_ap::run(cfg, &config_path())
 }

@@ -10,6 +10,8 @@ use std::process::ExitCode;
 mod linux_main;
 #[cfg(target_os = "macos")]
 mod mac_main;
+#[cfg(target_os = "linux")]
+mod web;
 
 const SWITCHES: &[&str] = &[
     "--wifi-ap-status",
@@ -165,6 +167,7 @@ pub fn main() -> ExitCode {
         }
         leave_with_core();
         let _gateway = linux_main::share_over_link();
+        linux_main::serve_web();
         run(linux_main::host())
     }
     #[cfg(target_os = "macos")]

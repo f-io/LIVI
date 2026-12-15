@@ -25,7 +25,7 @@ pub enum UiCmd {
     Shell(String),
 }
 
-fn platform_dir() -> Option<&'static str> {
+pub fn platform_dir() -> Option<&'static str> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", _) => Some("macos-arm64"),
         ("linux", "aarch64") => Some("linux-arm64"),
