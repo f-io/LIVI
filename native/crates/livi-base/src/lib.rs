@@ -9,6 +9,7 @@ pub mod fs;
 pub mod hex;
 pub mod lfwb;
 pub mod num;
+pub mod proc;
 pub mod run;
 pub mod sys;
 pub mod time;

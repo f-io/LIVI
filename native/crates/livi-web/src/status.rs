@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use std::fs;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
-
+use livi_base::proc::{self, read_trim};
 use livi_link_ap::radio::{self, Radio};
 
 use crate::http::js;
@@ -133,14 +130,10 @@ pub(crate) fn wifi_json() -> String {
 
 pub(crate) fn status_json() -> String {
     let kernel = read_trim("/proc/sys/kernel/osrelease");
-    let uptime = fmt_uptime(&read_trim("/proc/uptime"));
-    let load = read_trim("/proc/loadavg")
-        .split_whitespace()
-        .take(3)
-        .collect::<Vec<_>>()
-        .join(" · ");
-    let cpu = cpu_percent();
-    let mem = fmt_meminfo();
+    let uptime = proc::uptime();
+    let load = proc::load();
+    let cpu = proc::cpu();
+    let mem = proc::memory();
     let mac = read_trim(&format!("/sys/class/net/{}/address", caps().host_iface));
     let mut cp = read_trim(&caps().mfi);
     if cp.is_empty() {
@@ -162,153 +155,22 @@ pub(crate) fn status_json() -> String {
     )
 }
 
-struct CpuSample {
-    at: Instant,
-    times: (u64, u64),
-    shown: String,
-}
-
-fn cpu_percent() -> String {
-    const MIN_SPAN: Duration = Duration::from_secs(1);
-    static LAST: Mutex<Option<CpuSample>> = Mutex::new(None);
-    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(s) = last.as_ref()
-        && s.at.elapsed() < MIN_SPAN
-    {
-        return s.shown.clone();
-    }
-    let Some(now) = fs::read_to_string("/proc/stat")
-        .ok()
-        .and_then(|s| cpu_times(&s))
-    else {
-        return String::new();
-    };
-    let shown = last
-        .as_ref()
-        .and_then(|s| busy_percent(s.times, now))
-        .map_or(String::new(), |p| format!("{p} %"));
-    *last = Some(CpuSample {
-        at: Instant::now(),
-        times: now,
-        shown: shown.clone(),
-    });
-    shown
-}
-
-/// Busy and total jiffies of all CPUs from /proc/stat, idle and iowait are the idle part.
-fn cpu_times(stat: &str) -> Option<(u64, u64)> {
-    let fields: Vec<u64> = stat
-        .lines()
-        .next()?
-        .strip_prefix("cpu ")?
-        .split_whitespace()
-        .take(8)
-        .map_while(|f| f.parse().ok())
-        .collect();
-    let total: u64 = fields.iter().sum();
-    let idle = fields.get(3)? + fields.get(4).copied().unwrap_or(0);
-    Some((total - idle, total))
-}
-
-fn busy_percent((busy0, total0): (u64, u64), (busy1, total1): (u64, u64)) -> Option<u64> {
-    let total = total1.checked_sub(total0).filter(|&t| t > 0)?;
-    let busy = busy1.saturating_sub(busy0).min(total);
-    Some((busy * 100 + total / 2) / total)
-}
-
-pub(crate) fn read_trim(path: &str) -> String {
-    fs::read_to_string(path)
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
-}
-
-pub(crate) fn fmt_uptime(s: &str) -> String {
-    let secs = s
-        .split_whitespace()
-        .next()
-        .and_then(|v| v.parse::<f64>().ok())
-        .unwrap_or(0.0) as u64;
-    let d = secs / 86400;
-    let h = (secs % 86400) / 3600;
-    let m = (secs % 3600) / 60;
-    let s = secs % 60;
-    if d > 0 {
-        format!("{d}d {h:02}:{m:02}:{s:02}")
-    } else {
-        format!("{h:02}:{m:02}:{s:02}")
-    }
-}
-
-pub(crate) fn fmt_meminfo() -> String {
-    let (total_kb, avail_kb) = meminfo_kb();
-    mem_text(total_kb, avail_kb)
-}
-
 /// A session does not give all its memory back, the room has to exceed the bundle.
 const FLASH_HEADROOM: u64 = 6 << 20;
 
 pub(crate) fn flash_room_json() -> String {
-    let room = meminfo_kb().1 * 1024 >= crate::http::max_body() + FLASH_HEADROOM;
+    let room = proc::meminfo_kb().1 * 1024 >= crate::http::max_body() + FLASH_HEADROOM;
     format!(r#"{{"room":{room}}}"#)
-}
-
-fn meminfo_kb() -> (u64, u64) {
-    let mut total_kb = 0u64;
-    let mut avail_kb = 0u64;
-    if let Ok(s) = fs::read_to_string("/proc/meminfo") {
-        for line in s.lines() {
-            if let Some(rest) = line.strip_prefix("MemTotal:") {
-                total_kb = rest
-                    .split_whitespace()
-                    .next()
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(0);
-            } else if let Some(rest) = line.strip_prefix("MemAvailable:") {
-                avail_kb = rest
-                    .split_whitespace()
-                    .next()
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(0);
-            }
-        }
-    }
-    (total_kb, avail_kb)
-}
-
-pub(crate) fn mem_text(total_kb: u64, avail_kb: u64) -> String {
-    let mb = |kb: u64| (kb + 512) / 1024;
-    format!(
-        "{} MB used / {} MB total",
-        mb(total_kb.saturating_sub(avail_kb)),
-        mb(total_kb)
-    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{busy_percent, cpu_times, mem_text};
     use crate::flash::raw_mtd;
-
-    #[test]
-    fn the_cpu_share_comes_from_two_samples_of_proc_stat() {
-        let a =
-            cpu_times("cpu  969 0 4050 63337 24 0 54 0 0 0\ncpu0 969 0 4050 63337 24 0 54 0 0 0\n");
-        let b = cpu_times("cpu  998 0 4147 65214 24 0 55 0 0 0\n");
-        assert_eq!(a, Some((5073, 68434)));
-        assert_eq!(busy_percent(a.unwrap(), b.unwrap()), Some(6));
-        assert_eq!(busy_percent(a.unwrap(), a.unwrap()), None, "no time passed");
-        assert_eq!(cpu_times("intr 1 2 3"), None);
-    }
 
     #[test]
     fn a_block_node_is_read_back_through_its_character_device() {
         assert_eq!(raw_mtd("mtdblock6"), "/dev/mtd6");
         assert_eq!(raw_mtd("mtdblock12"), "/dev/mtd12");
         assert_eq!(raw_mtd("mtd6"), "/dev/mtd6");
-    }
-
-    #[test]
-    fn memory_reads_in_whole_megabytes() {
-        assert_eq!(mem_text(123_940, 112_276), "11 MB used / 121 MB total");
     }
 }
