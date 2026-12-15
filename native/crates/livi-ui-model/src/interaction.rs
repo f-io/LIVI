@@ -8,7 +8,7 @@ use livi_i18n::Strings;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ask {
-    Pairing(Interaction),
+    Request(Interaction),
     Update(Update),
     Confirm(Confirm),
 }
@@ -25,7 +25,8 @@ pub struct Confirm {
 impl Ask {
     pub fn key(&self) -> String {
         match self {
-            Ask::Pairing(Interaction::Pairing { id, .. }) => format!("pairing:{id}"),
+            Ask::Request(Interaction::Pairing { id, .. }) => format!("pairing:{id}"),
+            Ask::Request(Interaction::Restart { .. }) => "restart".into(),
             Ask::Update(u) => format!("update:{:?}", u.phase),
             Ask::Confirm(c) => format!("confirm:{}:{}", c.title, c.message),
         }
@@ -53,7 +54,7 @@ impl Asks {
         };
         interaction
             .cloned()
-            .map(Ask::Pairing)
+            .map(Ask::Request)
             .or_else(|| self.confirm.clone().map(Ask::Confirm))
             .or(update)
     }
@@ -102,7 +103,7 @@ pub struct InteractionView {
 
 pub fn view(ask: &Ask, t: &Strings) -> InteractionView {
     match ask {
-        Ask::Pairing(Interaction::Pairing {
+        Ask::Request(Interaction::Pairing {
             id, name, passkey, ..
         }) => InteractionView {
             title: t.t("interaction.pairingTitle", "Pairing Request"),
@@ -142,6 +143,29 @@ pub fn view(ask: &Ask, t: &Strings) -> InteractionView {
             ],
             ..InteractionView::default()
         },
+        Ask::Request(Interaction::Restart { host, seconds }) => {
+            let restart = if *host {
+                t.t("settings.restartSystem", "Restart System")
+            } else {
+                t.t("interaction.restartLivi", "Restart LIVI")
+            };
+            let answer = |accept| Act::Send(Action::AnswerRestart { accept });
+            InteractionView {
+                title: restart.clone(),
+                message: t.t("interaction.restartMessage", "Requested from livi.local"),
+                choices: vec![
+                    choice(
+                        t.t("interaction.decline", "Decline"),
+                        true,
+                        true,
+                        answer(false),
+                    ),
+                    choice(restart, false, true, answer(true)),
+                ],
+                close_in: Some(*seconds),
+                ..InteractionView::default()
+            }
+        }
         Ask::Update(u) => update(u, t),
         Ask::Confirm(c) => InteractionView {
             title: c.title.clone(),
@@ -284,7 +308,7 @@ mod tests {
 
     #[test]
     fn the_code_is_shown_in_two_groups_with_leading_zeros() {
-        let v = view(&Ask::Pairing(pairing(Some(4521))), &Strings::new("en"));
+        let v = view(&Ask::Request(pairing(Some(4521))), &Strings::new("en"));
         assert_eq!(v.code, "004 521");
         assert_eq!(v.message, "iPhone wants to pair");
         assert!(!v.hint.is_empty());
@@ -292,13 +316,13 @@ mod tests {
 
     #[test]
     fn a_request_without_a_code_shows_no_hint() {
-        let v = view(&Ask::Pairing(pairing(None)), &Strings::new("en"));
+        let v = view(&Ask::Request(pairing(None)), &Strings::new("en"));
         assert!(v.code.is_empty() && v.hint.is_empty());
     }
 
     #[test]
     fn declining_comes_first_and_names_the_request() {
-        let v = view(&Ask::Pairing(pairing(None)), &Strings::new("en"));
+        let v = view(&Ask::Request(pairing(None)), &Strings::new("en"));
         assert_eq!(
             v.choices[0].act,
             Act::Send(Action::AnswerPairing {
@@ -313,6 +337,26 @@ mod tests {
                 accept: true
             })
         );
+    }
+
+    #[test]
+    fn a_restart_counts_down_with_declining_first() {
+        let asked = |host| {
+            let restart = Interaction::Restart { host, seconds: 10 };
+            view(&Ask::Request(restart), &Strings::new("en"))
+        };
+        let v = asked(false);
+        assert_eq!(v.close_in, Some(10));
+        assert_eq!(
+            v.choices[0].act,
+            Act::Send(Action::AnswerRestart { accept: false })
+        );
+        assert_eq!(
+            v.choices[1].act,
+            Act::Send(Action::AnswerRestart { accept: true })
+        );
+        assert_eq!(v.choices[1].label, "Restart LIVI");
+        assert_eq!(asked(true).choices[1].label, "Restart System");
     }
 
     #[test]
@@ -398,7 +442,7 @@ mod tests {
         let p = pairing(None);
         assert_eq!(
             asks.next(Some(&p), &Update::default()),
-            Some(Ask::Pairing(p))
+            Some(Ask::Request(p))
         );
     }
 
@@ -407,7 +451,7 @@ mod tests {
         let mut asks = Asks::default();
         let p = pairing(None);
         let ask = asks.next(Some(&p), &phase(UpdatePhase::Download));
-        assert_eq!(ask, Some(Ask::Pairing(p)));
+        assert_eq!(ask, Some(Ask::Request(p)));
         assert!(matches!(
             asks.next(None, &phase(UpdatePhase::Download)),
             Some(Ask::Update(_))

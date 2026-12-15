@@ -509,6 +509,8 @@
     "pairingHint": "Підключайте, лише якщо телефон показує той самий код",
     "pair": "Підключити",
     "decline": "Відхилити",
+    "restartLivi": "Перезапустити LIVI",
+    "restartMessage": "Запит із livi.local",
     "no": "Ні"
   }
 }

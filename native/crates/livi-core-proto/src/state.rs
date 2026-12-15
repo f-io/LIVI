@@ -60,6 +60,10 @@ pub enum Interaction {
         mac: String,
         passkey: Option<u32>,
     },
+    Restart {
+        host: bool,
+        seconds: u32,
+    },
 }
 
 impl State {

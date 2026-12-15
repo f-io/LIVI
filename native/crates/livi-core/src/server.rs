@@ -13,7 +13,7 @@ use livi_core_proto::apply;
 use livi_core_proto::config::Config;
 use livi_core_proto::frame::{Decoder, FrameError, encode};
 use livi_core_proto::message::{Action, FromCore, MediaControl, ToCore};
-use livi_core_proto::state::{NowPlaying, Protocol};
+use livi_core_proto::state::{Interaction, NowPlaying, Protocol};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::OwnedWriteHalf;
@@ -180,7 +180,7 @@ impl Core {
         self.asks.activity.clone()
     }
 
-    fn ask_update(&self, ask: UpdateAsk) -> Result<(), String> {
+    pub fn ask_update(&self, ask: UpdateAsk) -> Result<(), String> {
         self.asks
             .update
             .send(ask)
@@ -283,7 +283,7 @@ impl Core {
         heard
     }
 
-    async fn act(&self, action: Action) -> Result<(), String> {
+    pub async fn act(&self, action: Action) -> Result<(), String> {
         if matches!(
             action,
             Action::DabPause
@@ -484,6 +484,20 @@ impl Core {
                 tokio::spawn(crate::pairing::answer(self.shared.clone(), id, accept));
                 Ok(())
             }
+            Action::AnswerRestart { accept } => {
+                let mut asked = false;
+                self.hub.update(|s| {
+                    if matches!(s.interaction, Some(Interaction::Restart { .. })) {
+                        asked = true;
+                        self.restart.fetch_or(accept, Ordering::SeqCst);
+                        s.interaction = None;
+                    }
+                });
+                if asked && accept {
+                    self.quit.notify_one();
+                }
+                Ok(())
+            }
             Action::ApplySettings => {
                 let _ = self.asks.commands.send(UiCommand::ApplySettings);
                 Ok(())
@@ -649,7 +663,7 @@ fn music_url(app: &NowPlaying) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use livi_core_proto::patch::PatchOp;
     use livi_core_proto::state::{Front, PerScreen, State};
     use serde_json::json;
@@ -714,7 +728,7 @@ mod tests {
         (core, path)
     }
 
-    fn start_with_asks(
+    pub(crate) fn start_with_asks(
         dir: &TempDir,
     ) -> (
         Arc<Core>,

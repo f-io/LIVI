@@ -509,6 +509,8 @@
     "pairingHint": "Nur koppeln, wenn das Telefon denselben Code zeigt",
     "pair": "Koppeln",
     "decline": "Ablehnen",
+    "restartLivi": "LIVI neu starten",
+    "restartMessage": "Angefragt über livi.local",
     "no": "Nein"
   }
 }

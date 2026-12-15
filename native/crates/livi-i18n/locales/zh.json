@@ -509,6 +509,8 @@
     "pairingHint": "仅当手机显示相同代码时才配对",
     "pair": "配对",
     "decline": "拒绝",
+    "restartLivi": "重启 LIVI",
+    "restartMessage": "来自 livi.local 的请求",
     "no": "否"
   }
 }

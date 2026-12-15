@@ -101,6 +101,9 @@ pub enum Action {
         id: u32,
         accept: bool,
     },
+    AnswerRestart {
+        accept: bool,
+    },
     NextDevice,
     SelectClusterLayout {
         layout: String,

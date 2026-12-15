@@ -88,6 +88,8 @@ fn refresh(ui: &AppWindow) {
         return;
     };
     let shown = crate::settings_ui::with_strings(|t| view(&ask, t));
+    let key = ask.key();
+    let fresh = OPEN.with_borrow(|o| o.as_ref().is_none_or(|o| o.key != key));
     let s = ui.global::<InteractionState>();
     s.set_title(shown.title.into());
     s.set_message(shown.message.into());
@@ -95,7 +97,8 @@ fn refresh(ui: &AppWindow) {
     s.set_has_progress(shown.progress.is_some());
     s.set_progress(shown.progress.unwrap_or_default());
     match shown.close_in {
-        Some(n) => s.set_detail(format!("({n})").into()),
+        Some(n) if fresh => s.set_detail(format!("({n})").into()),
+        Some(_) => {}
         None => s.set_detail(shown.detail.into()),
     }
     s.set_hint(shown.hint.into());
@@ -117,8 +120,6 @@ fn refresh(ui: &AppWindow) {
         })
         .collect();
     s.set_choices(ModelRc::from(Rc::new(VecModel::from(choices))));
-    let key = ask.key();
-    let fresh = OPEN.with_borrow(|o| o.as_ref().is_none_or(|o| o.key != key));
     OPEN.set(Some(Shown {
         key,
         choices: shown.choices,
