@@ -58,7 +58,7 @@ pub fn run() -> Result<(), String> {
         "livi-ios",
     ]))?;
 
-    let build = root.join("ios/build");
+    let build = root.join("dist/ios");
     let _ = fs::remove_dir_all(&build);
     let app = build.join("Payload/LIVI.app");
     let frameworks = app.join("Frameworks");
@@ -80,7 +80,7 @@ pub fn run() -> Result<(), String> {
     )?;
 
     let plist = app.join("Info.plist");
-    fs::copy(root.join("ios/Info.plist"), &plist).map_err(|e| format!("Info.plist: {e}"))?;
+    fs::copy(root.join("assets/ios/Info.plist"), &plist).map_err(|e| format!("Info.plist: {e}"))?;
     for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
         exec(
             Command::new("plutil")
