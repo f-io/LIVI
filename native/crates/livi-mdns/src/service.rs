@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use std::net::Ipv6Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 use crate::wire::{
-    CACHE_FLUSH, CLASS_IN, Name, QTYPE_AAAA, QTYPE_ANY, UNICAST_REPLY, put_rr, read_name,
+    CACHE_FLUSH, CLASS_IN, LEGACY_TTL, Name, QTYPE_A, QTYPE_AAAA, QTYPE_ANY, UNICAST_REPLY,
+    parse_query, put_rr, read_name,
 };
 
 const QTYPE_PTR: u16 = 12;
@@ -13,6 +14,71 @@ const QTYPE_TXT: u16 = 16;
 const QTYPE_SRV: u16 = 33;
 const SHARED_TTL: u32 = 4500;
 const UNIQUE_TTL: u32 = 120;
+
+pub(crate) const GROUP: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb);
+const GROUP_V4: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
+
+pub trait Answers: Send + 'static {
+    const GROUPS: &'static [Ipv6Addr] = &[GROUP];
+
+    fn announcement(&self) -> Option<Vec<u8>>;
+    fn answer(&self, pkt: &[u8], legacy: bool) -> Option<(Vec<u8>, bool)>;
+}
+
+pub struct Host {
+    name: Name,
+    address: fn() -> Option<Ipv4Addr>,
+    link_local: Ipv6Addr,
+}
+
+impl Host {
+    pub fn new(name: &str, address: fn() -> Option<Ipv4Addr>, link_local: Ipv6Addr) -> Self {
+        Self {
+            name: Name::new(name),
+            address,
+            link_local,
+        }
+    }
+
+    fn records(&self, id: u16, legacy: bool) -> Option<Vec<u8>> {
+        let address = (self.address)()?.octets();
+        let (class, ttl) = if legacy {
+            (CLASS_IN, LEGACY_TTL)
+        } else {
+            (CLASS_IN | CACHE_FLUSH, UNIQUE_TTL)
+        };
+        let mut b = id.to_be_bytes().to_vec();
+        b.extend_from_slice(&[0x84, 0x00, 0, 0, 0, 2, 0, 0, 0, 0]);
+        let link_local = self.link_local.octets();
+        put_rr(&mut b, &self.name, QTYPE_AAAA, class, ttl, &link_local);
+        put_rr(&mut b, &self.name, QTYPE_A, class, ttl, &address);
+        Some(b)
+    }
+}
+
+impl Answers for Host {
+    const GROUPS: &'static [Ipv6Addr] = &[GROUP, GROUP_V4.to_ipv6_mapped()];
+
+    fn announcement(&self) -> Option<Vec<u8>> {
+        self.records(0, false)
+    }
+
+    fn answer(&self, pkt: &[u8], legacy: bool) -> Option<(Vec<u8>, bool)> {
+        let ask = parse_query(pkt, &self.name)?;
+        let id = if legacy { ask.id } else { 0 };
+        Some((self.records(id, legacy)?, legacy || ask.unicast))
+    }
+}
+
+impl Answers for Service {
+    fn announcement(&self) -> Option<Vec<u8>> {
+        Some(self.records())
+    }
+
+    fn answer(&self, pkt: &[u8], _legacy: bool) -> Option<(Vec<u8>, bool)> {
+        self.asked(pkt).map(|unicast| (self.records(), unicast))
+    }
+}
 
 pub struct Service {
     kind: Name,
@@ -140,6 +206,24 @@ mod tests {
         q.extend_from_slice(&qtype.to_be_bytes());
         q.extend_from_slice(&qclass.to_be_bytes());
         q
+    }
+
+    #[test]
+    fn a_host_answers_once_it_has_an_address() {
+        const OURS: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 7);
+        let mut ask = vec![0, 7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+        ask.extend_from_slice(&Name::new("livi").0);
+        ask.extend_from_slice(&[0, 1, 0, 1]);
+        let nowhere = Host::new("livi", || None, OURS);
+        assert!(nowhere.announcement().is_none() && nowhere.answer(&ask, true).is_none());
+        let host = Host::new("livi", || Some(Ipv4Addr::new(10, 10, 0, 7)), OURS);
+        let (answer, unicast) = host.answer(&ask, true).unwrap();
+        assert!(unicast && answer.starts_with(&[0, 7]));
+        assert!(answer.ends_with(&[10, 10, 0, 7]));
+        assert!(answer.windows(16).any(|w| w == OURS.octets()));
+        assert!(!host.answer(&ask, false).unwrap().1);
+        let other = Host::new("other", || Some(Ipv4Addr::LOCALHOST), OURS);
+        assert!(other.answer(&ask, false).is_none());
     }
 
     #[test]

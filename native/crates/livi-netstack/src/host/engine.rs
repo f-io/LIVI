@@ -233,7 +233,10 @@ fn ensure_udp(link: &mut Link, port: u16) {
 
 fn join(link: &mut Link, groups: &[Ipv6Addr]) {
     for group in groups {
-        if let Err(e) = link.iface.join_multicast_group(IpAddress::Ipv6(*group)) {
+        let address = group
+            .to_ipv4_mapped()
+            .map_or(IpAddress::Ipv6(*group), IpAddress::Ipv4);
+        if let Err(e) = link.iface.join_multicast_group(address) {
             eprintln!("[netstack] join {group}: {e}");
         }
     }

@@ -14,5 +14,8 @@ libc.workspace = true
 livi-netstack.workspace = true
 socket2.workspace = true
 
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dev-dependencies]
+livi-netstack = { workspace = true, features = ["host"] }
+
 [lints]
 workspace = true

@@ -8,6 +8,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use crate::responder::name_to_index;
 use crate::wire::{self as mdns, Name};
 
 const MAX_IF: usize = 8;
@@ -276,14 +277,6 @@ fn iface_ipv4(name: &str) -> Option<Ipv4Addr> {
     // SAFETY: list came from a successful getifaddrs and is not used afterwards.
     unsafe { libc::freeifaddrs(list) };
     found
-}
-
-fn name_to_index(name: &str) -> Option<libc::c_uint> {
-    std::fs::read_to_string(format!("/sys/class/net/{name}/ifindex"))
-        .ok()?
-        .trim()
-        .parse()
-        .ok()
 }
 
 fn index_to_name(index: libc::c_uint) -> Option<String> {

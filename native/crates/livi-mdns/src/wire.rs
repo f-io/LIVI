@@ -7,9 +7,9 @@ use std::net::Ipv4Addr;
 pub const PORT: u16 = 5353;
 pub const GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
 const TTL: u32 = 120;
-const LEGACY_TTL: u32 = 10;
+pub(crate) const LEGACY_TTL: u32 = 10;
 
-const QTYPE_A: u16 = 1;
+pub(crate) const QTYPE_A: u16 = 1;
 pub(crate) const QTYPE_AAAA: u16 = 28;
 const QTYPE_NSEC: u16 = 47;
 pub(crate) const QTYPE_ANY: u16 = 255;
