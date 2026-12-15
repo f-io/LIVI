@@ -148,6 +148,9 @@ async function tick() {
       const s = await r.json();
       for (const k of ['model','kernel','uptime','cpu','load','mem','mac','cp']) document.getElementById(k).textContent = s[k] || '—';
       document.getElementById('firmware').textContent = `${s.version} (${s.build})`;
+      if (installed && installed.build !== s.build) {
+        offered = null; otaInstall.hidden = true; otaState.textContent = 'not checked';
+      }
       installed = { target: s.target, version: s.version, build: s.build, sha256: s.sha256 };
       const mac = document.getElementById('mac');
       mac.hidden = mac.previousElementSibling.hidden = s.mac === undefined;

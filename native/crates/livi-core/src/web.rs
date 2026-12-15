@@ -191,8 +191,7 @@ fn sum_of(file: &Path) -> std::io::Result<String> {
     }
 }
 
-async fn page(Shared(web): Shared<Arc<Web>>) -> impl IntoResponse {
-    tokio::spawn(web.read_sum());
+async fn page() -> impl IntoResponse {
     (
         [(CACHE_CONTROL, "no-cache")],
         Html(livi_web::page_for("LIVI", "livi.local")),
@@ -201,6 +200,9 @@ async fn page(Shared(web): Shared<Arc<Web>>) -> impl IntoResponse {
 
 async fn status(Shared(web): Shared<Arc<Web>>) -> Result<Json<Value>, Fail> {
     let sum = web.sum.get().cloned();
+    if sum.is_none() {
+        tokio::spawn(web.clone().read_sum());
+    }
     web.reading(move |s| readings::status(&s.mfi, sum.as_ref()))
         .await
 }
@@ -482,6 +484,14 @@ mod tests {
         let listener = UnixListener::bind(&socket).unwrap();
         let app = router(core.clone(), image.clone(), upload_path(&image));
         tokio::spawn(async move { axum::serve(listener, app).await });
+
+        let sum = sum_of(&image).unwrap();
+        while !ask(&socket, "GET /api/status HTTP/1.1", b"")
+            .await
+            .contains(&sum)
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
 
         let page = ask(&socket, "GET / HTTP/1.1", b"").await;
         assert!(page.starts_with("HTTP/1.1 200") && page.contains("livi.local"));
