@@ -120,7 +120,7 @@ fn ap_ip() -> String {
 }
 
 pub fn serve_web() {
-    crate::web::start(HelperSockets::system().web, || {
+    livi_helper::web::start(HelperSockets::system().web, || {
         let config = DeviceConfig::load();
         let over_link = config.text("wifiInterface") == livi_link_host::link::CHOICE;
         let iface = if over_link {
@@ -130,7 +130,7 @@ pub fn serve_web() {
         };
         let address = livi_helper_stack::net::ipv4_of(&iface)?;
         (over_link || address.to_string() == ap_ip())
-            .then_some(crate::web::Facing { iface, address })
+            .then_some(livi_helper::web::Facing { iface, address })
     });
 }
 

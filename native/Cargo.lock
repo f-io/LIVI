@@ -4239,6 +4239,7 @@ dependencies = [
  "livi-ui-model",
  "livi-video-player",
  "livi-video-view",
+ "livi-wifi",
  "slint",
  "tokio",
 ]
@@ -4263,6 +4264,7 @@ name = "livi-base"
 version = "11.0.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -4471,7 +4473,6 @@ dependencies = [
  "livi-helper",
  "livi-helper-stack",
  "livi-link-host",
- "livi-mdns",
  "livi-netstack",
  "livi-wifi",
  "serde_json",

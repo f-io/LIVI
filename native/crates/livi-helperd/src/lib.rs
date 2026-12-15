@@ -10,8 +10,6 @@ use std::process::ExitCode;
 mod linux_main;
 #[cfg(target_os = "macos")]
 mod mac_main;
-#[cfg(target_os = "linux")]
-mod web;
 
 const SWITCHES: &[&str] = &[
     "--wifi-ap-status",

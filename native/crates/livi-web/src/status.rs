@@ -129,7 +129,7 @@ pub(crate) fn wifi_json() -> String {
 }
 
 pub(crate) fn status_json() -> String {
-    let kernel = read_trim("/proc/sys/kernel/osrelease");
+    let kernel = proc::kernel();
     let uptime = proc::uptime();
     let load = proc::load();
     let cpu = proc::cpu();

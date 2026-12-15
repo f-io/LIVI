@@ -70,7 +70,7 @@ zbus = { workspace = true, features = ["tokio"], optional = true }
 [target.'cfg(target_os = "android")'.dependencies]
 livi-aaudio.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 futures-util.workspace = true
 livi-web = { workspace = true, optional = true }
 

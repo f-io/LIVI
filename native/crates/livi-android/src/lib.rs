@@ -15,6 +15,7 @@ mod planes;
 mod storage;
 mod update;
 mod volume;
+mod web;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -146,6 +147,7 @@ fn core(app: &AndroidApp) -> Result<PathBuf, String> {
         }),
         ..Resources::in_process()
     };
+    web::start(&paths, &files.join("update"));
     livi_core::removable::provide(Box::new(storage::Shared));
     let instance = Instance::claim(paths)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()

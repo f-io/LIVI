@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use livi_base::proc::{self, read_trim};
+use livi_base::proc;
+#[cfg(target_os = "linux")]
+use livi_base::proc::read_trim;
 use livi_core_proto::config::Config;
 use livi_core_proto::state::Mfi;
 use livi_link_host::{ap, link::CHOICE};
@@ -11,6 +13,12 @@ use serde_json::{Value, json};
 use crate::resources::platform_dir;
 use crate::system::hwaddr;
 
+#[cfg(target_os = "android")]
+fn model() -> String {
+    super::DEVICE.get().map(|h| (h.model)()).unwrap_or_default()
+}
+
+#[cfg(target_os = "linux")]
 fn model() -> String {
     let board = read_trim("/proc/device-tree/model");
     if board.is_empty() {
@@ -20,6 +28,7 @@ fn model() -> String {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn os_name(release: &str) -> String {
     release
         .lines()
@@ -50,7 +59,7 @@ pub fn status(mfi: &Mfi, sha256: Option<&String>) -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "build": option_env!("LIVI_BUILD_SHA").unwrap_or("dev"),
         "sha256": sha256,
-        "kernel": read_trim("/proc/sys/kernel/osrelease"),
+        "kernel": proc::kernel(),
         "uptime": proc::uptime(),
         "cpu": proc::cpu(),
         "load": proc::load(),
@@ -67,6 +76,25 @@ pub fn wifi(cfg: &Config) -> Value {
     }
 }
 
+#[cfg(target_os = "android")]
+pub type Ap = (String, livi_wifi::Channel, Option<String>);
+
+#[cfg(target_os = "android")]
+fn on_host(_iface: &str, wanted: bool) -> Value {
+    let Some((ssid, channel, mac)) = super::DEVICE.get().and_then(|h| (h.ap)()) else {
+        let state = if wanted { "not up" } else { "switched off" };
+        return json!({ "state": state });
+    };
+    json!({
+        "state": "up",
+        "ssid": ssid,
+        "mac": mac,
+        "band": channel.band.to_string(),
+        "channel": channel.number,
+    })
+}
+
+#[cfg(target_os = "linux")]
 fn on_host(iface: &str, wanted: bool) -> Value {
     let iface = if iface.is_empty() { "wlan0" } else { iface };
     let sysfs = |file: &str| read_trim(&format!("/sys/class/net/{iface}/{file}"));
@@ -127,8 +155,23 @@ fn over_link(width: u32) -> Value {
     })
 }
 
-pub fn bluetooth(chosen: &str) -> Value {
-    let Some(adapter) = hwaddr::bluez(chosen) else {
+#[cfg(target_os = "android")]
+pub fn bluetooth(cfg: &Config) -> Value {
+    let (mac, on) = if cfg.bt_adapter == CHOICE {
+        let mac = ap::bt_mac().map(|b| livi_base::hex::mac(&b));
+        let on = mac.is_some();
+        (mac, on)
+    } else {
+        let on = super::DEVICE.get().is_some_and(|h| (h.bluetooth_on)());
+        (hwaddr::android_bt_mac(), on)
+    };
+    let state = if on { "up" } else { "switched off" };
+    json!({ "name": cfg.car_name, "mac": mac, "state": state })
+}
+
+#[cfg(target_os = "linux")]
+pub fn bluetooth(cfg: &Config) -> Value {
+    let Some(adapter) = hwaddr::bluez(&cfg.bt_adapter) else {
         return json!({ "state": "not present" });
     };
     let state = match adapter.powered {

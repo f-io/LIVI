@@ -14,9 +14,8 @@ livi-helper.workspace = true
 livi-helper-stack.workspace = true
 livi-wifi.workspace = true
 livi-link-host.workspace = true
-livi-mdns.workspace = true
 livi-netstack = { workspace = true, features = ["host"] }
-tokio = { workspace = true, features = ["rt-multi-thread", "io-util", "macros", "net", "signal", "sync", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
 serde_json.workspace = true
 libc.workspace = true
 

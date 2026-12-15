@@ -356,6 +356,10 @@ public class LiviActivity extends NativeActivity {
         });
     }
 
+    private boolean bluetoothOn() {
+        return LiviBluetooth.on(this);
+    }
+
     private String install(String path) {
         CompletableFuture<String> result = new CompletableFuture<>();
         BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -379,6 +383,7 @@ public class LiviActivity extends NativeActivity {
             PackageInstaller installer = getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params =
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setAppPackageName(getPackageName());
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
             }

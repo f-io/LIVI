@@ -177,6 +177,12 @@ final class LiviBluetooth {
         }
     }
 
+    static boolean on(Context context) {
+        BluetoothManager manager = context.getSystemService(BluetoothManager.class);
+        BluetoothAdapter bt = manager == null ? null : manager.getAdapter();
+        return bt != null && bt.isEnabled();
+    }
+
     static String address(Context context) {
         BluetoothManager manager = context.getSystemService(BluetoothManager.class);
         BluetoothAdapter bt = manager == null ? null : manager.getAdapter();

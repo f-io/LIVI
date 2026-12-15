@@ -89,6 +89,10 @@ pub fn on_air() -> Option<OnAir> {
     ON_AIR.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+pub fn granted() -> Option<ApGranted> {
+    GRANTED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 pub fn off_air() {
     *ON_AIR.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *GRANTED.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -100,7 +104,7 @@ pub fn session_cp(base: &CpConfig) -> CpConfig {
         transport: Transport::Wireless,
         ..base.clone()
     };
-    if let Some(granted) = GRANTED.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+    if let Some(granted) = granted() {
         cp.ssid = granted.ssid;
         cp.passphrase = granted.passphrase;
         cp.wifi_iface = granted.iface;
@@ -241,7 +245,7 @@ fn android_auto_phone(ctx: &Wireless, aa: &AndroidAuto, fd: OwnedFd, mac: String
 }
 
 pub fn hotspot_ap() -> Option<Told> {
-    let granted = GRANTED.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    let granted = granted()?;
     let ap_ip = livi_helper_stack::net::ipv4_of(&granted.iface)?.to_string();
     let bssid = livi_helper_stack::net::wlan_mac(&granted.iface)
         .or_else(|| {

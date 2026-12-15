@@ -9,8 +9,6 @@ use std::time::Duration;
 
 use crate::{caps, route};
 
-pub(crate) const INDEX_HTML: &str = include_str!("../web/index.html");
-
 pub(crate) fn serve_forever() -> std::io::Result<()> {
     let port = caps().port;
     let addr = SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, port, 0, 0);

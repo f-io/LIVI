@@ -47,7 +47,7 @@ mod ui;
 #[cfg_attr(not(feature = "net"), allow(dead_code, unused_imports))]
 mod update;
 mod vehicle;
-#[cfg(all(target_os = "linux", feature = "net"))]
+#[cfg(all(any(target_os = "linux", target_os = "android"), feature = "net"))]
 mod web;
 
 pub use app::main;
@@ -74,6 +74,8 @@ pub use update::{Install, Installer};
 #[cfg(in_process)]
 pub use vehicle::api::publish_from_host;
 pub use vehicle::api_cli;
+#[cfg(all(target_os = "android", feature = "net"))]
+pub use web::{WebHost, set_web_host};
 
 pub enum Exit {
     Quit,
@@ -227,7 +229,7 @@ pub async fn run(
         update_asks,
         res.installer.clone(),
     ));
-    #[cfg(all(target_os = "linux", feature = "net"))]
+    #[cfg(all(any(target_os = "linux", target_os = "android"), feature = "net"))]
     tokio::spawn(web::run(core.clone(), paths.helper.web.clone()));
     #[cfg(not(feature = "net"))]
     drop(update_asks);

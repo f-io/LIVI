@@ -29,7 +29,7 @@ use tokio::sync::{Mutex, OnceCell};
 
 use crate::resources::platform_dir;
 use crate::server::Core;
-use crate::update::UpdateAsk;
+use crate::update::{PACKAGE, UpdateAsk};
 
 mod readings;
 
@@ -59,6 +59,7 @@ fn done(message: &str) -> Json<Value> {
 struct Web {
     core: Arc<Core>,
     image: PathBuf,
+    upload: PathBuf,
     sum: OnceCell<String>,
     uploading: Mutex<()>,
     declined: Mutex<Option<Instant>>,
@@ -152,12 +153,19 @@ impl Drop for Partial {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn upload_path(image: &Path) -> PathBuf {
     let mut path = image.as_os_str().to_owned();
     path.push(".upload");
     path.into()
 }
 
+#[cfg(target_os = "android")]
+fn fits(head: &[u8], _arch: &str) -> bool {
+    head.len() >= HEAD && head.starts_with(b"PK\x03\x04")
+}
+
+#[cfg(target_os = "linux")]
 fn fits(head: &[u8], arch: &str) -> bool {
     let machine = match arch {
         "x86_64" => 0x3e,
@@ -202,12 +210,11 @@ async fn wifi(Shared(web): Shared<Arc<Web>>) -> Result<Json<Value>, Fail> {
 }
 
 async fn bluetooth(Shared(web): Shared<Arc<Web>>) -> Result<Json<Value>, Fail> {
-    web.reading(|s| readings::bluetooth(&s.config.bt_adapter))
-        .await
+    web.reading(|s| readings::bluetooth(&s.config)).await
 }
 
 async fn caps() -> Json<Value> {
-    let image = platform_dir().map(|p| format!("-{p}.AppImage"));
+    let image = platform_dir().map(|p| format!("-{p}{PACKAGE}"));
     Json(json!({
         "flash": { "mtd": false, "image": image },
         "led": false,
@@ -274,7 +281,7 @@ async fn upload(
     }
 
     let mut partial = Partial {
-        path: upload_path(&web.image),
+        path: web.upload.clone(),
         done: false,
     };
     let mut out = tokio::fs::File::create(&partial.path)
@@ -300,7 +307,7 @@ async fn upload(
     if !fits(&head, ARCH) {
         return Err(fail(
             StatusCode::BAD_REQUEST,
-            format!("this is no LIVI AppImage for {ARCH}"),
+            format!("this is no LIVI for {}", platform_dir().unwrap_or(ARCH)),
         ));
     }
     if expected
@@ -339,7 +346,7 @@ async fn own_page_only(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-fn router(core: Arc<Core>, image: PathBuf) -> Router {
+fn router(core: Arc<Core>, image: PathBuf, upload_to: PathBuf) -> Router {
     Router::new()
         .route("/", get(page))
         .route("/index.html", get(page))
@@ -367,17 +374,47 @@ fn router(core: Arc<Core>, image: PathBuf) -> Router {
         .with_state(Arc::new(Web {
             core,
             image,
+            upload: upload_to,
             sum: OnceCell::new(),
             uploading: Mutex::new(()),
             declined: Mutex::new(None),
         }))
 }
 
+#[cfg(target_os = "android")]
+pub struct WebHost {
+    pub package: PathBuf,
+    pub upload: PathBuf,
+    pub model: fn() -> String,
+    pub ap: fn() -> Option<readings::Ap>,
+    pub bluetooth_on: fn() -> bool,
+}
+
+#[cfg(target_os = "android")]
+static DEVICE: std::sync::OnceLock<WebHost> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "android")]
+pub fn set_web_host(host: WebHost) {
+    let _ = DEVICE.set(host);
+}
+
+#[cfg(target_os = "android")]
+fn places() -> Option<(PathBuf, PathBuf)> {
+    DEVICE.get().map(|h| (h.package.clone(), h.upload.clone()))
+}
+
+#[cfg(target_os = "linux")]
+fn places() -> Option<(PathBuf, PathBuf)> {
+    let image = std::env::var_os("APPIMAGE").map(PathBuf::from)?;
+    let upload = upload_path(&image);
+    Some((image, upload))
+}
+
 pub async fn run(core: Arc<Core>, socket: PathBuf) {
-    let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from) else {
+    let Some((image, upload)) = places() else {
         return;
     };
-    let _ = std::fs::remove_file(upload_path(&image));
+    let _ = std::fs::remove_file(&upload);
     let _ = std::fs::remove_file(&socket);
     let listener = match UnixListener::bind(&socket) {
         Ok(listener) => listener,
@@ -390,7 +427,7 @@ pub async fn run(core: Arc<Core>, socket: PathBuf) {
         eprintln!("[web] {}: {e}", socket.display());
         return;
     }
-    if let Err(e) = axum::serve(listener, router(core, image)).await {
+    if let Err(e) = axum::serve(listener, router(core, image, upload)).await {
         eprintln!("[web] server stopped: {e}");
     }
 }
@@ -443,7 +480,7 @@ mod tests {
         let uploaded = upload_path(&image);
         let socket = dir.0.join("web.sock");
         let listener = UnixListener::bind(&socket).unwrap();
-        let app = router(core.clone(), image.clone());
+        let app = router(core.clone(), image.clone(), upload_path(&image));
         tokio::spawn(async move { axum::serve(listener, app).await });
 
         let page = ask(&socket, "GET / HTTP/1.1", b"").await;
@@ -498,6 +535,7 @@ mod tests {
         let web = |core: &Arc<Core>| Web {
             core: core.clone(),
             image: dir.0.join("LIVI.AppImage"),
+            upload: dir.0.join("LIVI.AppImage.upload"),
             sum: OnceCell::new(),
             uploading: Mutex::new(()),
             declined: Mutex::new(None),

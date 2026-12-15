@@ -90,7 +90,7 @@ With Share Internet in the Wi-Fi or Ethernet settings, the host's uplink is shar
 
 Android does not support internet over Wi-Fi during wireless Android Auto. This is a limitation set by Google. LIVI shares the internet over Bluetooth instead, which is slow but all we have.
 
-On Linux, LIVI can be updated from a phone on its Wi-Fi at http://livi.local. The page checks for a release or nightly and links the AppImage. Upload the downloaded file there and confirm the installation on the display.
+On Linux and Android, LIVI can be updated from a phone on its Wi-Fi at http://livi.local, or http://livi.local:8080 on Android where port 80 is not available. The page checks for a release or nightly and links the AppImage or APK. Upload the downloaded file there and confirm the installation on the display.
 
 Configure under Settings → General → Connections.
 

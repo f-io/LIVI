@@ -204,7 +204,7 @@ let CAPS = { flash: {}, led: false };
     if (CAPS.flash.image) {
       document.getElementById('sec-flash').hidden = false;
       document.getElementById('flash-slot').textContent = 'file';
-      document.getElementById('flash-name').textContent = 'downloaded AppImage';
+      document.getElementById('flash-name').textContent = 'downloaded ' + CAPS.flash.image.split('.').pop();
     }
     if ((CAPS.flash || {}).mtd) {
       document.getElementById('sec-flash').hidden = false;

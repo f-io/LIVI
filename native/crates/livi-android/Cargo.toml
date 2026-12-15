@@ -23,6 +23,7 @@ livi-ui.workspace = true
 livi-ui-model.workspace = true
 livi-video-player.workspace = true
 livi-video-view.workspace = true
+livi-wifi.workspace = true
 slint = { workspace = true, features = ["backend-android-activity-06"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 

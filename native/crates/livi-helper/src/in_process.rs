@@ -349,7 +349,7 @@ fn serve(start: HelperStart, host: Host) -> Held {
         mirror: start.mirror.clone(),
     };
     #[cfg(target_os = "android")]
-    if dongle_ap && (carplay || airplay.mirror.is_some()) {
+    if dongle_ap {
         tokio::spawn(announce_on_link(
             link.clone(),
             link_net.clone(),
@@ -588,7 +588,10 @@ async fn announce_on_link(
     airplay: crate::wired::Airplay,
     carplay: bool,
 ) {
-    let mut held: Option<(u32, Vec<livi_mdns::responder::Responder>)> = None;
+    use livi_mdns::responder::Responder;
+    use livi_mdns::service::Host;
+
+    let mut held: Option<(u32, Vec<Responder>)> = None;
     loop {
         let on = link
             .is_present()
@@ -601,10 +604,13 @@ async fn announce_on_link(
         if held.as_ref().map(|(scope, _)| *scope) != on.map(|(scope, _)| scope) {
             held = on.map(|(scope, address)| {
                 let wire = crate::wired::Wire::Link(scope);
-                (
-                    scope,
-                    crate::wired::announce(wire, address, &cp, &airplay, carplay),
-                )
+                let mut said = crate::wired::announce(wire, address, &cp, &airplay, carplay);
+                let page = Host::new(crate::web::NAME, livi_link_host::link::ipv4, address);
+                match Responder::on_link(scope, page) {
+                    Ok(page) => said.push(page),
+                    Err(e) => eprintln!("[mdns] {}.local not announced: {e}", crate::web::NAME),
+                }
+                (scope, said)
             });
         }
         tokio::time::sleep(LINK_ANNOUNCE_CHECK).await;

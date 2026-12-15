@@ -2,16 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+#[cfg(target_os = "android")]
+use std::net::IpAddr;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use tokio::net::{TcpListener, TcpStream, UnixStream};
-use tokio::time::{sleep, timeout};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::UnixStream;
+use tokio::time::sleep;
 
-const NAME: &str = "livi";
+pub(crate) const NAME: &str = "livi";
+#[cfg(target_os = "linux")]
 const PORT: u16 = 80;
+#[cfg(target_os = "android")]
+const PORTS: [u16; 2] = [80, 8080];
 const LOOK: Duration = Duration::from_secs(2);
+#[cfg(target_os = "linux")]
 const REFUSED: Duration = Duration::from_secs(30);
 
 pub struct Facing {
@@ -48,7 +55,11 @@ fn facing(page: &Path, phones: fn() -> Option<Facing>) -> Option<Facing> {
     page.exists().then(phones).flatten()
 }
 
+#[cfg(target_os = "linux")]
 async fn serve(page: &Path, phones: fn() -> Option<Facing>) {
+    use tokio::net::TcpListener;
+    use tokio::time::timeout;
+
     let mut refused = false;
     loop {
         let Some(Facing { address, .. }) = facing(page, phones) else {
@@ -80,7 +91,54 @@ async fn serve(page: &Path, phones: fn() -> Option<Facing>) {
     }
 }
 
-async fn pass(mut phone: TcpStream, page: PathBuf) {
+#[cfg(target_os = "android")]
+pub fn phones() -> Option<Facing> {
+    if let Some(ap) = crate::wireless::granted() {
+        let address = livi_helper_stack::net::ipv4_of(&ap.iface)?;
+        return Some(Facing {
+            iface: ap.iface,
+            address,
+        });
+    }
+    livi_link_host::link::ipv4().map(|address| Facing {
+        iface: String::new(),
+        address,
+    })
+}
+
+#[cfg(target_os = "android")]
+fn link_local(facing: &Facing) -> Option<IpAddr> {
+    let address = if facing.iface.is_empty() {
+        livi_link_host::link::address()
+    } else {
+        livi_helper_stack::net::wlan_link_local(&facing.iface)
+    };
+    address?.parse().ok()
+}
+
+#[cfg(target_os = "android")]
+async fn serve(page: &Path, phones: fn() -> Option<Facing>) {
+    let bound = |port| livi_netstack::Listener::bind(port).ok();
+    let Some(listener) = PORTS.into_iter().find_map(bound) else {
+        eprintln!("[web] ports {PORTS:?} are taken");
+        return;
+    };
+    println!("[web] http://{NAME}.local at port {}", listener.port());
+    loop {
+        let Ok((phone, _)) = listener.accept().await else {
+            sleep(LOOK).await;
+            continue;
+        };
+        let Ok(at) = phone.local_addr().map(|a| a.ip().to_canonical()) else {
+            continue;
+        };
+        if facing(page, phones).is_some_and(|f| at == f.address || link_local(&f) == Some(at)) {
+            tokio::spawn(pass(phone, page.to_path_buf()));
+        }
+    }
+}
+
+async fn pass(mut phone: impl AsyncRead + AsyncWrite + Unpin, page: PathBuf) {
     if let Ok(mut core) = UnixStream::connect(page).await {
         let _ = tokio::io::copy_bidirectional(&mut phone, &mut core).await;
     }

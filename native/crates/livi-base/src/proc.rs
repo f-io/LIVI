@@ -83,10 +83,39 @@ fn uptime_text(s: &str) -> String {
     }
 }
 
+#[cfg(not(target_os = "android"))]
+pub fn kernel() -> String {
+    read_trim("/proc/sys/kernel/osrelease")
+}
+
+#[cfg(target_os = "android")]
+pub fn kernel() -> String {
+    rustix::system::uname()
+        .release()
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[cfg(not(target_os = "android"))]
 pub fn uptime() -> String {
     uptime_text(&read_trim("/proc/uptime"))
 }
 
+#[cfg(target_os = "android")]
+pub fn uptime() -> String {
+    uptime_text(&rustix::system::sysinfo().uptime.to_string())
+}
+
+#[cfg(target_os = "android")]
+pub fn load() -> String {
+    const ONE: f64 = 65536.0;
+    rustix::system::sysinfo()
+        .loads
+        .map(|l| format!("{:.2}", l as f64 / ONE))
+        .join(" · ")
+}
+
+#[cfg(not(target_os = "android"))]
 pub fn load() -> String {
     read_trim("/proc/loadavg")
         .split_whitespace()

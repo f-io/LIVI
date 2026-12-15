@@ -30,6 +30,7 @@ pub fn platform_dir() -> Option<&'static str> {
         ("macos", _) => Some("macos-arm64"),
         ("linux", "aarch64") => Some("linux-arm64"),
         ("linux", "x86_64") => Some("linux-x64"),
+        ("android", "aarch64") => Some("android-arm64"),
         _ => None,
     }
 }

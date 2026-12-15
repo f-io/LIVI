@@ -18,7 +18,7 @@ const NIGHTLY_TAG: &str = "nightly";
 const MANIFEST: &str = "nightly.json";
 const USER_AGENT: &str = "LIVI-updater";
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
-const PACKAGE: &str = if cfg!(target_os = "macos") {
+pub const PACKAGE: &str = if cfg!(target_os = "macos") {
     ".dmg"
 } else if cfg!(target_os = "android") {
     ".apk"
@@ -38,7 +38,7 @@ pub struct Installer {
 pub enum UpdateAsk {
     Check,
     Download,
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     Uploaded(PathBuf),
     Install,
     Abort,
@@ -408,7 +408,7 @@ pub async fn run(
                     running = Some(Download { stop: Some(stop) });
                     file = Some(target);
                 }
-                #[cfg(target_os = "linux")]
+                #[cfg(any(target_os = "linux", target_os = "android"))]
                 Some(UpdateAsk::Uploaded(path)) => {
                     if !matches!(state.phase, UpdatePhase::Idle | UpdatePhase::Error) {
                         let _ = tokio::fs::remove_file(path).await;
