@@ -317,6 +317,16 @@ pub enum MirrorKey {
     Pass,
 }
 
+pub fn steers(code: &str, config: &Value) -> bool {
+    match bound_to(config, code) {
+        Some(name) => name != "back" && NAVIGATION.contains(&name.as_str()),
+        None => matches!(
+            code,
+            "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Enter" | "NumpadEnter"
+        ),
+    }
+}
+
 const MEDIA_BINDINGS: [&str; 5] = ["playPause", "play", "pause", "next", "prev"];
 
 pub fn mirror_key(code: &str, config: &Value, shown: bool) -> MirrorKey {
@@ -325,12 +335,7 @@ pub fn mirror_key(code: &str, config: &Value, shown: bool) -> MirrorKey {
     if media || code == or(b("cycleSession"), "KeyS") {
         return MirrorKey::Pass;
     }
-    let bound = |name: &str| !b(name).is_empty() && code == b(name);
-    let leave = always_back(code)
-        || code == "Enter"
-        || code == "NumpadEnter"
-        || bound("back")
-        || bound("selectDown");
+    let leave = always_back(code) || (!b("back").is_empty() && code == b("back"));
     if shown && leave {
         MirrorKey::Leave
     } else {
@@ -385,6 +390,19 @@ mod tests {
         assert_eq!(mirror_key("Backspace", &config(), true), MirrorKey::Leave);
         assert_eq!(mirror_key("ArrowLeft", &config(), true), MirrorKey::Show);
         assert_eq!(mirror_key("KeyS", &config(), true), MirrorKey::Pass);
+    }
+
+    #[test]
+    fn arrows_knob_and_enter_steer_unless_bound_to_something_else() {
+        let config = json!({ "bindings": {
+            "knobLeft": "KeyQ", "back": "Backspace", "playPause": "KeyP", "next": "ArrowRight"
+        } });
+        for code in ["ArrowLeft", "ArrowUp", "Enter", "NumpadEnter", "KeyQ"] {
+            assert!(steers(code, &config), "{code}");
+        }
+        for code in ["ArrowRight", "Backspace", "KeyP", "KeyX"] {
+            assert!(!steers(code, &config), "{code}");
+        }
     }
 
     #[test]

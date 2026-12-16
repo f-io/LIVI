@@ -11,7 +11,7 @@ use livi_core_proto::input::Input;
 use livi_core_proto::message::{Action, MediaControl};
 use livi_ui_model::keys::{
     Context, Focused, HELD_GAP, MirrorKey, Outcome, Zone, bound_to, code_for, decide, held_factor,
-    released, resolve,
+    released, resolve, steers,
 };
 use livi_ui_model::media::{Pressed, pressed};
 #[cfg(winit)]
@@ -23,7 +23,7 @@ use crate::{
     PhoneState, RowKind, ScreenKind, SettingsState,
 };
 
-const SEEK_STEP_MS: f32 = 15_000.0;
+pub(crate) const SEEK_STEP_MS: f32 = 15_000.0;
 const LEVEL_STEP: f32 = 0.01;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -538,6 +538,9 @@ pub fn key(
         crate::media_ui::act(ui, client, which, control);
         return true;
     }
+    if down && video_steered(ui, code, &config, repeat) {
+        return true;
+    }
     if down && crate::video_ui::mirror_on_screen(ui) {
         match livi_ui_model::keys::mirror_key(code, &config, ui.get_mirror_shown()) {
             MirrorKey::Leave => {
@@ -572,6 +575,9 @@ pub fn from_core(ui: &AppWindow, client: &Client, name: &str) {
     if crate::settings_ui::capturing() {
         return;
     }
+    if video_steered(ui, &code, &config, false) {
+        return;
+    }
     KEY_REPEAT.set(false);
     let outcome = decide(&code, context(ui, false), &config);
     if matches!(outcome, Outcome::ToCore(_)) {
@@ -580,6 +586,14 @@ pub fn from_core(ui: &AppWindow, client: &Client, name: &str) {
     if !apply(ui, client, &code, outcome) {
         type_key(ui, &code);
     }
+}
+
+fn video_steered(ui: &AppWindow, code: &str, config: &serde_json::Value, repeat: bool) -> bool {
+    let steered = crate::video_ui::controls_on_screen(ui) && steers(code, config);
+    if steered {
+        crate::video_ui::steer(ui, code, config, repeat);
+    }
+    steered
 }
 
 fn unbound_media(code: &str) -> Option<(Pressed, MediaControl)> {
@@ -628,6 +642,7 @@ fn pressed_as(code: &str, typed: Option<&str>, down: bool, config: &serde_json::
 }
 
 pub fn touched(ui: &AppWindow) {
+    crate::video_ui::unfocus(ui);
     let f = ui.global::<Focus>();
     if !f.get_editing() {
         f.set_zone(FocusZone::None);

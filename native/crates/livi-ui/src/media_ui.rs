@@ -794,6 +794,9 @@ fn flash(ui: &AppWindow, which: Pressed) {
 
 pub fn pressed_feedback(ui: &AppWindow, which: Pressed) {
     flash(ui, which);
+    if which == Pressed::Play && crate::video_ui::controls_on_screen(ui) {
+        crate::video_ui::wake_mirror(ui);
+    }
     let now = Instant::now();
     LIVE.with_borrow_mut(|l| match which {
         Pressed::Play

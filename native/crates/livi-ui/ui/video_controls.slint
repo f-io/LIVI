@@ -4,6 +4,7 @@
 
 import { RoundButton } from "media_parts.slint";
 import { Progress } from "media.slint";
+import { Focus } from "focus.slint";
 import { Theme } from "theme.slint";
 
 export component VideoHeld inherits Rectangle {
@@ -79,6 +80,7 @@ export component VideoControls inherits Rectangle {
         RoundButton {
             x: root.margin;
             y: root.margin;
+            focused: Focus.video == 0;
             enabled: root.shown;
             size: root.small;
             icon-size: round(root.small * 0.46 / 1px) * 1px;
@@ -89,6 +91,7 @@ export component VideoControls inherits Rectangle {
         RoundButton {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
+            focused: Focus.video == 1;
             enabled: root.shown;
             size: root.big;
             icon-size: round(root.big * 0.46 / 1px) * 1px;
@@ -103,6 +106,7 @@ export component VideoControls inherits Rectangle {
             x: root.margin;
             y: parent.height - root.margin - self.height;
             width: parent.width - 2 * root.margin;
+            focused: Focus.video == 2;
             can-seek: root.shown && root.can-seek;
             progress: clamp(root.elapsed-ms / root.total-ms, 0, 1);
             elapsed-ms: root.elapsed-ms;

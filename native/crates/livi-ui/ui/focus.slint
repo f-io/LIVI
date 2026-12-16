@@ -10,6 +10,7 @@ export global Focus {
     in-out property <int> main-index;
     in-out property <bool> editing;
     in-out property <bool> media-art;
+    in-out property <int> video: -1;
 
     public pure function main(i: int) -> bool {
         return zone == FocusZone.main && main-index == i;
