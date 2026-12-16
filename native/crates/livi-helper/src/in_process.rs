@@ -687,6 +687,7 @@ fn serve_shared(
         wifi_iface: String::new(),
         events: pairing.events(),
         set_playback_status: Box::new(|_| {}),
+        set_track: Box::new(|_| {}),
         deauth_dongle: dongle_ap.then_some(livi_link_host::ap::deauth as fn() -> Option<usize>),
         bluetooth,
         pairing,

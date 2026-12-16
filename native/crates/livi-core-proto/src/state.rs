@@ -450,6 +450,8 @@ pub struct System {
     #[serde(default)]
     pub wifi_client: WifiClient,
     #[serde(default)]
+    pub bluetooth: Bluetooth,
+    #[serde(default)]
     pub ap_peers: Vec<WifiPeer>,
     #[serde(default)]
     pub interfaces: Vec<NetInterface>,
@@ -481,6 +483,28 @@ pub struct WifiClient {
     pub failed: Option<String>,
     pub networks: Vec<WifiNetwork>,
     pub link: Option<ClientLink>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Bluetooth {
+    pub scanning: bool,
+    pub busy: Option<String>,
+    pub pin: Option<String>,
+    pub code: Option<String>,
+    pub failed: Option<String>,
+    pub error: Option<String>,
+    pub devices: Vec<BtDevice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BtDevice {
+    pub mac: String,
+    pub name: String,
+    pub paired: bool,
+    pub connected: bool,
+    pub class: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

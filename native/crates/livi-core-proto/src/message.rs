@@ -153,6 +153,22 @@ pub enum Action {
     WifiForget {
         ssid: String,
     },
+    BtScan,
+    BtPair {
+        mac: String,
+    },
+    BtConnect {
+        mac: String,
+    },
+    BtDisconnect {
+        mac: String,
+    },
+    BtForget {
+        mac: String,
+    },
+    BtPin {
+        pin: String,
+    },
     #[serde(rename_all = "camelCase")]
     DabPlay {
         service_id: u32,

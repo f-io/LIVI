@@ -316,7 +316,9 @@ extern "C" fn on_change(
     for address in addresses {
         let event = if address.selector == DEVICES.selector {
             watcher.listen_to_outputs();
-            OutputEvent::New
+            OutputEvent::Listed
+        } else if address.selector == DEFAULT_OUTPUT.selector {
+            OutputEvent::Switched
         } else {
             OutputEvent::Changed
         };

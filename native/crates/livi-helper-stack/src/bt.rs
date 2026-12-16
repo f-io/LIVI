@@ -5,13 +5,14 @@
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 
-use livi_core_proto::aa_events::{AaHelperEvent, RemoteCommand};
+use livi_core_proto::aa_events::{AaHelperEvent, RemoteCommand, Track};
 use tokio::sync::{mpsc, watch};
 use zbus::Connection;
 use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 use crate::BtError;
 use crate::pairing::Pairing;
+use crate::shared_sock::trust;
 
 pub use crate::bluetoothd::Wireless;
 
@@ -131,6 +132,19 @@ impl Agent {
             )))
         }
     }
+
+    async fn pin(&self, device: &ObjectPath<'_>) -> Option<zbus::fdo::Result<String>> {
+        let mac = mac_from_device_path(device.as_str());
+        if !self.pairing.dials(&mac) {
+            return None;
+        }
+        Some(
+            self.pairing
+                .pin(&mac)
+                .await
+                .ok_or_else(|| zbus::fdo::Error::AccessDenied(format!("no PIN for {mac}"))),
+        )
+    }
 }
 
 #[zbus::interface(name = "org.bluez.Agent1")]
@@ -144,6 +158,9 @@ impl Agent {
         device: ObjectPath<'_>,
         #[zbus(connection)] conn: &Connection,
     ) -> zbus::fdo::Result<String> {
+        if let Some(pin) = self.pin(&device).await {
+            return pin;
+        }
         self.ask(conn, &device, None).await?;
         Ok("0000".into())
     }
@@ -152,11 +169,22 @@ impl Agent {
         device: ObjectPath<'_>,
         #[zbus(connection)] conn: &Connection,
     ) -> zbus::fdo::Result<u32> {
+        if let Some(pin) = self.pin(&device).await {
+            return pin?
+                .parse()
+                .map_err(|_| zbus::fdo::Error::AccessDenied("the PIN is no number".into()));
+        }
         self.ask(conn, &device, None).await?;
         Ok(0)
     }
-    fn display_passkey(&self, _device: ObjectPath<'_>, _passkey: u32, _entered: u16) {}
-    fn display_pin_code(&self, _device: ObjectPath<'_>, _pincode: String) {}
+    fn display_passkey(&self, device: ObjectPath<'_>, passkey: u32, _entered: u16) {
+        let mac = mac_from_device_path(device.as_str());
+        self.pairing.show(&mac, format!("{passkey:06}"));
+    }
+    fn display_pin_code(&self, device: ObjectPath<'_>, pincode: String) {
+        self.pairing
+            .show(&mac_from_device_path(device.as_str()), pincode);
+    }
     async fn request_confirmation(
         &self,
         device: ObjectPath<'_>,
@@ -170,6 +198,9 @@ impl Agent {
         device: ObjectPath<'_>,
         #[zbus(connection)] conn: &Connection,
     ) -> zbus::fdo::Result<()> {
+        if self.pairing.dials(&mac_from_device_path(device.as_str())) {
+            return Ok(());
+        }
         self.ask(conn, &device, None).await
     }
     fn cancel(&self) {}
@@ -543,21 +574,6 @@ async fn set_prop_within(
     }
 }
 
-async fn trust(conn: &Connection, device: &str) {
-    let set = conn
-        .call_method(
-            Some("org.bluez"),
-            device,
-            Some("org.freedesktop.DBus.Properties"),
-            "Set",
-            &("org.bluez.Device1", "Trusted", Variant::from(true)),
-        )
-        .await;
-    if let Err(e) = set {
-        println!("[bt] {device}: not marked trusted: {e}");
-    }
-}
-
 fn busy(e: &zbus::Error) -> bool {
     match e {
         zbus::Error::MethodError(name, message, _) => {
@@ -783,12 +799,14 @@ impl MprisRoot {
 pub struct MprisPlayer {
     events: crate::livi_sock::Broadcaster,
     status: std::sync::Arc<std::sync::Mutex<String>>,
+    track: std::sync::Arc<std::sync::Mutex<Track>>,
 }
 
 #[derive(Clone)]
 pub struct MediaPlayerHandle {
     conn: Connection,
     status: std::sync::Arc<std::sync::Mutex<String>>,
+    track: std::sync::Arc<std::sync::Mutex<Track>>,
 }
 
 impl MediaPlayerHandle {
@@ -811,6 +829,22 @@ impl MediaPlayerHandle {
                 .get()
                 .await
                 .playback_status_changed(iface.signal_emitter())
+                .await;
+        }
+    }
+
+    pub async fn set_track(&self, track: Track) {
+        *self.track.lock().unwrap() = track;
+        if let Ok(iface) = self
+            .conn
+            .object_server()
+            .interface::<_, MprisPlayer>(PLAYER_PATH)
+            .await
+        {
+            let _ = iface
+                .get()
+                .await
+                .metadata_changed(iface.signal_emitter())
                 .await;
         }
     }
@@ -875,7 +909,15 @@ impl MprisPlayer {
 
     #[zbus(property, name = "Metadata")]
     fn metadata(&self) -> HashMap<String, OwnedVariant> {
-        HashMap::new()
+        let track = self.track.lock().unwrap().clone();
+        [
+            ("xesam:title", Variant::from(track.title)),
+            ("xesam:artist", Variant::from(vec![track.artist])),
+            ("xesam:album", Variant::from(track.album)),
+        ]
+        .into_iter()
+        .filter_map(|(key, value)| Some((key.to_string(), value.try_to_owned().ok()?)))
+        .collect()
     }
 
     #[zbus(property, name = "Volume")]
@@ -935,6 +977,7 @@ pub async fn start_media_player(
     events: crate::livi_sock::Broadcaster,
 ) -> Result<MediaPlayerHandle, BtError> {
     let status = std::sync::Arc::new(std::sync::Mutex::new("Playing".to_string()));
+    let track = std::sync::Arc::<std::sync::Mutex<Track>>::default();
     conn.object_server().at(PLAYER_PATH, MprisRoot).await?;
     conn.object_server()
         .at(
@@ -942,6 +985,7 @@ pub async fn start_media_player(
             MprisPlayer {
                 events,
                 status: status.clone(),
+                track: track.clone(),
             },
         )
         .await?;
@@ -975,6 +1019,7 @@ pub async fn start_media_player(
     Ok(MediaPlayerHandle {
         conn: conn.clone(),
         status,
+        track,
     })
 }
 

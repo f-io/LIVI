@@ -34,6 +34,8 @@ pub mod wifi_ap;
 pub mod wifi_client;
 
 #[cfg(all(target_os = "linux", feature = "bluez"))]
+pub mod avrcp_keys;
+#[cfg(all(target_os = "linux", feature = "bluez"))]
 pub mod bt;
 #[cfg(all(target_os = "linux", feature = "bluez"))]
 pub mod lost_bond;

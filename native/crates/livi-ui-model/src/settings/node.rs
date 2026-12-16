@@ -53,6 +53,7 @@ pub enum Condition {
     DisplaysSettable,
     DisplaysNotSettable,
     MfiOnBoard,
+    NoHostBluetooth,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,6 +115,7 @@ pub enum CustomPage {
     About,
     ApiToken,
     AudioInfo,
+    BtDevices,
     CarReadings,
     ColorCalibration,
     ContrastGammaCalibration,

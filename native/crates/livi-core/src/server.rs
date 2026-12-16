@@ -32,6 +32,7 @@ use crate::local::FilesAsk;
 use crate::media::Activity;
 use crate::projection::{UiCommand, UiSenders};
 use crate::radio::{Band, RadioAsk, Station};
+use crate::system::bluetooth;
 use crate::update::UpdateAsk;
 
 /// Sliders send every 100 ms, each NOR flash save takes longer and wears it.
@@ -111,6 +112,10 @@ impl Core {
             jwt_dir: PathBuf::new(),
             shared: Shared::new(PathBuf::new()),
         }
+    }
+
+    pub fn link_speed_viewers(&self) -> watch::Receiver<usize> {
+        self.asks.link_speed_viewers.subscribe()
     }
 
     pub fn ap_ready(&self) -> &watch::Sender<bool> {
@@ -217,6 +222,16 @@ impl Core {
             .get()
             .and_then(|asks| asks.send(ask).ok())
             .ok_or_else(|| "the Wi-Fi client is not available".to_string())
+    }
+
+    fn bluetooth(&self, mac: String, what: bluetooth::Do) -> Result<(), String> {
+        tokio::spawn(bluetooth::act(
+            self.hub.clone(),
+            self.shared.clone(),
+            mac,
+            what,
+        ));
+        Ok(())
     }
 
     fn ask_radio(&self, ask: RadioAsk) -> Result<(), String> {
@@ -494,6 +509,37 @@ impl Core {
             }
             Action::ConnectDevice { id } => {
                 tokio::spawn(self.shared.clone().connect_paired(id));
+                Ok(())
+            }
+            Action::BtScan => {
+                tokio::spawn(bluetooth::scan(self.hub.clone(), self.shared.clone()));
+                Ok(())
+            }
+            Action::BtPair { mac } => self.bluetooth(mac, bluetooth::Do::Pair),
+            Action::BtConnect { mac } => self.bluetooth(mac, bluetooth::Do::Connect),
+            Action::BtDisconnect { mac } => self.bluetooth(mac, bluetooth::Do::Disconnect),
+            Action::BtPin { pin } => {
+                self.hub.update(|s| s.system.bluetooth.pin = None);
+                tokio::spawn(bluetooth::enter_pin(self.shared.clone(), pin));
+                Ok(())
+            }
+            Action::BtForget { mac } => {
+                let known = self
+                    .hub
+                    .watch()
+                    .borrow()
+                    .devices
+                    .iter()
+                    .any(|d| d.id.eq_ignore_ascii_case(&mac));
+                if known {
+                    let _ = self.asks.commands.send(UiCommand::ForgetDevice(mac));
+                } else {
+                    tokio::spawn(bluetooth::forget(
+                        self.hub.clone(),
+                        self.shared.clone(),
+                        mac,
+                    ));
+                }
                 Ok(())
             }
             Action::AnswerPairing { id, accept } => {

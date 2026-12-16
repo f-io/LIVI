@@ -156,7 +156,9 @@ impl Projection {
             AaHelperEvent::Input { .. }
             | AaHelperEvent::AaSession { .. }
             | AaHelperEvent::Pairing { .. }
-            | AaHelperEvent::PairingDone { .. } => {}
+            | AaHelperEvent::PairingDone { .. }
+            | AaHelperEvent::PairingPin { .. }
+            | AaHelperEvent::PairingCode { .. } => {}
         }
     }
 

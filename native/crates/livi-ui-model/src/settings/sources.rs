@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+use livi_core_proto::helper::MODULE;
 use serde_json::Value;
 
 use crate::settings::node::{Condition, OptionSource, Radio, Screen, UnitSource};
@@ -48,6 +49,12 @@ pub fn holds(when: Condition, state: &Value) -> bool {
         Condition::DisplaysSettable => system["displaysSettable"].as_bool() == Some(true),
         Condition::DisplaysNotSettable => system["displaysSettable"].as_bool() != Some(true),
         Condition::MfiOnBoard => system["mfiOnBoard"].as_bool() == Some(true),
+        Condition::NoHostBluetooth => {
+            cfg!(not(target_os = "linux"))
+                || state["config"]["btAdapter"]
+                    .as_str()
+                    .is_some_and(|a| a == DONGLE_LINK || a == MODULE)
+        }
     }
 }
 

@@ -275,6 +275,48 @@ fn wifi_client() -> Node {
     .hidden(Condition::NotLinux)
 }
 
+fn bluetooth() -> Node {
+    Node::route(
+        "bluetooth",
+        Label::new("settings.bluetooth", "Bluetooth"),
+        vec![
+            Node::select(
+                Label::new("settings.btAdapter", "Bluetooth Interface"),
+                "btAdapter",
+                vec![],
+            )
+            .icon("btInterface")
+            .display_value()
+            .options_from(OptionSource::BtAdapters)
+            .on_pick(OnPick::SwitchDongleOn(Radio::Bt))
+            .page(Label::new("settings.btAdapter", "Bluetooth Interface")),
+            Node::checkbox(
+                Label::new("settings.pairingEnabled", "Allow Pairing"),
+                "pairingEnabled",
+            )
+            .icon("btInterface"),
+            Node::route(
+                "devices",
+                Label::new("settings.devices", "Devices"),
+                vec![
+                    Node::custom(
+                        Label::new("settings.devices", "Devices"),
+                        "bluetoothDevices",
+                        CustomPage::BtDevices,
+                    ),
+                    Node::text(Label::new("settings.btPin", "PIN"), custom::bluetooth::PIN)
+                        .length(Some(1), Some(custom::bluetooth::PIN_MAX))
+                        .hidden(Condition::Never)
+                        .page(Label::new("settings.btPin", "PIN")),
+                ],
+            )
+            .icon("devices")
+            .hidden(Condition::NoHostBluetooth),
+        ],
+    )
+    .icon("btInterface")
+}
+
 fn connections() -> Node {
     Node::route(
         "connections",
@@ -419,24 +461,10 @@ fn connections() -> Node {
                     .at_path(custom::wifi::ETHERNET_LINK)
                     .display_value()
                     .hidden(Condition::NotLinux),
+                    bluetooth(),
                 ],
             )
             .icon("network"),
-            Node::select(
-                Label::new("settings.btAdapter", "Bluetooth Interface"),
-                "btAdapter",
-                vec![],
-            )
-            .icon("btInterface")
-            .display_value()
-            .options_from(OptionSource::BtAdapters)
-            .on_pick(OnPick::SwitchDongleOn(Radio::Bt))
-            .page(Label::new("settings.btAdapter", "Bluetooth Interface")),
-            Node::checkbox(
-                Label::new("settings.pairingEnabled", "Allow Pairing"),
-                "pairingEnabled",
-            )
-            .icon("btInterface"),
             Node::checkbox(
                 Label::new("settings.wirelessAaEnabled", "Wireless Android Auto"),
                 "wirelessAaEnabled",

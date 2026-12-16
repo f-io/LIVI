@@ -4,6 +4,7 @@
 
 #[cfg(target_os = "linux")]
 pub mod backlight;
+pub mod bluetooth;
 pub mod child;
 pub mod gvfs_guard;
 pub mod host;

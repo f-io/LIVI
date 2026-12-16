@@ -748,6 +748,9 @@ impl Settings {
         if node.path == custom::wifi::PASSWORD {
             return custom::wifi::join(state, text);
         }
+        if node.path == custom::bluetooth::PIN {
+            return custom::bluetooth::enter(text);
+        }
         match &node.kind {
             Kind::Text {
                 min_len,

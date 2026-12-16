@@ -5,13 +5,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use livi_core_proto::aa_events::{AaHelperEvent, RemoteCommand};
+use livi_core_proto::aa_events::{AaHelperEvent, RemoteCommand, Track};
 use livi_core_proto::config::Config;
 use livi_core_proto::helper::HelperSockets;
 use livi_core_proto::message::MediaControl;
-use livi_core_proto::state::{Front, PerScreen, Protocol, Screen, State};
+use livi_core_proto::state::{Front, NowPlaying, PerScreen, Player, Protocol, Screen, State};
 use livi_cp::helper_sock::HelperSock;
 use livi_cp::net::Listener;
 use livi_cp::pairings::Pairings;
@@ -22,11 +22,13 @@ use tokio::process::Child;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 use crate::audio::spectrum;
+use crate::cd::CdAsk;
 use crate::devices::{Devices, Shared};
 use crate::files::paths::Paths;
 use crate::helper::{self, Helper, HelperSupervisor, Spec};
 use crate::hub::Hub;
-use crate::media::Activity;
+use crate::local::FilesAsk;
+use crate::media::{Activity, Router};
 use crate::projection::android_auto::{self, GstAaMedia};
 use crate::projection::carplay::{ConfigSource, GstMedia};
 use crate::projection::{Drivers, Projection, UiAsks, UiCommand};
@@ -36,6 +38,8 @@ use livi_aa_stack::helper_sock::AaHelperSock;
 use livi_media::compositor::{self, CompositorControl, Ui, backdrop_hex};
 use livi_media::output::{Launch, Output, OutputBackend, OutputEvent, Process};
 use livi_media::planes::{ClusterPlanes, MainPlane, VideoPlane, crop_for};
+
+const SEEK_STEP_MS: f64 = 15_000.0;
 
 const HELPER_RESTART_DELAY: Duration = Duration::from_secs(2);
 const HELPER_MAX_RESTARTS: u32 = 5;
@@ -537,7 +541,14 @@ impl CarPlay {
         tokio::spawn(crate::projection::cp_radio::run(hub.clone(), cp.clone()));
         let wants = *asks.wants.borrow();
         let shared = Shared::new(&self.sockets.shared);
-        tokio::spawn(remote_input(shared.clone(), asks.commands_back.clone()));
+        let remote = Remote {
+            router: asks.router.clone(),
+            commands: asks.commands_back.clone(),
+            cd: asks.cd_from_phone.clone(),
+            files: asks.files_from_phone.clone(),
+        };
+        tokio::spawn(remote_input(shared.clone(), hub.watch(), remote));
+        tokio::spawn(report_playback(shared.clone(), hub.watch()));
         tokio::spawn(crate::pairing::run(shared.clone(), hub.clone()));
         let devices = Devices::new(
             &self.user_data.join("devices.json"),
@@ -593,9 +604,88 @@ impl CarPlay {
     }
 }
 
-async fn remote_input(shared: Shared, commands: mpsc::UnboundedSender<UiCommand>) {
+struct Remote {
+    router: Arc<Router>,
+    commands: mpsc::UnboundedSender<UiCommand>,
+    cd: mpsc::UnboundedSender<CdAsk>,
+    files: mpsc::UnboundedSender<FilesAsk>,
+}
+
+impl Remote {
+    fn media(&self, control: MediaControl, state: &State) {
+        if !self.router.media(control, state, true) {
+            let _ = self.commands.send(UiCommand::Media(control));
+        }
+    }
+
+    fn seek(&self, ms: u32, player: Option<Player>) {
+        let _ = match player {
+            Some(Player::Cd) => self.cd.send(CdAsk::Seek(ms)).is_ok(),
+            Some(Player::Files) => self.files.send(FilesAsk::Seek(ms)).is_ok(),
+            _ => self.commands.send(UiCommand::Seek(ms)).is_ok(),
+        };
+    }
+}
+
+struct Position {
+    told: Option<f64>,
+    playing: bool,
+    ms: f64,
+    since: Instant,
+}
+
+impl Position {
+    fn new(now: &NowPlaying, at: Instant) -> Self {
+        Self {
+            told: now.elapsed_ms,
+            playing: now.playing == Some(true),
+            ms: now.elapsed_ms.unwrap_or(0.0),
+            since: at,
+        }
+    }
+
+    fn at(&self, at: Instant) -> f64 {
+        let run = if self.playing {
+            (at - self.since).as_secs_f64() * 1000.0
+        } else {
+            0.0
+        };
+        self.ms + run
+    }
+
+    fn follow(&mut self, now: &NowPlaying, at: Instant) {
+        if now.elapsed_ms != self.told {
+            *self = Self::new(now, at);
+        } else if self.playing != (now.playing == Some(true)) {
+            self.ms = self.at(at);
+            self.since = at;
+            self.playing = !self.playing;
+        }
+    }
+
+    fn step(&mut self, by: f64, now: &NowPlaying, at: Instant) -> Option<u32> {
+        let total = now.duration_ms.filter(|d| now.can.seek && *d > 0.0)?;
+        self.ms = (self.at(at) + by).clamp(0.0, total);
+        self.since = at;
+        Some(self.ms.round() as u32)
+    }
+}
+
+async fn remote_input(shared: Shared, mut state: watch::Receiver<State>, remote: Remote) {
     let mut feed = shared.subscribe();
-    while let Some(item) = feed.recv().await {
+    let mut position = Position::new(&state.borrow().now_playing, Instant::now());
+    loop {
+        let item = tokio::select! {
+            item = feed.recv() => item,
+            changed = state.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                position.follow(&state.borrow_and_update().now_playing, Instant::now());
+                continue;
+            }
+        };
+        let Some(item) = item else { return };
         let Feed::Event(event) = item else { continue };
         let command = match serde_json::from_value::<AaHelperEvent>(event) {
             Ok(AaHelperEvent::Input { command }) => command,
@@ -605,24 +695,77 @@ async fn remote_input(shared: Shared, commands: mpsc::UnboundedSender<UiCommand>
                 continue;
             }
         };
-        match media_control(command) {
-            Some(control) => {
-                println!("[core] remote input {command:?}");
-                let _ = commands.send(UiCommand::Media(control));
-            }
-            None => println!("[core] remote input {command:?} has no phone counterpart"),
+        println!("[core] remote input {command:?}");
+        let state = state.borrow();
+        let now = &state.now_playing;
+        match remote_ask(command) {
+            RemoteAsk::Media(control) => remote.media(control, &state),
+            RemoteAsk::Step(by) => match position.step(by, now, Instant::now()) {
+                Some(ms) => remote.seek(ms, now.player),
+                None => println!("[core] the source can not seek"),
+            },
         }
     }
 }
 
-fn media_control(command: RemoteCommand) -> Option<MediaControl> {
+async fn report_playback(shared: Shared, mut state: watch::Receiver<State>) {
+    let mut feed = shared.subscribe();
+    let mut told = None;
+    let mut shown = None;
+    loop {
+        tokio::select! {
+            item = feed.recv() => match item {
+                Some(Feed::Connected) => (told, shown) = (None, None),
+                Some(Feed::Event(_)) => continue,
+                None => return,
+            },
+            changed = state.changed() => if changed.is_err() { return },
+        }
+        let (playing, track) = {
+            let now = &state.borrow_and_update().now_playing;
+            (now.playing, track_of(now))
+        };
+        let mut lines = Vec::new();
+        if shown.as_ref() != Some(&track) {
+            let json = serde_json::to_string(&track).unwrap_or_default();
+            lines.push(format!("track {json}"));
+            shown = Some(track);
+        }
+        if let Some(on) = playing.filter(|_| playing != told) {
+            let status = if on { "playing" } else { "paused" };
+            lines.push(format!("playback-status {status}"));
+            told = playing;
+        }
+        for line in lines {
+            let _ = shared.request(line, Duration::from_secs(2)).await;
+        }
+    }
+}
+
+fn track_of(now: &NowPlaying) -> Track {
+    let text = |field: &Option<String>| field.clone().unwrap_or_default();
+    Track {
+        title: text(&now.title),
+        artist: text(&now.artist),
+        album: text(&now.album),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum RemoteAsk {
+    Media(MediaControl),
+    Step(f64),
+}
+
+fn remote_ask(command: RemoteCommand) -> RemoteAsk {
     match command {
-        RemoteCommand::Play => Some(MediaControl::Play),
-        RemoteCommand::Pause => Some(MediaControl::Pause),
-        RemoteCommand::PlayPause => Some(MediaControl::PlayPause),
-        RemoteCommand::Next => Some(MediaControl::Next),
-        RemoteCommand::Previous => Some(MediaControl::Prev),
-        RemoteCommand::Stop | RemoteCommand::FastForward | RemoteCommand::Rewind => None,
+        RemoteCommand::Play => RemoteAsk::Media(MediaControl::Play),
+        RemoteCommand::Pause | RemoteCommand::Stop => RemoteAsk::Media(MediaControl::Pause),
+        RemoteCommand::PlayPause => RemoteAsk::Media(MediaControl::PlayPause),
+        RemoteCommand::Next => RemoteAsk::Media(MediaControl::Next),
+        RemoteCommand::Previous => RemoteAsk::Media(MediaControl::Prev),
+        RemoteCommand::FastForward => RemoteAsk::Step(SEEK_STEP_MS),
+        RemoteCommand::Rewind => RemoteAsk::Step(-SEEK_STEP_MS),
     }
 }
 
@@ -1017,9 +1160,12 @@ fn place_carplay(plane: &MainPlane, cfg: &Config) {
 mod tests {
     use super::*;
     use crate::files::config_file::defaults;
+    use crate::files::config_file::tests::TempDir;
+    use crate::vehicle::api::tests::state;
+    use livi_core_proto::state::MediaCaps;
 
     #[tokio::test]
-    async fn a_bluetooth_remote_reaches_the_phone_in_front() {
+    async fn a_bluetooth_remote_reaches_what_plays() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
         let dir = std::env::temp_dir().join(format!("livi-remote-{}", std::process::id()));
@@ -1028,7 +1174,18 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let listener = tokio::net::UnixListener::bind(&path).unwrap();
         let (tx, mut rx) = mpsc::unbounded_channel();
-        tokio::spawn(remote_input(Shared::new(&path), tx));
+        let (cd, mut disc) = mpsc::unbounded_channel();
+        let (files, _) = mpsc::unbounded_channel();
+        let remote = Remote {
+            router: Arc::default(),
+            commands: tx,
+            cd,
+            files,
+        };
+        let mut start = state(defaults(), Default::default());
+        start.now_playing = song();
+        let (state, seen) = watch::channel(start);
+        tokio::spawn(remote_input(Shared::new(&path), seen, remote));
         let (mut sock, _) = listener.accept().await.unwrap();
         let mut asked = [0u8; 10];
         sock.read_exact(&mut asked).await.unwrap();
@@ -1037,16 +1194,100 @@ mod tests {
             b"{\"event\":\"input\",\"command\":\"previous\"}\n\
               {\"event\":\"input\",\"command\":\"rewind\"}\n\
               {\"event\":\"input\",\"command\":\"eject\"}\n\
+              {\"event\":\"input\",\"command\":\"stop\"}\n\
               {\"event\":\"input\",\"command\":\"playPause\"}\n",
         )
         .await
         .unwrap();
         assert_eq!(rx.recv().await, Some(UiCommand::Media(MediaControl::Prev)));
+        assert_eq!(rx.recv().await, Some(UiCommand::Seek(45_000)));
+        assert_eq!(rx.recv().await, Some(UiCommand::Media(MediaControl::Pause)));
         assert_eq!(
             rx.recv().await,
             Some(UiCommand::Media(MediaControl::PlayPause))
         );
+        state.send_modify(|s| s.now_playing.player = Some(Player::Cd));
+        sock.write_all(b"{\"event\":\"input\",\"command\":\"fastForward\"}\n")
+            .await
+            .unwrap();
+        assert!(matches!(disc.recv().await, Some(CdAsk::Seek(60_000))));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn song() -> NowPlaying {
+        NowPlaying {
+            elapsed_ms: Some(60_000.0),
+            duration_ms: Some(100_000.0),
+            playing: Some(false),
+            can: MediaCaps::ALL,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_step_goes_on_from_where_the_song_is_now() {
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        let mut now = NowPlaying {
+            playing: Some(true),
+            ..song()
+        };
+        let mut p = Position::new(&now, start);
+        assert_eq!(p.step(15_000.0, &now, at(5)), Some(80_000));
+        assert_eq!(p.step(15_000.0, &now, at(6)), Some(96_000));
+        assert_eq!(p.step(15_000.0, &now, at(6)), Some(100_000));
+        now.elapsed_ms = Some(10_000.0);
+        p.follow(&now, at(7));
+        now.playing = Some(false);
+        p.follow(&now, at(9));
+        assert_eq!(p.step(-15_000.0, &now, at(20)), Some(0));
+        now.can.seek = false;
+        assert_eq!(p.step(15_000.0, &now, at(20)), None);
+    }
+
+    #[tokio::test]
+    async fn a_car_hears_each_change_once_and_again_after_a_reconnect() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        async fn line(listener: &tokio::net::UnixListener) -> (String, tokio::net::UnixStream) {
+            let mut sock = BufReader::new(listener.accept().await.unwrap().0);
+            let mut line = String::new();
+            sock.read_line(&mut line).await.unwrap();
+            (line.trim_end().to_string(), sock.into_inner())
+        }
+
+        async fn told(listener: &tokio::net::UnixListener) -> String {
+            let (line, mut sock) = line(listener).await;
+            sock.write_all(b"{\"ok\":true}\n").await.unwrap();
+            line
+        }
+
+        let dir = TempDir::new();
+        let path = dir.0.join("shared.sock");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let (state, seen) = watch::channel(state(defaults(), Default::default()));
+        tokio::spawn(report_playback(Shared::new(&path), seen));
+        let empty = r#"track {"title":"","artist":"","album":""}"#;
+        let song = r#"track {"title":"Song","artist":"Band","album":""}"#;
+        let (asked, feed) = line(&listener).await;
+        assert_eq!(asked, "subscribe");
+        assert_eq!(told(&listener).await, empty);
+        state.send_modify(|s| s.now_playing.playing = Some(true));
+        assert_eq!(told(&listener).await, "playback-status playing");
+        state.send_modify(|s| {
+            s.now_playing.title = Some("Song".into());
+            s.now_playing.artist = Some("Band".into());
+        });
+        assert_eq!(told(&listener).await, song);
+        state.send_modify(|s| s.now_playing.elapsed_ms = Some(1000.0));
+        state.send_modify(|s| s.now_playing.playing = None);
+        state.send_modify(|s| s.now_playing.playing = Some(false));
+        assert_eq!(told(&listener).await, "playback-status paused");
+        drop(feed);
+        let (asked, _feed) = line(&listener).await;
+        assert_eq!(asked, "subscribe");
+        assert_eq!(told(&listener).await, song);
+        assert_eq!(told(&listener).await, "playback-status paused");
     }
 
     #[test]

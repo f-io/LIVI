@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::system::privileged;
 
 const BT_ROLES: &str = "monitor.bluez.properties = {
-  bluez5.roles = [ a2dp_sink a2dp_source ]
+  bluez5.roles = [ a2dp_sink a2dp_source hfp_ag ]
 }
 ";
 

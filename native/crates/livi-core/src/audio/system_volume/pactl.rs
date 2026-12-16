@@ -82,8 +82,27 @@ impl Drop for Watch {
     }
 }
 
+async fn default_sink() -> Option<String> {
+    let out = pactl(&["get-default-sink"]).await.ok()?;
+    let name = out.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+fn event_of(line: &str) -> Option<OutputEvent> {
+    if line.contains("Event 'change' on sink #") {
+        Some(OutputEvent::Changed)
+    } else if line.contains("Event 'new' on sink #") || line.contains("Event 'remove' on sink #") {
+        Some(OutputEvent::Listed)
+    } else if line.contains("Event 'change' on server") {
+        Some(OutputEvent::Switched)
+    } else {
+        None
+    }
+}
+
 pub fn watch(tx: mpsc::UnboundedSender<OutputEvent>) -> Watch {
     Watch(tokio::spawn(async move {
+        let mut default = default_sink().await;
         loop {
             let child = Command::new(PACTL)
                 .arg("subscribe")
@@ -98,13 +117,16 @@ pub fn watch(tx: mpsc::UnboundedSender<OutputEvent>) -> Watch {
             {
                 let mut lines = BufReader::new(out).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
-                    let event = if line.contains("Event 'change' on sink #") {
-                        OutputEvent::Changed
-                    } else if line.contains("Event 'new' on sink #") {
-                        OutputEvent::New
-                    } else {
+                    let Some(event) = event_of(&line) else {
                         continue;
                     };
+                    if event == OutputEvent::Switched {
+                        let now = default_sink().await;
+                        if now.is_none() || now == default {
+                            continue;
+                        }
+                        default = now;
+                    }
                     if tx.send(event).is_err() {
                         return;
                     }
@@ -132,6 +154,23 @@ mod tests {
         assert_eq!(parse_volume("Volume: 0%"), Some(0.0));
         assert_eq!(parse_volume("no level here"), None);
         assert_eq!(parse_volume("%"), None);
+    }
+
+    #[test]
+    fn a_new_default_is_no_volume_change() {
+        assert_eq!(
+            event_of("Event 'change' on sink #82"),
+            Some(OutputEvent::Changed)
+        );
+        assert_eq!(
+            event_of("Event 'remove' on sink #82"),
+            Some(OutputEvent::Listed)
+        );
+        assert_eq!(
+            event_of("Event 'change' on server #4294967295"),
+            Some(OutputEvent::Switched)
+        );
+        assert_eq!(event_of("Event 'new' on sink-input #90"), None);
     }
 
     #[test]

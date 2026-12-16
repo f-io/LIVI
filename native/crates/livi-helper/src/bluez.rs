@@ -185,6 +185,7 @@ pub async fn serve(b: Bluetooth, mut stop: watch::Receiver<bool>) -> Result<(), 
     }
 
     let shared_events = b.pairing.events();
+    tokio::spawn(livi_helper_stack::avrcp_keys::watch(shared_events.clone()));
     let mpris = match bt::start_media_player(&conn, &adapter, shared_events.clone()).await {
         Ok(handle) => Some(handle),
         Err(e) => {
@@ -194,6 +195,7 @@ pub async fn serve(b: Bluetooth, mut stop: watch::Receiver<bool>) -> Result<(), 
     };
     {
         let bus = conn.clone();
+        let player = mpris.clone();
         let deps = livi_helper_stack::shared_sock::SharedSockDeps {
             adapter: adapter.clone(),
             wifi_iface: b.cp.wifi_iface.clone(),
@@ -206,6 +208,10 @@ pub async fn serve(b: Bluetooth, mut stop: watch::Receiver<bool>) -> Result<(), 
                     _ => "Stopped",
                 };
                 tokio::spawn(async move { h.set_status(status).await });
+            }),
+            set_track: Box::new(move |track| {
+                let Some(h) = player.clone() else { return };
+                tokio::spawn(async move { h.set_track(track).await });
             }),
             deauth_dongle: b
                 .dongle_ap

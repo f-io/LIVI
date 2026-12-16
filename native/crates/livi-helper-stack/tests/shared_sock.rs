@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
-use livi_core_proto::aa_events::{AaHelperEvent, RemoteCommand};
+use livi_core_proto::aa_events::{AaHelperEvent, RemoteCommand, Track};
 use livi_helper_stack::livi_sock::Broadcaster;
 use livi_helper_stack::shared_sock::{SharedSockDeps, serve};
 
@@ -17,6 +17,7 @@ fn deps() -> SharedSockDeps {
         wifi_iface: "none0".into(),
         events: Broadcaster::default(),
         set_playback_status: Box::new(|_| {}),
+        set_track: Box::new(|_| {}),
         deauth_dongle: Some(|| Some(2)),
         bluetooth: None,
         pairing: Default::default(),
@@ -75,9 +76,12 @@ async fn the_player_state_and_the_events_reach_their_ends() {
     let path = path("player");
     let states = Arc::new(Mutex::new(Vec::new()));
     let heard = states.clone();
+    let tracks = Arc::new(Mutex::new(Vec::new()));
+    let shown = tracks.clone();
     let events = Broadcaster::default();
     let deps = SharedSockDeps {
         set_playback_status: Box::new(move |s| heard.lock().unwrap().push(s.to_string())),
+        set_track: Box::new(move |t| shown.lock().unwrap().push(t)),
         events: events.clone(),
         ..deps()
     };
@@ -98,6 +102,15 @@ async fn the_player_state_and_the_events_reach_their_ends() {
             .contains("\"ok\":false")
     );
     assert_eq!(*states.lock().unwrap(), vec!["playing".to_string()]);
+    let track = Track {
+        title: "Say \"Hi\"".into(),
+        artist: "Band".into(),
+        album: String::new(),
+    };
+    let line = format!("track {}", serde_json::to_string(&track).unwrap());
+    assert!(request(&path, &line).await.contains("\"ok\":true"));
+    assert!(request(&path, "track Song").await.contains("\"ok\":false"));
+    assert_eq!(*tracks.lock().unwrap(), vec![track]);
     assert!(
         request(&path, "list_paired")
             .await

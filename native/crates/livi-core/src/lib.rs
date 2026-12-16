@@ -244,6 +244,13 @@ pub async fn run(
         res.gstreamer.clone(),
         core.shared.clone(),
     ));
+    if cfg!(target_os = "linux") {
+        tokio::spawn(system::bluetooth::follow(
+            core.hub.clone(),
+            core.shared.clone(),
+            core.link_speed_viewers(),
+        ));
+    }
     system::host_setup::prepare();
     let privileged = res
         .helper_bin()

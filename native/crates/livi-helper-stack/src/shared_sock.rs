@@ -7,6 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
 
+use livi_core_proto::aa_events::Track;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 #[cfg(feature = "bluez")]
@@ -18,8 +19,11 @@ use crate::pairing::Pairing;
 
 #[cfg(feature = "bluez")]
 const WAKE_UUID: &str = "0000111f-0000-1000-8000-00805f9b34fb";
+#[cfg(feature = "bluez")]
+const SCAN: std::time::Duration = std::time::Duration::from_secs(20);
 
 type SetPlaybackStatus = Box<dyn Fn(&str) + Send + Sync>;
+type SetTrack = Box<dyn Fn(Track) + Send + Sync>;
 
 pub type Bluetooth = Arc<dyn Fn(&str, &str) -> Result<(), BtError> + Send + Sync>;
 
@@ -28,6 +32,7 @@ pub struct SharedSockDeps {
     pub wifi_iface: String,
     pub events: Broadcaster,
     pub set_playback_status: SetPlaybackStatus,
+    pub set_track: SetTrack,
     pub deauth_dongle: Option<fn() -> Option<usize>>,
     pub bluetooth: Option<Bluetooth>,
     pub pairing: Pairing,
@@ -72,17 +77,19 @@ async fn handle(
     }
 
     let json = match verb {
-        "list_paired" | "connect" | "disconnect-profile" | "connect-full" | "disconnect"
-        | "remove" => match (bus.as_ref(), deps.bluetooth.clone()) {
-            (Some(bus), _) => bluez_verb(bus, verb, arg, &deps.adapter).await,
-            (None, Some(bluetooth)) => {
-                let (verb, arg) = (verb.to_string(), arg.to_string());
-                tokio::task::spawn_blocking(move || action(bluetooth(&verb, &arg)))
-                    .await
-                    .unwrap_or_else(|e| err_json(&e.to_string()))
+        "list_paired" | "list_devices" | "scan" | "pair" | "connect" | "disconnect-profile"
+        | "connect-full" | "disconnect" | "remove" => {
+            match (bus.as_ref(), deps.bluetooth.clone()) {
+                (Some(bus), _) => bluez_verb(bus, verb, arg, &deps).await,
+                (None, Some(bluetooth)) => {
+                    let (verb, arg) = (verb.to_string(), arg.to_string());
+                    tokio::task::spawn_blocking(move || action(bluetooth(&verb, &arg)))
+                        .await
+                        .unwrap_or_else(|e| err_json(&e.to_string()))
+                }
+                (None, None) => err_json("bluetooth unavailable on this platform"),
             }
-            (None, None) => err_json("bluetooth unavailable on this platform"),
-        },
+        }
         "pairing-answer" => match arg.split_once(' ') {
             Some((id, answer @ ("yes" | "no"))) => match id.parse::<u32>() {
                 Ok(id) if deps.pairing.answer(id, answer == "yes") => ok_json(),
@@ -91,12 +98,26 @@ async fn handle(
             },
             _ => err_json("pairing-answer needs <id> yes|no"),
         },
+        "pairing-pin" => {
+            if deps.pairing.enter(arg) {
+                ok_json()
+            } else {
+                err_json("no pairing waits for a PIN")
+            }
+        }
         "playback-status" => match arg {
             "playing" | "paused" | "stopped" => {
                 (deps.set_playback_status)(arg);
                 ok_json()
             }
             other => err_json(&format!("unknown playback status: {other}")),
+        },
+        "track" => match serde_json::from_str(arg) {
+            Ok(track) => {
+                (deps.set_track)(track);
+                ok_json()
+            }
+            Err(e) => err_json(&format!("no track: {e}")),
         },
         "deauth-ap" => {
             let count = match deps.deauth_dongle {
@@ -264,26 +285,7 @@ pub(crate) async fn remove_device(bus: &Bus, adapter: &str, mac: &str) -> Result
 }
 
 #[cfg(feature = "bluez")]
-async fn get_prop<T>(bus: &Bus, path: &str, prop: &str) -> Option<T>
-where
-    T: TryFrom<OwnedVariant>,
-{
-    let reply = bus
-        .call_method(
-            Some("org.bluez"),
-            path,
-            Some("org.freedesktop.DBus.Properties"),
-            "Get",
-            &("org.bluez.Device1", prop),
-        )
-        .await
-        .ok()?;
-    let value: OwnedVariant = reply.body().deserialize().ok()?;
-    T::try_from(value).ok()
-}
-
-#[cfg(feature = "bluez")]
-async fn list_paired(bus: &Bus, adapter: &str) -> Result<Vec<String>, BtError> {
+async fn list_devices(bus: &Bus, adapter: &str, all: bool) -> Result<String, BtError> {
     let reply = bus
         .call_method(
             Some("org.bluez"),
@@ -299,63 +301,115 @@ async fn list_paired(bus: &Bus, adapter: &str) -> Result<Vec<String>, BtError> {
     > = reply.body().deserialize()?;
 
     let prefix = format!("/org/bluez/{adapter}/dev_");
-    let mut devices: Vec<(bool, String, String, String)> = Vec::new();
-    for (path, ifaces) in objects {
-        let path = path.as_str().to_string();
-        if !path.starts_with(&prefix) || !ifaces.contains_key("org.bluez.Device1") {
+    let mut devices = Vec::new();
+    for (path, ifaces) in &objects {
+        let path = path.as_str();
+        let Some(props) = ifaces
+            .get("org.bluez.Device1")
+            .filter(|_| path.starts_with(&prefix))
+        else {
             continue;
-        }
-        if get_prop::<bool>(bus, &path, "Paired").await != Some(true) {
-            continue;
-        }
-        let mac = get_prop::<String>(bus, &path, "Address")
-            .await
-            .unwrap_or_default()
-            .to_uppercase();
-        let name = match get_prop::<String>(bus, &path, "Name").await {
-            Some(n) if !n.is_empty() => n,
-            _ => get_prop::<String>(bus, &path, "Alias")
-                .await
-                .unwrap_or_default(),
         };
-        let connected = get_prop::<bool>(bus, &path, "Connected")
-            .await
-            .unwrap_or(false);
-        let trusted = get_prop::<bool>(bus, &path, "Trusted")
-            .await
-            .unwrap_or(false);
-        let class = get_prop::<u32>(bus, &path, "Class").await.unwrap_or(0);
+        let value = |key: &str| props.get(key).and_then(|v| v.try_clone().ok());
+        let flag = |key| value(key).and_then(|v| bool::try_from(v).ok()) == Some(true);
+        let text = |key| {
+            value(key)
+                .and_then(|v| String::try_from(v).ok())
+                .unwrap_or_default()
+        };
+        let paired = flag("Paired");
+        if !all && !paired {
+            continue;
+        }
+        let mac = text("Address").to_uppercase();
+        let name = Some(text("Name"))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| text("Alias"));
+        let connected = flag("Connected");
+        let class = value("Class")
+            .and_then(|v| u32::try_from(v).ok())
+            .unwrap_or(0);
         devices.push((
-            connected,
-            name.clone(),
-            mac.clone(),
-            format!(
-                "{{\"mac\":\"{mac}\",\"name\":\"{}\",\"connected\":{connected},\"trusted\":{trusted},\"class\":{class},\"path\":\"{path}\"}}",
-                name.replace('"', "'")
-            ),
+            (!connected, name.to_lowercase(), mac.clone()),
+            serde_json::json!({
+                "mac": mac,
+                "name": name,
+                "paired": paired,
+                "connected": connected,
+                "trusted": flag("Trusted"),
+                "class": class,
+                "path": path,
+            }),
         ));
     }
+    devices.sort_by(|a, b| a.0.cmp(&b.0));
+    let devices: Vec<_> = devices.into_iter().map(|d| d.1).collect();
+    Ok(serde_json::json!({ "ok": true, "devices": devices }).to_string())
+}
 
-    devices.sort_by(|a, b| {
-        b.0.cmp(&a.0)
-            .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
-            .then_with(|| a.2.cmp(&b.2))
-    });
-    Ok(devices.into_iter().map(|d| d.3).collect())
+#[cfg(feature = "bluez")]
+pub(crate) async fn trust(bus: &Bus, device: &str) {
+    let set = bus
+        .call_method(
+            Some("org.bluez"),
+            device,
+            Some("org.freedesktop.DBus.Properties"),
+            "Set",
+            &("org.bluez.Device1", "Trusted", zbus::Variant::from(true)),
+        )
+        .await;
+    if let Err(e) = set {
+        println!("[bt] {device}: not marked trusted: {e}");
+    }
+}
+
+#[cfg(feature = "bluez")]
+async fn discovery(bus: &Bus, adapter: &str, method: &'static str) -> Result<(), BtError> {
+    let path = format!("/org/bluez/{adapter}");
+    bus.call_method(
+        Some("org.bluez"),
+        path.as_str(),
+        Some("org.bluez.Adapter1"),
+        method,
+        &(),
+    )
+    .await?;
+    Ok(())
+}
+
+#[cfg(feature = "bluez")]
+async fn scan(bus: &Bus, adapter: &str) -> Result<(), BtError> {
+    discovery(bus, adapter, "StartDiscovery").await?;
+    tokio::time::sleep(SCAN).await;
+    let _ = discovery(bus, adapter, "StopDiscovery").await;
+    Ok(())
+}
+
+#[cfg(feature = "bluez")]
+async fn pair(bus: &Bus, adapter: &str, mac: &str, pairing: &Pairing) -> Result<(), BtError> {
+    let _ = discovery(bus, adapter, "StopDiscovery").await;
+    pairing.dial(Some(mac));
+    let paired = device_call(bus, adapter, mac, "Pair", None).await;
+    pairing.dial(None);
+    paired?;
+    trust(bus, &device_path(adapter, mac)).await;
+    device_call(bus, adapter, mac, "Connect", None).await
 }
 
 #[cfg(not(feature = "bluez"))]
-async fn bluez_verb(bus: &Bus, _verb: &str, _arg: &str, _adapter: &str) -> String {
+async fn bluez_verb(bus: &Bus, _verb: &str, _arg: &str, _deps: &SharedSockDeps) -> String {
     match *bus {}
 }
 
 #[cfg(feature = "bluez")]
-async fn bluez_verb(bus: &Bus, verb: &str, arg: &str, adapter: &str) -> String {
+async fn bluez_verb(bus: &Bus, verb: &str, arg: &str, deps: &SharedSockDeps) -> String {
+    let adapter = deps.adapter.as_str();
     match verb {
-        "list_paired" => match list_paired(bus, adapter).await {
-            Ok(devices) => format!("{{\"ok\":true,\"devices\":[{}]}}", devices.join(",")),
-            Err(e) => err_json(&e.to_string()),
-        },
+        "list_paired" | "list_devices" => list_devices(bus, adapter, verb == "list_devices")
+            .await
+            .unwrap_or_else(|e| err_json(&e.to_string())),
+        "scan" => action(scan(bus, adapter).await),
+        "pair" => action(pair(bus, adapter, arg, &deps.pairing).await),
         "connect" => {
             let (mac, uuid) = match arg.split_once(' ') {
                 Some((m, u)) => (m, Some(u)),

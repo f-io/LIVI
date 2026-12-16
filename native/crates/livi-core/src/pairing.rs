@@ -11,6 +11,7 @@ use livi_session_io::line::Feed;
 
 use crate::devices::Shared;
 use crate::hub::Hub;
+use crate::system::bluetooth::pairs;
 
 const ANSWER_SEND: Duration = Duration::from_secs(2);
 
@@ -25,7 +26,8 @@ pub async fn run(shared: Shared, hub: Arc<Hub>) {
                 name,
                 passkey,
             }) => {
-                if !hub.config().pairing_enabled {
+                let ours = pairs(&hub.watch().borrow().system.bluetooth, &mac);
+                if !ours && !hub.config().pairing_enabled {
                     println!("[pairing] {mac} asks to pair, pairing is off, declined");
                     tokio::spawn(answer(shared.clone(), id, false));
                     continue;
@@ -41,6 +43,14 @@ pub async fn run(shared: Shared, hub: Arc<Hub>) {
                 });
             }
             Ok(AaHelperEvent::PairingDone { id }) => hub.update(|s| close(s, id)),
+            Ok(AaHelperEvent::PairingPin { mac }) => {
+                hub.update(|s| s.system.bluetooth.pin = Some(mac));
+            }
+            Ok(AaHelperEvent::PairingCode { mac, code }) => hub.update(|s| {
+                if pairs(&s.system.bluetooth, &mac) {
+                    s.system.bluetooth.code = Some(code);
+                }
+            }),
             _ => {}
         }
     }

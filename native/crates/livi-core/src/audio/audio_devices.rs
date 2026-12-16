@@ -7,7 +7,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
-use livi_core_proto::state::AudioDevice;
+use livi_core_proto::state::{AudioDevice, System};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 
@@ -175,6 +175,14 @@ fn with_paired(devices: Vec<AudioDevice>, paired: &[Paired], kind: Kind) -> Vec<
         })
         .collect();
     live.into_iter().chain(offline).collect()
+}
+
+pub fn forget(system: &mut System, mac: &str) {
+    for list in [&mut system.audio_sinks, &mut system.audio_sources] {
+        list.retain(|d| {
+            !(d.offline && bluez_mac(&d.id).is_some_and(|m| m.eq_ignore_ascii_case(mac)))
+        });
+    }
 }
 
 fn monitor(gst: Option<&Path>) -> Command {

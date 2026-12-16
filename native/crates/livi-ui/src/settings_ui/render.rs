@@ -146,6 +146,7 @@ pub(super) fn custom_name(page: CustomPage) -> &'static str {
         CustomPage::About => "About",
         CustomPage::ApiToken => "API token",
         CustomPage::AudioInfo => "Audio info",
+        CustomPage::BtDevices => "Bluetooth devices",
         CustomPage::CarReadings => "Car readings",
         CustomPage::ColorCalibration => "Color calibration",
         CustomPage::ContrastGammaCalibration => "Contrast / Gamma",

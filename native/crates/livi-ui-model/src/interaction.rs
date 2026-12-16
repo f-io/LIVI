@@ -116,7 +116,7 @@ pub fn view(ask: &Ask, t: &Strings) -> InteractionView {
             hint: if passkey.is_some() {
                 t.t(
                     "interaction.pairingHint",
-                    "Pair only if the phone shows the same code",
+                    "Pair only if the other device shows the same code",
                 )
             } else {
                 String::new()

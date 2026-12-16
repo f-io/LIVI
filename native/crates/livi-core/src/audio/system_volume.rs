@@ -147,7 +147,9 @@ impl std::fmt::Display for Fault {
 pub enum OutputEvent {
     Changed,
     #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
-    New,
+    Listed,
+    #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
+    Switched,
 }
 
 fn configured(device: Option<&str>) -> &str {
@@ -208,6 +210,10 @@ impl Mixer {
                 eprintln!("[volume] {name} not set to {pct} %: {e}");
             }
         }
+    }
+
+    fn on_default(&self, device: Option<&str>) -> bool {
+        configured(device).is_empty() || self.missing.is_some()
     }
 
     fn own_echo(&self) -> bool {
@@ -306,12 +312,30 @@ pub async fn follow(core: Arc<Core>) {
                     Some((_, at)) => *at = Instant::now() + STABLE,
                     None => read_at = Some(Instant::now() + READ_DEBOUNCE),
                 },
-                OutputEvent::New => {
-                    let Some(device) = mixer.missing.clone() else { continue };
-                    if output::get(&device).await.is_ok() {
-                        println!("[volume] {device} is back");
-                        mixer.missing = None;
+                OutputEvent::Switched => {
+                    if let Some((_, at)) = &mut starting {
+                        *at = Instant::now() + STABLE;
+                    } else if following.as_ref().is_some_and(|d| mixer.on_default(d.as_deref())) {
+                        println!("[volume] the default output is another one now, it gets LIVI's level");
                         following = None;
+                        read_at = None;
+                    }
+                }
+                OutputEvent::Listed => {
+                    if let Some(device) = mixer.missing.clone() {
+                        if output::get(&device).await.is_ok() {
+                            println!("[volume] {device} is back");
+                            mixer.missing = None;
+                            following = None;
+                            read_at = None;
+                        }
+                    } else if let Some(Some(device)) = following.clone()
+                        && !configured(Some(&device)).is_empty()
+                        && matches!(output::get(configured(Some(&device))).await, Err(Fault::Missing))
+                    {
+                        mixer.fall_back(configured(Some(&device)));
+                        following = None;
+                        read_at = None;
                     }
                 }
             },
@@ -360,6 +384,15 @@ pub async fn follow(core: Arc<Core>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_output_leaves_the_default_one() {
+        let mut mixer = Mixer::default();
+        assert!(mixer.on_default(None) && mixer.on_default(Some(" ")));
+        assert!(!mixer.on_default(Some("speaker")));
+        mixer.fall_back("speaker");
+        assert!(mixer.on_default(Some("speaker")));
+    }
 
     #[test]
     fn no_configured_output_is_the_default_one() {

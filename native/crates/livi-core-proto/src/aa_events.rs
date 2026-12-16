@@ -11,6 +11,14 @@ pub enum AaTransport {
     Usb,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Track {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RemoteCommand {
@@ -62,6 +70,13 @@ pub enum AaHelperEvent {
     },
     PairingDone {
         id: u32,
+    },
+    PairingPin {
+        mac: String,
+    },
+    PairingCode {
+        mac: String,
+        code: String,
     },
     AaSession {
         socket: String,

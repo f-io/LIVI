@@ -4,6 +4,7 @@
 
 mod api;
 mod bindings;
+pub mod bluetooth;
 mod car;
 pub mod clock;
 mod devices;
@@ -47,6 +48,7 @@ pub fn rows(page: CustomPage, state: &Value, t: &Strings, facts: &Facts) -> Opti
         CustomPage::ApiToken => api::rows(state, t),
         CustomPage::About => system::about(t, facts),
         CustomPage::AudioInfo => system::audio(state, t),
+        CustomPage::BtDevices => bluetooth::devices(state, t),
         CustomPage::SoftwareUpdate => system::update(state, t, facts),
         CustomPage::Restart | CustomPage::PowerOff => Vec::new(),
         CustomPage::WifiLinkInfo => system::link_speed(state, t),
@@ -76,6 +78,7 @@ pub fn watch(page: CustomPage) -> Option<Watch> {
     match page {
         CustomPage::WifiLinkInfo
         | CustomPage::WifiApPeers
+        | CustomPage::BtDevices
         | CustomPage::WifiClientInfo
         | CustomPage::Ethernet => Some(Watch::LinkSpeed),
         CustomPage::SoftwareUpdate => Some(Watch::Act(Action::CheckUpdate)),
