@@ -1,4 +1,4 @@
-gst-plugins-bad1.0 1.28.10-1
+gst-plugins-bad1.0 1.28.10-3
 gstreamer1.0-alsa:arm64 1.28.10-1
 gstreamer1.0-gl:arm64 1.28.10-1
 gstreamer1.0-libav:arm64 1.28.10-1
