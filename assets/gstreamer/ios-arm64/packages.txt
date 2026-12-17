@@ -1,2 +1,2 @@
 glib-2.0 2.82.4
-gstreamer-xcframework 1.28.9
+gstreamer-xcframework 1.28.10
