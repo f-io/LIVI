@@ -57,6 +57,7 @@ uuid = "1.29.3"
 zbus = { version = "6.6.0", default-features = false }
 
 gx470-canbox = { path = "crates/gx470-canbox" }
+gx470-runtime = { path = "crates/gx470-runtime" }
 iap2-csm = { path = "crates/iap2-csm" }
 iap2-link = { path = "crates/iap2-link" }
 iap2-mfi = { path = "crates/iap2-mfi" }
@@ -113,6 +114,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.rustfft]
+opt-level = 3
+
+[profile.dev.package.tiny-skia]
 opt-level = 3
 
 [profile.embedded]

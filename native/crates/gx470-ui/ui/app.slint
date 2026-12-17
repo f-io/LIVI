@@ -23,12 +23,14 @@ import { InteractionPage, InteractionState, InteractionChoice } from "../../livi
 import { GxTheme } from "theme.slint";
 import { Gx470State } from "gx470_state.slint";
 import { Gx470HomeView } from "gx470_home.slint";
+import { Gx470MapView, Gx470MapState, MapSearchItem, MapSavedPlaceItem, MapStepItem, MapAltRouteItem, MapWaypointItem, MapLaneItem } from "gx470_map.slint";
 import { Gx470MediaView } from "gx470_media.slint";
+import { Gx470YtmState, YtmPlaylistItem, YtmTrackItem } from "gx470_ytm.slint";
 import { Gx470ProjectionView } from "gx470_projection.slint";
 import { Gx470CameraView } from "gx470_camera.slint";
 import { Gx470ClimateDock } from "climate_dock.slint";
 
-export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SpectrumState, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData, MediaSource, MediaText, Press, DabState, StationData, SourceData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice, GxTheme, Gx470State }
+export { Theme, Ui, Focus, FocusZone, Page, PhoneState, TabData, TouchPhase, SpectrumState, SettingsState, ScreenKind, RowData, RowKind, PickData, KnobData, WheelData, MediaSource, MediaText, Press, DabState, StationData, SourceData, OverlayState, MaskData, ViewArea, TouchCalibrationState, Keyboard, KeyboardMode, KeyKind, KeyData, KeyRow, InteractionState, InteractionChoice, GxTheme, Gx470State, Gx470MapState, MapSearchItem, MapSavedPlaceItem, MapStepItem, MapAltRouteItem, MapWaypointItem, MapLaneItem, Gx470YtmState, YtmPlaylistItem, YtmTrackItem }
 
 export component AppWindow inherits Window {
     in-out property <Page> page: Page.media;
@@ -78,12 +80,21 @@ export component AppWindow inherits Window {
     callback seek(float);
     callback spectrum-changed(bool);
 
-    property <bool> full-projection: !Gx470State.show-home && root.page == Page.projection && root.phone == PhoneState.streaming;
+    property <bool> full-projection: !Gx470State.show-home && !Gx470State.show-map && root.page == Page.projection && root.phone == PhoneState.streaming;
     property <bool> showing-home: Gx470State.show-home && root.page != Page.interaction && !root.full-projection;
+    property <bool> showing-map: Gx470State.show-map && !Gx470State.show-home && root.page != Page.interaction && !root.full-projection;
+    changed showing-map => {
+        if (!self.showing-map) {
+            Gx470MapState.voice-listening = false;
+            Gx470MapState.keyboard-open = false;
+            Keyboard.close();
+        }
+    }
     property <bool> show-header: !root.full-projection
+        && !root.showing-map
         && root.page != Page.camera
         && root.page != Page.interaction
-        && !(root.page == Page.media && root.local-video);
+        && !(root.page == Page.media && root.local-video && !root.showing-home && !root.showing-map);
     property <length> header-height: root.show-header ? 38px : 0px;
 
     public function wake-nav() {}
@@ -134,7 +145,7 @@ export component AppWindow inherits Window {
             spacing: 10px;
 
             // Brand on Home & Settings (prevents duplicate Settings headers)
-            if root.showing-home || root.page == Page.settings: HorizontalLayout {
+            if root.showing-home || (!root.showing-map && root.page == Page.settings): HorizontalLayout {
                 spacing: 0px;
                 Text {
                     text: "LEXUS";
@@ -154,8 +165,8 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // Back chip + Page title on Media & Projection Idle
-            if !root.showing-home && root.page != Page.settings: HorizontalLayout {
+            // Back chip + Page title on Map, Media & Projection Idle
+            if !root.showing-home && (root.showing-map || root.page != Page.settings): HorizontalLayout {
                 spacing: 10px;
 
                 Rectangle {
@@ -163,7 +174,7 @@ export component AppWindow inherits Window {
                     height: 26px;
                     y: 6px;
                     border-radius: 13px;
-                    background: home-ta.pressed ? GxTheme.surface-pressed : #ffffff12;
+                    background: home-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
                     border-width: 1px;
                     border-color: GxTheme.hairline;
 
@@ -188,7 +199,10 @@ export component AppWindow inherits Window {
 
                     home-ta := TouchArea {
                         clicked => {
+                            Gx470MapState.keyboard-open = false;
+                            Keyboard.close();
                             Gx470State.show-home = true;
+                            Gx470State.show-map = false;
                             root.page = Page.media;
                             root.page-chosen(Page.media);
                         }
@@ -196,7 +210,7 @@ export component AppWindow inherits Window {
                 }
 
                 Text {
-                    text: root.page == Page.projection ? "Projection" : "Media";
+                    text: root.showing-map ? "Navigation" : (root.page == Page.projection ? "Projection" : "Media");
                     color: GxTheme.text-primary;
                     font-size: 13.5px;
                     font-weight: 500;
@@ -205,6 +219,77 @@ export component AppWindow inherits Window {
             }
 
             Rectangle { horizontal-stretch: 1; }
+
+            if Gx470State.vitals-alert > 0: Rectangle {
+                width: 66px;
+                height: 22px;
+                y: 8px;
+                border-radius: 11px;
+                background: Gx470State.vitals-alert >= 2 ? GxTheme.danger-soft : GxTheme.heat-soft;
+                border-width: 1px;
+                border-color: Gx470State.vitals-alert >= 2 ? GxTheme.danger-border : GxTheme.heat-border;
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Image {
+                        width: 11px;
+                        height: 11px;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/WarningAmberOutlined.svg");
+                        colorize: Gx470State.vitals-alert >= 2 ? GxTheme.accent-rec : GxTheme.accent-heat;
+                    }
+                    Text {
+                        text: Gx470State.vitals-alert >= 2 ? "ALERT" : "WARN";
+                        color: Gx470State.vitals-alert >= 2 ? GxTheme.accent-rec-fg : GxTheme.accent-heat-fg;
+                        font-size: 8.5px;
+                        font-weight: 600;
+                        letter-spacing: 0.6px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                y: 7px;
+                border-radius: 8px;
+                background: Gx470State.reverse-gear ? GxTheme.danger-soft : GxTheme.surface;
+                border-width: 1px;
+                border-color: Gx470State.reverse-gear ? GxTheme.danger-border : GxTheme.hairline;
+
+                Text {
+                    text: Gx470State.gear-label;
+                    color: Gx470State.reverse-gear ? GxTheme.accent-rec-fg : GxTheme.text-primary;
+                    font-size: 10px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                width: 46px;
+                height: 24px;
+                y: 7px;
+                border-radius: 12px;
+                background: theme-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+
+                Text {
+                    text: Gx470State.theme-mode == "light" ? "DAY" : (Gx470State.theme-mode == "dark" ? "NIGHT" : "AUTO");
+                    color: GxTheme.accent-warm;
+                    font-size: 8.5px;
+                    font-weight: 600;
+                    letter-spacing: 0.6px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                theme-ta := TouchArea { clicked => { Gx470State.cycle-theme-mode(); } }
+            }
 
             Text {
                 text: Gx470State.outside-temp;
@@ -231,11 +316,11 @@ export component AppWindow inherits Window {
                         height: 5px;
                         y: (parent.height - self.height) / 2;
                         border-radius: 2.5px;
-                        background: Gx470State.dashcam-rec ? GxTheme.accent-rec : #52525b;
+                        background: Gx470State.dashcam-rec ? GxTheme.accent-rec : GxTheme.rec-dot-off;
                     }
                     Text {
                         text: "REC";
-                        color: Gx470State.dashcam-rec ? #d4d4d8 : #71717a;
+                        color: Gx470State.dashcam-rec ? GxTheme.rec-pill-text : GxTheme.rec-text-off;
                         font-size: 9px;
                         font-weight: 500;
                         letter-spacing: 0.6px;
@@ -278,10 +363,12 @@ export component AppWindow inherits Window {
             progress: root.progress;
             open-page(p) => {
                 Gx470State.show-home = false;
+                Gx470State.show-map = false;
                 root.page = p;
                 root.page-chosen(p);
             }
             open-settings-path(path) => {
+                Gx470State.show-map = false;
                 Gx470State.open-settings-path(path);
             }
             play-pause => { root.play-pause(); }
@@ -289,7 +376,7 @@ export component AppWindow inherits Window {
             next => { root.next(); }
         }
 
-        if !root.showing-home && root.page == Page.projection: Gx470ProjectionView {
+        if !root.showing-home && !root.showing-map && root.page == Page.projection: Gx470ProjectionView {
             width: parent.width;
             height: parent.height;
             streaming: root.phone == PhoneState.streaming;
@@ -322,7 +409,7 @@ export component AppWindow inherits Window {
             open-devices => { Gx470State.open-settings-path("devices"); }
         }
 
-        if !root.showing-home && root.page == Page.media && root.local-video: Rectangle {
+        if !root.showing-home && !root.showing-map && root.page == Page.media && root.local-video: Rectangle {
             width: parent.width;
             height: parent.height;
             if root.held: VideoHeld {}
@@ -343,7 +430,7 @@ export component AppWindow inherits Window {
             }
         }
 
-        if !root.showing-home && root.page == Page.media && !root.local-video: Gx470MediaView {
+        if !root.showing-home && !root.showing-map && root.page == Page.media && !root.local-video: Gx470MediaView {
             width: parent.width;
             height: parent.height;
             track-title: root.track-title;
@@ -365,7 +452,7 @@ export component AppWindow inherits Window {
             spectrum-changed(on) => { root.spectrum-changed(on); }
         }
 
-        if !root.showing-home && root.page == Page.settings: SettingsView {
+        if !root.showing-home && !root.showing-map && root.page == Page.settings: SettingsView {
             width: parent.width;
             height: parent.height;
         }
@@ -375,16 +462,34 @@ export component AppWindow inherits Window {
             height: parent.height;
         }
 
-        if !root.showing-home && root.page == Page.camera: Gx470CameraView {
+        if !root.showing-home && !root.showing-map && root.page == Page.camera: Gx470CameraView {
             width: parent.width;
             height: parent.height;
             camera-found: root.camera-found;
             no-camera: root.no-camera;
             close => {
                 Gx470State.show-home = true;
+                Gx470State.show-map = false;
                 root.page = Page.media;
                 root.page-chosen(Page.media);
             }
+        }
+    }
+
+    if root.showing-map: Gx470MapView {
+        x: root.content-left;
+        y: root.inset-top;
+        width: root.content-width;
+        height: root.height - root.inset-top - root.inset-bottom;
+        bottom-overlay-inset: root.gx470-dock-height;
+        clock: root.clock;
+        go-home => {
+            Gx470MapState.keyboard-open = false;
+            Keyboard.close();
+            Gx470State.show-home = true;
+            Gx470State.show-map = false;
+            root.page = Page.media;
+            root.page-chosen(Page.media);
         }
     }
 
@@ -410,13 +515,26 @@ export component AppWindow inherits Window {
         height: root.gx470-dock-height;
         active-page: root.page;
         phone: root.phone;
+        transparent-backdrop: root.showing-map;
         select-page(p) => {
+            Gx470MapState.keyboard-open = false;
+            Keyboard.close();
             Gx470State.show-home = false;
+            Gx470State.show-map = false;
             root.page = p;
             root.page-chosen(p);
         }
         select-home => {
+            Gx470MapState.keyboard-open = false;
+            Keyboard.close();
             Gx470State.show-home = true;
+            Gx470State.show-map = false;
+            root.page = Page.media;
+            root.page-chosen(Page.media);
+        }
+        select-map => {
+            Gx470State.show-home = false;
+            Gx470State.show-map = true;
             root.page = Page.media;
             root.page-chosen(Page.media);
         }

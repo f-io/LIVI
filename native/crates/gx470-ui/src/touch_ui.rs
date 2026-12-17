@@ -103,7 +103,9 @@ fn handle(
 ) -> bool {
     let dock_open = ui.global::<Gx470State>().get_dock_open();
     let show_home = ui.global::<Gx470State>().get_show_home();
+    let show_map = ui.global::<Gx470State>().get_show_map();
     let on_picture = !show_home
+        && !show_map
         && ui.get_page() == Page::Projection
         && ui.get_phone() == PhoneState::Streaming
         && !ui.get_video_shown()

@@ -2815,12 +2815,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "gx470-runtime"
+version = "10.8.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures-util",
+ "gx470-canbox",
+ "image",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+]
+
+[[package]]
 name = "gx470-ui"
 version = "10.8.0"
 dependencies = [
  "base64 0.23.1",
  "fontique",
  "gx470-canbox",
+ "gx470-runtime",
  "i-slint-backend-linuxkms",
  "image",
  "libc 1.0.0-alpha.5",
@@ -2833,9 +2851,11 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "raw-window-handle",
+ "rayon",
  "serde_json",
  "slint",
  "slint-build",
+ "tiny-skia 0.12.0",
  "tokio",
 ]
 

@@ -14,24 +14,25 @@ pub fn set_offset(minutes: Option<i32>) {
     *OFFSET.lock().unwrap_or_else(|e| e.into_inner()) = minutes;
 }
 
-fn now_tm() -> libc::tm {
+fn tm_shifted(offset_secs: i64) -> libc::tm {
     // SAFETY: time accepts a null output pointer.
     let now = unsafe { libc::time(std::ptr::null_mut()) };
-    let offset = *OFFSET.lock().unwrap_or_else(|e| e.into_inner());
+    let extra = *OFFSET.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: an all-zero tm is valid; gmtime_r and localtime_r only write into it.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    match offset {
+    match extra {
         Some(minutes) => {
-            let shifted = now.wrapping_add((minutes * 60).into());
+            let shifted = now.wrapping_add(i64::from(minutes) * 60 + offset_secs);
             // SAFETY: shifted and tm are valid pointers for gmtime_r.
             unsafe {
                 libc::gmtime_r(&shifted, &mut tm);
             }
         }
         None => {
-            // SAFETY: now and tm are valid pointers for localtime_r.
+            let shifted = now.wrapping_add(offset_secs);
+            // SAFETY: shifted and tm are valid pointers for localtime_r.
             unsafe {
-                libc::localtime_r(&now, &mut tm);
+                libc::localtime_r(&shifted, &mut tm);
             }
         }
     }
@@ -39,12 +40,17 @@ fn now_tm() -> libc::tm {
 }
 
 pub fn now_text() -> String {
-    let tm = now_tm();
+    let tm = tm_shifted(0);
+    format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
+}
+
+pub fn arrival_text(eta_minutes: u32) -> String {
+    let tm = tm_shifted(i64::from(eta_minutes) * 60);
     format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
 }
 
 pub fn date_text() -> String {
-    let tm = now_tm();
+    let tm = tm_shifted(0);
     let wday = DAYS.get(tm.tm_wday as usize).copied().unwrap_or("Day");
     let mon = MONTHS.get(tm.tm_mon as usize).copied().unwrap_or("Mon");
     format!("{wday}, {mon} {}", tm.tm_mday)

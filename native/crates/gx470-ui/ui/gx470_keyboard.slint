@@ -1,0 +1,274 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres & Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { GxTheme } from "theme.slint";
+import { Keyboard, KeyData, KeyKind } from "../../livi-ui/ui/keyboard.slint";
+
+component GxKeyCap inherits Rectangle {
+    in property <KeyData> data;
+    in property <bool> focused;
+    in property <length> gap;
+    callback hit();
+
+    property <bool> repeats: root.data.kind == KeyKind.backspace;
+    property <int> count;
+    property <bool> is-done: root.data.kind == KeyKind.done;
+    property <bool> is-shift-active: root.data.kind == KeyKind.shift && Keyboard.shifted;
+    property <bool> is-utility: root.data.kind == KeyKind.shift
+        || root.data.kind == KeyKind.backspace
+        || root.data.kind == KeyKind.left
+        || root.data.kind == KeyKind.right
+        || root.data.kind == KeyKind.layer;
+
+    Rectangle {
+        x: root.gap / 2;
+        y: 0px;
+        width: root.width - root.gap;
+        height: root.height;
+        border-radius: 10px;
+        background: root.is-done
+            ? (touch.pressed ? GxTheme.primary-pressed : GxTheme.accent-cool)
+            : (root.is-shift-active
+                ? (touch.pressed ? GxTheme.surface-pressed : GxTheme.cool-soft)
+                : (root.is-utility
+                    ? (touch.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg)
+                    : (touch.pressed ? GxTheme.surface-pressed : GxTheme.surface-elevated)));
+        border-width: root.focused ? 2px : 1px;
+        border-color: root.focused
+            ? GxTheme.accent-cool
+            : ((root.is-done || root.is-shift-active)
+                ? GxTheme.cool-border
+                : (touch.pressed
+                    ? GxTheme.accent-cool
+                    : (root.is-utility ? GxTheme.hairline : GxTheme.hairline-strong)));
+        animate background, border-color { duration: 90ms; }
+
+        if root.data.kind == KeyKind.char || root.data.kind == KeyKind.layer: Text {
+            text: root.data.label;
+            color: GxTheme.text-primary;
+            font-size: root.data.kind == KeyKind.layer ? min(parent.height * 0.34, 15px) : min(parent.height * 0.46, 20px);
+            font-weight: 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        if root.data.kind == KeyKind.space: Text {
+            text: "space";
+            color: GxTheme.text-muted;
+            font-size: 11px;
+            font-weight: 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        if root.data.kind == KeyKind.shift: Path {
+            width: min(parent.height * 0.48, 20px);
+            height: self.width;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M 12 3 L 21 12 L 16 12 L 16 20 L 8 20 L 8 12 L 3 12 Z";
+            stroke: Keyboard.shifted ? GxTheme.accent-cool-fg : GxTheme.text-primary;
+            stroke-width: 1.6px;
+            fill: Keyboard.shifted ? GxTheme.accent-cool-fg : transparent;
+        }
+
+        if root.data.kind == KeyKind.backspace: Path {
+            width: min(parent.height * 0.48, 20px);
+            height: self.width;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M 8 5 L 21 5 L 21 19 L 8 19 L 2 12 Z M 11 9 L 17 15 M 17 9 L 11 15";
+            stroke: GxTheme.text-primary;
+            stroke-width: 1.6px;
+        }
+
+        if root.data.kind == KeyKind.left || root.data.kind == KeyKind.right || root.data.kind == KeyKind.done: Image {
+            width: min(parent.height * 0.46, 20px);
+            height: self.width;
+            source: root.data.kind == KeyKind.left
+                ? @image-url("../../livi-ui/ui/icons/WestOutlined.svg")
+                : (root.data.kind == KeyKind.right
+                    ? @image-url("../../livi-ui/ui/icons/EastOutlined.svg")
+                    : @image-url("../../livi-ui/ui/icons/SubdirectoryArrowLeft.svg"));
+            colorize: root.data.kind == KeyKind.done ? #ffffff : GxTheme.text-primary;
+        }
+    }
+
+    touch := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                Keyboard.knob = false;
+                root.count = 0;
+                root.hit();
+            }
+        }
+    }
+
+    Timer {
+        interval: root.count == 0 ? 400ms : 70ms;
+        running: root.repeats && touch.pressed;
+        triggered => {
+            root.count += 1;
+            root.hit();
+        }
+    }
+}
+
+component GxQuickDigitCap inherits Rectangle {
+    in property <string> label;
+    callback hit();
+
+    height: 32px;
+    border-radius: 8px;
+    background: d-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+    border-width: 1px;
+    border-color: d-ta.pressed ? GxTheme.accent-cool : GxTheme.hairline;
+    animate background, border-color { duration: 90ms; }
+
+    Text {
+        text: root.label;
+        color: GxTheme.text-primary;
+        font-size: 13.5px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    d-ta := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                Keyboard.knob = false;
+                root.hit();
+            }
+        }
+    }
+}
+
+export component GxKeyboardPanel inherits Rectangle {
+    in property <length> viewport-height: 800px;
+    in property <bool> has-query: false;
+    callback type-char(string);
+    callback clear-clicked();
+    callback dismiss-clicked();
+
+    property <length> gap: 5px;
+    property <length> key-h: clamp(root.viewport-height * 0.056, 36px, 46px);
+    property <length> unit: min((root.width - 16px) / max(Keyboard.columns, 1), root.key-h * 1.45);
+    property <bool> show-digit-row: root.viewport-height >= 600px
+        && Keyboard.rows.length > 0
+        && Keyboard.rows[0].keys.length > 0
+        && Keyboard.rows[0].keys[0].label != "1";
+
+    height: kb-col.preferred-height;
+    border-radius: 20px;
+    background: GxTheme.floating-bg;
+    border-width: 1px;
+    border-color: GxTheme.hairline-strong;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: GxTheme.shadow-color;
+    clip: true;
+
+    TouchArea {}
+
+    Rectangle {
+        x: 16px;
+        y: 0px;
+        width: parent.width - 32px;
+        height: 1px;
+        background: GxTheme.specular;
+    }
+
+    kb-col := VerticalLayout {
+        width: parent.width;
+        padding: 8px;
+        spacing: root.gap;
+
+        HorizontalLayout {
+            height: 28px;
+            padding-left: 2px;
+            padding-right: 2px;
+            spacing: 6px;
+
+            if root.has-query: Rectangle {
+                width: 58px;
+                height: 26px;
+                y: 1px;
+                border-radius: 13px;
+                background: clear-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+
+                Text {
+                    text: "Clear";
+                    color: GxTheme.text-secondary;
+                    font-size: 11px;
+                    font-weight: 500;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                clear-ta := TouchArea {
+                    clicked => { root.clear-clicked(); }
+                }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Rectangle {
+                width: 68px;
+                height: 26px;
+                y: 1px;
+                border-radius: 13px;
+                background: hide-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 3px;
+                    Image {
+                        width: 14px;
+                        height: 14px;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/ExpandMore.svg");
+                        colorize: GxTheme.text-secondary;
+                    }
+                    Text {
+                        text: "Hide";
+                        color: GxTheme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                }
+
+                hide-ta := TouchArea {
+                    clicked => { root.dismiss-clicked(); }
+                }
+            }
+        }
+
+        if root.show-digit-row: HorizontalLayout {
+            height: 32px;
+            spacing: 4px;
+            for d in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]: GxQuickDigitCap {
+                horizontal-stretch: 1;
+                label: d;
+                hit => { root.type-char(d); }
+            }
+        }
+
+        for row[r] in Keyboard.rows: HorizontalLayout {
+            alignment: center;
+            height: root.key-h;
+            for k[c] in row.keys: GxKeyCap {
+                width: k.units * root.unit;
+                data: k;
+                gap: root.gap;
+                focused: Keyboard.knob && Keyboard.focus-row == r && Keyboard.focus-col == c;
+                hit => { Keyboard.press(r, c); }
+            }
+        }
+    }
+}

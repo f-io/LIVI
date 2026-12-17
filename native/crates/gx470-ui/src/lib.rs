@@ -38,12 +38,14 @@ mod keys_ui;
 #[cfg(not(in_process))]
 #[path = "../../livi-ui/src/log.rs"]
 mod log;
+pub mod map_renderer;
 #[path = "../../livi-ui/src/media.rs"]
 mod media;
 #[path = "../../livi-ui/src/media_ui.rs"]
 mod media_ui;
 #[path = "../../livi-ui/src/overlay_ui.rs"]
 mod overlay_ui;
+pub mod runtime_ui;
 mod settings_ui;
 #[cfg(target_os = "macos")]
 #[path = "../../livi-ui/src/shape_ui.rs"]
@@ -60,7 +62,7 @@ pub use app::main;
 use std::cell::{Cell, RefCell};
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use livi_core_client::{Client, Event, Mirror};
@@ -278,10 +280,36 @@ pub(crate) fn system_scale_changed(ui: &AppWindow, scale: f32) {
     });
 }
 
-fn rgb(c: Option<[u8; 3]>) -> Color {
-    c.map_or(Color::from_argb_u8(0, 0, 0, 0), |[r, g, b]| {
-        Color::from_rgb_u8(r, g, b)
-    })
+static TOKIO_RT: OnceLock<Option<tokio::runtime::Runtime>> = OnceLock::new();
+
+fn shared_tokio_handle() -> Option<tokio::runtime::Handle> {
+    TOKIO_RT
+        .get_or_init(|| tokio::runtime::Runtime::new().ok())
+        .as_ref()
+        .map(tokio::runtime::Runtime::handle)
+        .cloned()
+}
+
+pub(crate) fn sync_livi_theme(ui: &AppWindow, dark: bool) {
+    let theme = ui.global::<Theme>();
+    theme.set_dark(dark);
+    if dark {
+        theme.set_primary_override(Color::from_rgb_u8(0xc8, 0xa9, 0x7e));
+        theme.set_highlight_override(Color::from_rgb_u8(0xc8, 0xa9, 0x7e));
+        theme.set_background_override(Color::from_rgb_u8(0x08, 0x08, 0x0b));
+        theme.set_text_override(Color::from_rgb_u8(0xf4, 0xf4, 0xf6));
+    } else {
+        theme.set_primary_override(Color::from_rgb_u8(0x9e, 0x7a, 0x48));
+        theme.set_highlight_override(Color::from_rgb_u8(0x9e, 0x7a, 0x48));
+        theme.set_background_override(Color::from_rgb_u8(0xea, 0xed, 0xf2));
+        theme.set_text_override(Color::from_rgb_u8(0x10, 0x13, 0x1a));
+    }
+}
+
+pub(crate) fn apply_gx_theme(ui: &AppWindow, dark: bool) {
+    ui.global::<GxTheme>().set_dark(dark);
+    sync_livi_theme(ui, dark);
+    runtime_ui::notify_theme(dark);
 }
 
 fn rgb_or(c: Option<[u8; 3]>, fallback: [u8; 3]) -> Color {
@@ -304,18 +332,14 @@ fn tab(t: Tab) -> TabData {
 }
 
 fn apply_look(ui: &AppWindow, look: Look) {
-    let theme = ui.global::<Theme>();
-    theme.set_dark(look.dark);
-    if look.dark {
+    let gx_dark = ui.global::<GxTheme>().get_dark();
+    sync_livi_theme(ui, gx_dark);
+    if gx_dark && ui.global::<Gx470State>().get_theme_mode() == "auto" {
+        let theme = ui.global::<Theme>();
         theme.set_primary_override(rgb_or(look.primary, [0xc8, 0xa9, 0x7e]));
         theme.set_highlight_override(rgb_or(look.highlight, [0xc8, 0xa9, 0x7e]));
         theme.set_background_override(rgb_or(look.background, [0x08, 0x08, 0x0b]));
         theme.set_text_override(rgb_or(look.text, [0xf4, 0xf4, 0xf6]));
-    } else {
-        theme.set_primary_override(rgb(look.primary));
-        theme.set_highlight_override(rgb(look.highlight));
-        theme.set_background_override(rgb(look.background));
-        theme.set_text_override(rgb(look.text));
     }
     ui.set_right_hand(look.right_hand);
     ui.set_stream_width(look.stream.0);
@@ -370,14 +394,17 @@ fn apply(ui: &AppWindow, update: Update) {
         Update::Front(front) => match (front, ui.get_page()) {
             (Front::Projection, Page::Interaction) => {
                 ui.global::<Gx470State>().set_show_home(false);
+                ui.global::<Gx470State>().set_show_map(false);
                 interaction_ui::return_to(Page::Projection);
             }
             (_, Page::Interaction) => {}
             (Front::Projection, Page::Projection) => {
                 ui.global::<Gx470State>().set_show_home(false);
+                ui.global::<Gx470State>().set_show_map(false);
             }
             (Front::Projection, _) => {
                 ui.global::<Gx470State>().set_show_home(false);
+                ui.global::<Gx470State>().set_show_map(false);
                 choose(ui, Page::Projection);
             }
             (Front::Livi, Page::Projection) if ui.get_phone() == PhoneState::Connected => {}
@@ -413,6 +440,7 @@ fn apply(ui: &AppWindow, update: Update) {
         Update::Ask(interaction, update) => {
             if interaction.is_some() {
                 ui.global::<Gx470State>().set_show_home(false);
+                ui.global::<Gx470State>().set_show_map(false);
             }
             interaction_ui::follow(ui, interaction, *update);
         }
@@ -470,12 +498,20 @@ fn open_path(ui: &AppWindow, path: &str) {
     let page = match parts.first().copied() {
         None if ui.get_phone() == PhoneState::None => {
             ui.global::<Gx470State>().set_show_home(true);
+            ui.global::<Gx470State>().set_show_map(false);
             choose(ui, Page::Media);
             return;
         }
         None | Some("projection") => Page::Projection,
+        Some("map") => {
+            ui.global::<Gx470State>().set_show_home(false);
+            ui.global::<Gx470State>().set_show_map(true);
+            choose(ui, Page::Media);
+            return;
+        }
         Some("telemetry") => {
             ui.global::<Gx470State>().set_show_home(true);
+            ui.global::<Gx470State>().set_show_map(false);
             choose(ui, Page::Media);
             return;
         }
@@ -488,6 +524,7 @@ fn open_path(ui: &AppWindow, path: &str) {
         }
     };
     ui.global::<Gx470State>().set_show_home(false);
+    ui.global::<Gx470State>().set_show_map(false);
     if page == Page::Media {
         media_ui::open_path(ui, &format!("/{}", parts.join("/")));
     }
@@ -681,6 +718,7 @@ fn wire(ui: &AppWindow, client: &Client) {
         move |path| {
             if let Some(ui) = weak.upgrade() {
                 ui.global::<Gx470State>().set_show_home(false);
+                ui.global::<Gx470State>().set_show_map(false);
                 choose(&ui, Page::Settings);
                 settings_ui::open_path(&ui, &c, &path);
             }
@@ -822,7 +860,10 @@ pub fn run(
     #[cfg(not(winit))]
     touch_ui::wire(&ui, &client);
     video_ui::wire(&ui, &client);
-    canbox::wire(&ui);
+    if let Some(rt) = shared_tokio_handle() {
+        let _ = runtime_ui::wire(&ui, &rt, preview);
+        canbox::wire(&ui, &rt, preview);
+    }
     wire(&ui, &client);
     if let Some(state) = fixture {
         let mut mirror = client.mirror();
@@ -892,11 +933,41 @@ pub fn run(
     if std::env::var("GX470_UI_DOCK").is_ok_and(|v| v == "collapsed") {
         ui.global::<Gx470State>().set_dock_open(false);
     }
+    if let Ok(theme) = std::env::var("GX470_UI_THEME") {
+        match theme.as_str() {
+            "light" => {
+                ui.global::<Gx470State>().set_theme_mode("light".into());
+                apply_gx_theme(&ui, false);
+            }
+            "dark" => {
+                ui.global::<Gx470State>().set_theme_mode("dark".into());
+                apply_gx_theme(&ui, true);
+            }
+            "auto" => {
+                ui.global::<Gx470State>().set_theme_mode("auto".into());
+                let dark = ui.global::<Gx470State>().get_headlights_on();
+                apply_gx_theme(&ui, dark);
+            }
+            _ => {}
+        }
+    }
     if let Ok(page) = std::env::var("LIVI_UI_PAGE") {
         if page == "home" {
             ui.global::<Gx470State>().set_show_home(true);
+            ui.global::<Gx470State>().set_show_map(false);
+            choose(&ui, Page::Media);
+        } else if page == "map" {
+            ui.global::<Gx470State>().set_show_home(false);
+            ui.global::<Gx470State>().set_show_map(true);
             choose(&ui, Page::Media);
         } else {
+            if page == "ytm" {
+                ui.global::<Gx470YtmState>().set_active(true);
+                runtime_ui::set_ytm_active(true);
+            } else if page == "livi-media" {
+                ui.global::<Gx470YtmState>().set_active(false);
+                runtime_ui::set_ytm_active(false);
+            }
             let page = match page.as_str() {
                 "projection" => Page::Projection,
                 "settings" => Page::Settings,
@@ -904,6 +975,7 @@ pub fn run(
                 _ => Page::Media,
             };
             ui.global::<Gx470State>().set_show_home(false);
+            ui.global::<Gx470State>().set_show_map(false);
             choose(&ui, page);
             if page == Page::Settings {
                 settings_ui::open_path(

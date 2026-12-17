@@ -2,22 +2,66 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 export global GxTheme {
-    out property <color> bg: #08080b;
-    out property <color> dock-bg: #101015eb;
-    out property <color> surface: #111116;
-    out property <color> surface-elevated: #181820;
-    out property <color> surface-pressed: #23232c;
-    out property <color> specular: #ffffff1a;
-    out property <color> hairline: #ffffff14;
-    out property <color> hairline-strong: #ffffff24;
-    out property <color> text-primary: #f4f4f6;
-    out property <color> text-secondary: #a1a1aa;
-    out property <color> text-muted: #6e6e78;
-    out property <color> accent-warm: #c8a97e;
-    out property <color> accent-cool: #5ba4e5;
-    out property <color> accent-heat: #d97742;
-    out property <color> accent-ok: #4ca674;
-    out property <color> accent-rec: #d94848;
+    in-out property <bool> dark: true;
+
+    // Dual-Mode Surfaces: Obsidian Dark (#08080b) ↔ Daylight Platinum (#eaedf2)
+    out property <color> bg: dark ? #08080b : #eaedf2;
+    out property <color> bg-top: dark ? #111118 : #f4f6f9;
+    out property <color> dock-bg: dark ? #101015eb : #ffffffeb;
+    out property <color> floating-bg: dark ? #101015dc : #fffffff0;
+    out property <color> floating-active-bg: dark ? #152438f0 : #e8f1fff5;
+    out property <color> surface: dark ? #111116 : #ffffff;
+    out property <color> surface-elevated: dark ? #181820 : #f3f5f8;
+    out property <color> surface-subtle: dark ? #16161c : #e7ebf2;
+    out property <color> surface-pressed: dark ? #23232c : #dce1ea;
+    out property <color> chip-bg: dark ? #ffffff12 : #0f172a0d;
+    out property <color> chip-active-bg: dark ? #ffffff1a : #0f172a16;
+    out property <color> chip-active-border: dark ? #ffffff33 : #0f172a2e;
+    out property <color> tile-bg: dark ? #ffffff0a : #0f172a08;
+    out property <color> track-bg: dark ? #ffffff14 : #0f172a18;
+    out property <color> specular: dark ? #ffffff1a : #ffffffcc;
+    out property <color> hairline: dark ? #ffffff14 : #0f172a14;
+    out property <color> hairline-strong: dark ? #ffffff24 : #0f172a24;
+    out property <color> divider: dark ? #ffffff0d : #0f172a12;
+    out property <color> shadow-color: dark ? #00000099 : #0f172a26;
+
+    // Typography & Iconography
+    out property <color> text-primary: dark ? #f4f4f6 : #10131a;
+    out property <color> text-secondary: dark ? #a1a1aa : #475569;
+    out property <color> text-muted: dark ? #6e6e78 : #64748b;
+    out property <color> icon-inactive: dark ? #ffffff6b : #47556999;
+    out property <color> on-primary: dark ? #08080b : #ffffff;
+    out property <color> primary-pressed: dark ? #d4d4d8 : #293244;
+
+    // Accents & Status
+    out property <color> accent-warm: dark ? #c8a97e : #9e7a48;
+    out property <color> accent-warm-soft: dark ? #c8a97e38 : #9e7a4824;
+    out property <color> accent-warm-mid: dark ? #c8a97e61 : #9e7a484a;
+    out property <color> accent-cool: dark ? #5ba4e5 : #2563eb;
+    out property <color> accent-cool-fg: dark ? #7cc0fa : #1d4ed8;
+    out property <color> accent-heat: dark ? #d97742 : #c2591b;
+    out property <color> accent-heat-fg: dark ? #fdba74 : #b45309;
+    out property <color> accent-ok: dark ? #4ca674 : #15803d;
+    out property <color> accent-rec: dark ? #d94848 : #dc2626;
+    out property <color> accent-rec-fg: dark ? #fca5a5 : #b91c1c;
+
+    // Semantic Tints
+    out property <color> danger-soft: dark ? #d9484826 : #dc26261a;
+    out property <color> danger-border: dark ? #d9484870 : #dc262655;
+    out property <color> cool-soft: dark ? #5ba4e524 : #2563eb18;
+    out property <color> cool-border: dark ? #5ba4e560 : #2563eb48;
+    out property <color> cool-border-soft: dark ? #5ba4e538 : #2563eb2c;
+    out property <color> heat-soft: dark ? #d9774228 : #c2591b1a;
+    out property <color> heat-border: dark ? #d9774270 : #c2591b55;
+    out property <color> ok-border: dark ? #4ca67455 : #15803d44;
+    out property <color> ok-soft: dark ? #4ca67422 : #15803d16;
+    out property <color> rec-pill-text: dark ? #d4d4d8 : #334155;
+    out property <color> rec-dot-off: dark ? #52525b : #94a3b8;
+    out property <color> rec-text-off: dark ? #71717a : #64748b;
+    out property <color> dot-off: dark ? #ffffff18 : #0f172a1c;
+    out property <color> map-grid: dark ? #ffffff0a : #0f172a10;
+    out property <color> map-road: dark ? #222634 : #cbd5e1;
+    out property <color> map-road-major: dark ? #32394d : #94a3b8;
 
     out property <length> radius-sm: 10px;
     out property <length> radius-md: 15px;

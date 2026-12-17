@@ -125,7 +125,7 @@ export component Gx470CameraView inherits Rectangle {
         width: root.width - 28px;
         height: 48px;
         border-radius: 18px;
-        background: #101015dc;
+        background: GxTheme.floating-bg;
         border-width: 1px;
         border-color: GxTheme.hairline-strong;
         clip: true;
@@ -152,6 +152,26 @@ export component Gx470CameraView inherits Rectangle {
                 horizontal-stretch: 1;
             }
 
+            if Gx470State.reverse-gear: Rectangle {
+                width: 64px;
+                height: 26px;
+                y: 11px;
+                border-radius: 13px;
+                background: GxTheme.danger-soft;
+                border-width: 1px;
+                border-color: GxTheme.danger-border;
+
+                Text {
+                    text: "REVERSE";
+                    color: GxTheme.accent-rec-fg;
+                    font-size: 9.5px;
+                    font-weight: 600;
+                    letter-spacing: 0.7px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
             Rectangle {
                 width: 54px;
                 height: 28px;
@@ -169,11 +189,11 @@ export component Gx470CameraView inherits Rectangle {
                         height: 5px;
                         y: (parent.height - self.height) / 2;
                         border-radius: 2.5px;
-                        background: Gx470State.dashcam-rec ? GxTheme.accent-rec : #52525b;
+                        background: Gx470State.dashcam-rec ? GxTheme.accent-rec : GxTheme.rec-dot-off;
                     }
                     Text {
                         text: "REC";
-                        color: Gx470State.dashcam-rec ? #d4d4d8 : #71717a;
+                        color: Gx470State.dashcam-rec ? GxTheme.rec-pill-text : GxTheme.rec-text-off;
                         font-size: 9px;
                         font-weight: 500;
                         letter-spacing: 0.6px;
@@ -188,7 +208,7 @@ export component Gx470CameraView inherits Rectangle {
                 height: 28px;
                 y: 10px;
                 border-radius: 14px;
-                background: Gx470State.guidelines-on ? #ffffff18 : GxTheme.surface;
+                background: Gx470State.guidelines-on ? GxTheme.chip-active-bg : GxTheme.surface;
                 border-width: 1px;
                 border-color: Gx470State.guidelines-on ? GxTheme.hairline-strong : GxTheme.hairline;
 

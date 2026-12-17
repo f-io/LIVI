@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { GxTheme } from "theme.slint";
+import { Gx470YtmState, Gx470YtmView } from "gx470_ytm.slint";
 import { DabPage, DabState } from "../../livi-ui/ui/dab.slint";
 import { SourcePicker } from "../../livi-ui/ui/sources.slint";
 import { FileBrowser } from "../../livi-ui/ui/files.slint";
@@ -85,13 +86,77 @@ export component Gx470MediaView inherits Rectangle {
         spectrum-changed(on) => { root.spectrum-changed(on); }
     }
 
-    // Portrait Monolith Studio Player
     if !DabState.picking && !root.browsing && !root.dab-shown: VerticalLayout {
-        padding-left: 22px;
-        padding-right: 22px;
-        padding-top: 14px;
-        padding-bottom: 18px;
-        spacing: 14px;
+        padding-top: 10px;
+        spacing: 6px;
+
+        // Top Mode Switcher: Native YouTube Music vs LIVI Sources (DAB / FM / AUX / USB / CD)
+        HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 18px;
+            height: 36px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 34px;
+                border-radius: 12px;
+                background: GxTheme.surface;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+
+                HorizontalLayout {
+                    padding: 3px;
+                    spacing: 4px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 9px;
+                        background: ytm-mode-ta.pressed ? GxTheme.surface-pressed : (Gx470YtmState.active ? GxTheme.chip-active-bg : transparent);
+                        border-width: Gx470YtmState.active ? 1px : 0px;
+                        border-color: GxTheme.chip-active-border;
+                        Text {
+                            text: "YouTube Music";
+                            color: Gx470YtmState.active ? GxTheme.text-primary : GxTheme.text-secondary;
+                            font-size: 12px;
+                            font-weight: Gx470YtmState.active ? 600 : 400;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        ytm-mode-ta := TouchArea { clicked => { Gx470YtmState.set-active(true); } }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 9px;
+                        background: livi-mode-ta.pressed ? GxTheme.surface-pressed : (!Gx470YtmState.active ? GxTheme.chip-active-bg : transparent);
+                        border-width: !Gx470YtmState.active ? 1px : 0px;
+                        border-color: GxTheme.chip-active-border;
+                        Text {
+                            text: "LIVI Sources";
+                            color: !Gx470YtmState.active ? GxTheme.text-primary : GxTheme.text-secondary;
+                            font-size: 12px;
+                            font-weight: !Gx470YtmState.active ? 600 : 400;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        livi-mode-ta := TouchArea { clicked => { Gx470YtmState.set-active(false); } }
+                    }
+                }
+            }
+        }
+
+        if Gx470YtmState.active: Gx470YtmView {
+            vertical-stretch: 1;
+        }
+
+        // Portrait Monolith Studio Player (LIVI Sources)
+        if !Gx470YtmState.active: VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 22px;
+            padding-right: 22px;
+            padding-top: 8px;
+            padding-bottom: 18px;
+            spacing: 14px;
 
         // Top Source Bar
         HorizontalLayout {
@@ -280,7 +345,7 @@ export component Gx470MediaView inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     height: 4px;
                     border-radius: 2px;
-                    background: #ffffff14;
+                    background: GxTheme.track-bg;
                     clip: true;
 
                     Rectangle {
@@ -379,7 +444,7 @@ export component Gx470MediaView inherits Rectangle {
                 width: 62px;
                 height: 62px;
                 border-radius: 18px;
-                background: pp-ta.pressed ? #d4d4d8 : GxTheme.text-primary;
+                background: pp-ta.pressed ? GxTheme.primary-pressed : GxTheme.text-primary;
                 Image {
                     width: 26px;
                     height: 26px;
@@ -388,7 +453,7 @@ export component Gx470MediaView inherits Rectangle {
                     source: root.active-playing
                         ? @image-url("../../livi-ui/ui/icons/Pause.svg")
                         : @image-url("../../livi-ui/ui/icons/PlayArrow.svg");
-                    colorize: GxTheme.bg;
+                    colorize: GxTheme.on-primary;
                 }
                 pp-ta := TouchArea { clicked => { root.play-pause(); } }
             }
@@ -430,6 +495,7 @@ export component Gx470MediaView inherits Rectangle {
                 }
                 rep-ta := TouchArea { clicked => { DabState.track-repeat-cycle(); } }
             }
+        }
         }
     }
 }

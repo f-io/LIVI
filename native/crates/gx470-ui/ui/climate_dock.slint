@@ -3,6 +3,7 @@
 
 import { GxTheme } from "theme.slint";
 import { Gx470State } from "gx470_state.slint";
+import { Gx470MapState } from "gx470_map.slint";
 import { Page, PhoneState } from "../../livi-ui/ui/nav.slint";
 
 component ClimateTile inherits Rectangle {
@@ -11,16 +12,16 @@ component ClimateTile inherits Rectangle {
     in property <bool> has-icon: true;
     in property <length> icon-size: 15px;
     in property <bool> active: false;
-    in property <color> active-bg: #ffffff18;
-    in property <color> active-border: #ffffff33;
-    in property <color> active-fg: #ffffff;
+    in property <color> active-bg: GxTheme.chip-active-bg;
+    in property <color> active-border: GxTheme.chip-active-border;
+    in property <color> active-fg: GxTheme.text-primary;
     in property <bool> dot-mode: false;
     in property <color> dot-color: GxTheme.accent-warm;
     callback clicked();
 
     height: 46px;
     border-radius: 12px;
-    background: ta.pressed ? GxTheme.surface-pressed : (active ? active-bg : #ffffff0a);
+    background: ta.pressed ? GxTheme.surface-pressed : (active ? active-bg : GxTheme.tile-bg);
     border-width: 1px;
     border-color: active ? active-border : GxTheme.hairline;
     animate background, border-color { duration: 140ms; easing: cubic-bezier(0.23, 1, 0.32, 1); }
@@ -71,7 +72,7 @@ component ClimateTile inherits Rectangle {
                 height: 4px;
                 x: (parent.width - self.width) / 2;
                 border-radius: 2px;
-                background: root.active ? root.dot-color : #ffffff18;
+                background: root.active ? root.dot-color : GxTheme.dot-off;
             }
         }
     }
@@ -88,7 +89,7 @@ component DockIconButton inherits Rectangle {
 
     height: 46px;
     border-radius: 14px;
-    background: ta.pressed ? #ffffff14 : transparent;
+    background: ta.pressed ? GxTheme.chip-bg : transparent;
     animate background { duration: 120ms; }
 
     Image {
@@ -97,7 +98,7 @@ component DockIconButton inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2 - 1px;
         source: root.icon;
-        colorize: root.active ? #ffffff : #ffffff6b;
+        colorize: root.active ? GxTheme.text-primary : GxTheme.icon-inactive;
     }
 
     if root.show-dot: Rectangle {
@@ -204,18 +205,21 @@ component TempStepper inherits Rectangle {
 export component Gx470ClimateDock inherits Rectangle {
     in property <Page> active-page;
     in property <PhoneState> phone;
+    in property <bool> transparent-backdrop: false;
     callback select-page(Page);
     callback select-home();
+    callback select-map();
 
     property <int> active-nav-index: Gx470State.show-home ? 0
-        : (root.active-page == Page.projection ? 1
-        : (root.active-page == Page.media ? 2
-        : (root.active-page == Page.camera ? 3 : 4)));
+        : (Gx470State.show-map ? 1
+        : (root.active-page == Page.projection ? 2
+        : (root.active-page == Page.media ? 3
+        : (root.active-page == Page.camera ? 4 : 5))));
 
-    background: GxTheme.bg;
+    background: root.transparent-backdrop ? transparent : GxTheme.bg;
 
     // Swallow all background taps so they never pass through to CarPlay / Android Auto underneath.
-    TouchArea {}
+    if !root.transparent-backdrop: TouchArea {}
 
     // Pure Floating Glass Capsule
     capsule := Rectangle {
@@ -224,16 +228,18 @@ export component Gx470ClimateDock inherits Rectangle {
         width: parent.width - 24px;
         height: parent.height - 16px;
         border-radius: 22px;
-        background: GxTheme.dock-bg;
+        background: root.transparent-backdrop ? GxTheme.floating-bg : GxTheme.dock-bg;
         border-width: 1px;
         border-color: (Gx470State.ac-power && (Gx470State.front-defrost || Gx470State.rear-defrost))
-            ? #d9774260
-            : ((Gx470State.ac-power && Gx470State.ac-on) ? #5ba4e540 : GxTheme.hairline-strong);
+            ? GxTheme.heat-border
+            : ((Gx470State.ac-power && Gx470State.ac-on) ? GxTheme.cool-border : GxTheme.hairline-strong);
         clip: true;
         drop-shadow-blur: 24px;
         drop-shadow-offset-y: 8px;
-        drop-shadow-color: #00000099;
+        drop-shadow-color: GxTheme.shadow-color;
         animate border-color { duration: 240ms; }
+
+        TouchArea {}
 
         // Specular top-edge bevel
         Rectangle {
@@ -271,7 +277,7 @@ export component Gx470ClimateDock inherits Rectangle {
                             horizontal-stretch: 1;
                             height: 42px;
                             border-radius: 12px;
-                            background: #16161c;
+                            background: GxTheme.surface-subtle;
                             border-width: 1px;
                             border-color: GxTheme.hairline;
                             clip: true;
@@ -283,7 +289,7 @@ export component Gx470ClimateDock inherits Rectangle {
                                 y: 0px;
                                 width: parent.width * parent.fill-ratio;
                                 height: parent.height;
-                                background: @linear-gradient(90deg, #c8a97e38 0%, #c8a97e61 100%);
+                                background: @linear-gradient(90deg, GxTheme.accent-warm-soft 0%, GxTheme.accent-warm-mid 100%);
                                 animate width { duration: 140ms; easing: cubic-bezier(0.23, 1, 0.32, 1); }
 
                                 if parent.fill-ratio > 0.0: Rectangle {
@@ -336,7 +342,7 @@ export component Gx470ClimateDock inherits Rectangle {
                             width: 116px;
                             height: 42px;
                             border-radius: 12px;
-                            background: af-ta.pressed ? GxTheme.surface-pressed : #16161c;
+                            background: af-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface-subtle;
                             border-width: 1px;
                             border-color: GxTheme.hairline;
 
@@ -379,9 +385,9 @@ export component Gx470ClimateDock inherits Rectangle {
                             icon: @image-url("../../livi-ui/ui/icons/PowerSettingsNewOutlined.svg");
                             icon-size: 15px;
                             active: !Gx470State.ac-power;
-                            active-bg: #d9484826;
-                            active-border: #d9484870;
-                            active-fg: #fca5a5;
+                            active-bg: GxTheme.danger-soft;
+                            active-border: GxTheme.danger-border;
+                            active-fg: GxTheme.accent-rec-fg;
                             clicked => { Gx470State.climate-cmd("power"); }
                         }
                         ClimateTile {
@@ -390,9 +396,9 @@ export component Gx470ClimateDock inherits Rectangle {
                             icon: @image-url("../../livi-ui/ui/icons/AcUnitOutlined.svg");
                             icon-size: 15px;
                             active: Gx470State.ac-on;
-                            active-bg: #5ba4e526;
-                            active-border: #5ba4e570;
-                            active-fg: #93c5fd;
+                            active-bg: GxTheme.cool-soft;
+                            active-border: GxTheme.cool-border;
+                            active-fg: GxTheme.accent-cool-fg;
                             clicked => { Gx470State.climate-cmd("ac"); }
                         }
                         ClimateTile {
@@ -427,9 +433,9 @@ export component Gx470ClimateDock inherits Rectangle {
                             icon: @image-url("../../livi-ui/ui/icons/TelltaleWindscreenDefrost.svg");
                             icon-size: 16px;
                             active: Gx470State.front-defrost;
-                            active-bg: #d9774228;
-                            active-border: #d9774270;
-                            active-fg: #fdba74;
+                            active-bg: GxTheme.heat-soft;
+                            active-border: GxTheme.heat-border;
+                            active-fg: GxTheme.accent-heat-fg;
                             clicked => { Gx470State.climate-cmd("front_defrost"); }
                         }
                         ClimateTile {
@@ -438,9 +444,9 @@ export component Gx470ClimateDock inherits Rectangle {
                             icon: @image-url("../../livi-ui/ui/icons/TelltaleRearDefrost.svg");
                             icon-size: 16px;
                             active: Gx470State.rear-defrost;
-                            active-bg: #d9774228;
-                            active-border: #d9774270;
-                            active-fg: #fdba74;
+                            active-bg: GxTheme.heat-soft;
+                            active-border: GxTheme.heat-border;
+                            active-fg: GxTheme.accent-heat-fg;
                             clicked => { Gx470State.climate-cmd("rear_defrost"); }
                         }
                     }
@@ -452,7 +458,7 @@ export component Gx470ClimateDock inherits Rectangle {
                     y: parent.height - 1px;
                     width: parent.width - 28px;
                     height: 1px;
-                    background: #ffffff0d;
+                    background: GxTheme.divider;
                 }
             }
 
@@ -478,12 +484,12 @@ export component Gx470ClimateDock inherits Rectangle {
                         }
                     }
 
-                    // 5 Nav Icons with Sliding Active Pill
+                    // 6 Nav Icons with Sliding Active Pill (Home, Map, Projection, Media, Camera, Settings)
                     nav-group := Rectangle {
                         horizontal-stretch: 1;
                         height: 58px;
 
-                        property <length> slot-w: self.width / 5;
+                        property <length> slot-w: self.width / 6;
 
                         // Sliding Active Glass Pill
                         Rectangle {
@@ -492,9 +498,9 @@ export component Gx470ClimateDock inherits Rectangle {
                             width: max(1px, nav-group.slot-w - 4px);
                             height: 44px;
                             border-radius: 14px;
-                            background: #ffffff14;
+                            background: GxTheme.chip-active-bg;
                             border-width: 1px;
-                            border-color: #ffffff18;
+                            border-color: GxTheme.chip-active-border;
                             animate x { duration: 220ms; easing: cubic-bezier(0.23, 1, 0.32, 1); }
 
                             // Champagne bottom indicator
@@ -521,8 +527,16 @@ export component Gx470ClimateDock inherits Rectangle {
                             }
                             DockIconButton {
                                 horizontal-stretch: 1;
-                                icon: @image-url("../../livi-ui/ui/icons/PhoneIphoneOutlined.svg");
+                                icon: @image-url("../../livi-ui/ui/icons/NavigationOutlined.svg");
                                 active: root.active-nav-index == 1;
+                                show-dot: Gx470MapState.gps-has-fix || Gx470MapState.route-active;
+                                dot-color: Gx470MapState.route-active ? GxTheme.accent-cool : GxTheme.accent-ok;
+                                clicked => { root.select-map(); }
+                            }
+                            DockIconButton {
+                                horizontal-stretch: 1;
+                                icon: @image-url("../../livi-ui/ui/icons/PhoneIphoneOutlined.svg");
+                                active: root.active-nav-index == 2;
                                 show-dot: root.phone != PhoneState.none;
                                 dot-color: root.phone == PhoneState.streaming ? GxTheme.accent-ok : GxTheme.accent-cool;
                                 clicked => { root.select-page(Page.projection); }
@@ -530,19 +544,19 @@ export component Gx470ClimateDock inherits Rectangle {
                             DockIconButton {
                                 horizontal-stretch: 1;
                                 icon: @image-url("../../livi-ui/ui/icons/MusicNoteOutlined.svg");
-                                active: root.active-nav-index == 2;
+                                active: root.active-nav-index == 3;
                                 clicked => { root.select-page(Page.media); }
                             }
                             DockIconButton {
                                 horizontal-stretch: 1;
                                 icon: @image-url("../../livi-ui/ui/icons/CameraAltOutlined.svg");
-                                active: root.active-nav-index == 3;
+                                active: root.active-nav-index == 4;
                                 clicked => { root.select-page(Page.camera); }
                             }
                             DockIconButton {
                                 horizontal-stretch: 1;
                                 icon: @image-url("../../livi-ui/ui/icons/SettingsOutlined.svg");
-                                active: root.active-nav-index == 4;
+                                active: root.active-nav-index == 5;
                                 clicked => { root.select-page(Page.settings); }
                             }
                         }

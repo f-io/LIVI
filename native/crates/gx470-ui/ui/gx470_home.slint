@@ -3,6 +3,7 @@
 
 import { GxTheme } from "theme.slint";
 import { Gx470State } from "gx470_state.slint";
+import { Gx470YtmState } from "gx470_ytm.slint";
 import { Page, PhoneState } from "../../livi-ui/ui/nav.slint";
 
 component VitalCell inherits Rectangle {
@@ -10,6 +11,7 @@ component VitalCell inherits Rectangle {
     in property <string> value;
     in property <color> bar-color;
     in property <float> fill-ratio: 0.65;
+    in property <int> alert-level: 0;
 
     VerticalLayout {
         alignment: center;
@@ -19,30 +21,31 @@ component VitalCell inherits Rectangle {
 
         Text {
             text: root.label;
-            color: GxTheme.text-muted;
+            color: root.alert-level >= 2 ? GxTheme.accent-rec : (root.alert-level == 1 ? GxTheme.accent-heat : GxTheme.text-muted);
             font-size: 9px;
             font-weight: 500;
             letter-spacing: 1.2px;
         }
         Text {
             text: root.value;
-            color: GxTheme.text-primary;
+            color: root.alert-level >= 2 ? GxTheme.accent-rec-fg : GxTheme.text-primary;
             font-size: 18px;
             font-weight: 400;
         }
         Rectangle {
-            height: 2px;
-            border-radius: 1px;
-            background: #ffffff14;
+            height: 2.5px;
+            border-radius: 1.25px;
+            background: GxTheme.track-bg;
             clip: true;
 
             Rectangle {
                 x: 0px;
                 y: 0px;
-                width: parent.width * root.fill-ratio;
+                width: parent.width * clamp(root.fill-ratio, 0.05, 1.0);
                 height: parent.height;
-                border-radius: 1px;
+                border-radius: 1.25px;
                 background: root.bar-color;
+                animate width { duration: 220ms; }
             }
         }
     }
@@ -134,7 +137,16 @@ export component Gx470HomeView inherits Rectangle {
     callback prev();
     callback next();
 
-    background: @linear-gradient(180deg, #111118 0%, #08080b 32%, #08080b 100%);
+    property <bool> use-ytm: Gx470YtmState.active && Gx470YtmState.title != "";
+    property <string> media-app: root.use-ytm
+        ? (Gx470YtmState.playlist != "" ? ("YT MUSIC · " + Gx470YtmState.playlist) : "YOUTUBE MUSIC")
+        : root.app;
+    property <string> media-title: root.use-ytm ? Gx470YtmState.title : root.track-title;
+    property <string> media-artist: root.use-ytm ? Gx470YtmState.artist : root.artist;
+    property <bool> media-playing: root.use-ytm ? Gx470YtmState.playing : root.playing;
+    property <float> media-progress: root.use-ytm ? Gx470YtmState.progress : root.progress;
+
+    background: @linear-gradient(180deg, GxTheme.bg-top 0%, GxTheme.bg 32%, GxTheme.bg 100%);
 
     Flickable {
         width: root.width;
@@ -184,8 +196,8 @@ export component Gx470HomeView inherits Rectangle {
                     background: proj-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
                     border-width: 1px;
                     border-color: root.phone == PhoneState.streaming
-                        ? #4ca67455
-                        : (root.phone == PhoneState.connected ? #5ba4e555 : GxTheme.hairline);
+                        ? GxTheme.ok-border
+                        : (root.phone == PhoneState.connected ? GxTheme.cool-border : GxTheme.hairline);
                     clip: true;
                     animate background { duration: 120ms; }
 
@@ -207,7 +219,7 @@ export component Gx470HomeView inherits Rectangle {
                             height: 38px;
                             y: (parent.height - self.height) / 2;
                             border-radius: 10px;
-                            background: #5ba4e524;
+                            background: GxTheme.cool-soft;
 
                             Image {
                                 width: 19px;
@@ -215,7 +227,7 @@ export component Gx470HomeView inherits Rectangle {
                                 x: (parent.width - self.width) / 2;
                                 y: (parent.height - self.height) / 2;
                                 source: @image-url("../../livi-ui/ui/icons/PhoneIphoneOutlined.svg");
-                                colorize: #7cc0fa;
+                                colorize: GxTheme.accent-cool-fg;
                             }
                         }
 
@@ -289,18 +301,20 @@ export component Gx470HomeView inherits Rectangle {
                             border-color: GxTheme.hairline;
                             clip: true;
 
-                            if root.has-artwork: Image {
+                            if root.has-artwork && !root.use-ytm: Image {
                                 width: parent.width;
                                 height: parent.height;
                                 source: root.artwork;
                                 image-fit: cover;
                             }
-                            if !root.has-artwork: Image {
+                            if !root.has-artwork || root.use-ytm: Image {
                                 width: 24px;
                                 height: 24px;
                                 x: (parent.width - self.width) / 2;
                                 y: (parent.height - self.height) / 2;
-                                source: @image-url("../../livi-ui/ui/icons/MusicNoteOutlined.svg");
+                                source: root.use-ytm
+                                    ? @image-url("../../livi-ui/ui/icons/LibraryMusicOutlined.svg")
+                                    : @image-url("../../livi-ui/ui/icons/MusicNoteOutlined.svg");
                                 colorize: GxTheme.accent-warm;
                             }
                         }
@@ -310,8 +324,8 @@ export component Gx470HomeView inherits Rectangle {
                             alignment: center;
                             spacing: 2px;
 
-                            if root.app != "": Text {
-                                text: root.app;
+                            if root.media-app != "": Text {
+                                text: root.media-app;
                                 color: GxTheme.accent-warm;
                                 font-size: 9.5px;
                                 font-weight: 500;
@@ -319,14 +333,14 @@ export component Gx470HomeView inherits Rectangle {
                                 overflow: elide;
                             }
                             Text {
-                                text: (root.track-title != "" && root.track-title != "-") ? root.track-title : "No Media Playing";
+                                text: (root.media-title != "" && root.media-title != "-") ? root.media-title : "No Media Playing";
                                 color: GxTheme.text-primary;
                                 font-size: 16px;
                                 font-weight: 500;
                                 overflow: elide;
                             }
                             Text {
-                                text: (root.artist != "" && root.artist != "-") ? root.artist : "Select source to listen";
+                                text: (root.media-artist != "" && root.media-artist != "-") ? root.media-artist : "Select source to listen";
                                 color: GxTheme.text-secondary;
                                 font-size: 12.5px;
                                 font-weight: 400;
@@ -339,7 +353,7 @@ export component Gx470HomeView inherits Rectangle {
                             height: 30px;
                             y: (parent.height - self.height) / 2;
                             border-radius: 10px;
-                            background: src-ta.pressed ? GxTheme.surface-pressed : #ffffff0f;
+                            background: src-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
                             border-width: 1px;
                             border-color: GxTheme.hairline;
 
@@ -359,13 +373,13 @@ export component Gx470HomeView inherits Rectangle {
                     Rectangle {
                         height: 3px;
                         border-radius: 1.5px;
-                        background: #ffffff14;
+                        background: GxTheme.track-bg;
                         clip: true;
 
                         Rectangle {
                             x: 0px;
                             y: 0px;
-                            width: parent.width * clamp(root.progress, 0.0, 1.0);
+                            width: parent.width * clamp(root.media-progress, 0.0, 1.0);
                             height: parent.height;
                             background: GxTheme.accent-warm;
                         }
@@ -382,34 +396,42 @@ export component Gx470HomeView inherits Rectangle {
                             height: 44px;
                             y: 1px;
                             border-radius: 12px;
-                            background: prev-ta.pressed ? GxTheme.surface-pressed : #ffffff0d;
+                            background: prev-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
                             Image {
                                 width: 22px;
                                 height: 22px;
                                 x: (parent.width - self.width) / 2;
                                 y: (parent.height - self.height) / 2;
                                 source: @image-url("../../livi-ui/ui/icons/SkipPrevious.svg");
-                                colorize: prev-ta.pressed ? #ffffff : GxTheme.text-secondary;
+                                colorize: prev-ta.pressed ? GxTheme.text-primary : GxTheme.text-secondary;
                             }
-                            prev-ta := TouchArea { clicked => { root.prev(); } }
+                            prev-ta := TouchArea {
+                                clicked => {
+                                    if (root.use-ytm) { Gx470YtmState.prev(); } else { root.prev(); }
+                                }
+                            }
                         }
 
                         Rectangle {
                             width: 48px;
                             height: 48px;
                             border-radius: 12px;
-                            background: pp-ta.pressed ? #d4d4d8 : GxTheme.text-primary;
+                            background: pp-ta.pressed ? GxTheme.primary-pressed : GxTheme.text-primary;
                             Image {
                                 width: 22px;
                                 height: 22px;
-                                x: (parent.width - self.width) / 2 + (root.playing ? 0px : 1.5px);
+                                x: (parent.width - self.width) / 2 + (root.media-playing ? 0px : 1.5px);
                                 y: (parent.height - self.height) / 2;
-                                source: root.playing
+                                source: root.media-playing
                                     ? @image-url("../../livi-ui/ui/icons/Pause.svg")
                                     : @image-url("../../livi-ui/ui/icons/PlayArrow.svg");
-                                colorize: #08080b;
+                                colorize: GxTheme.on-primary;
                             }
-                            pp-ta := TouchArea { clicked => { root.play-pause(); } }
+                            pp-ta := TouchArea {
+                                clicked => {
+                                    if (root.use-ytm) { Gx470YtmState.play-pause(); } else { root.play-pause(); }
+                                }
+                            }
                         }
 
                         Rectangle {
@@ -417,28 +439,34 @@ export component Gx470HomeView inherits Rectangle {
                             height: 44px;
                             y: 1px;
                             border-radius: 12px;
-                            background: next-ta.pressed ? GxTheme.surface-pressed : #ffffff0d;
+                            background: next-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
                             Image {
                                 width: 22px;
                                 height: 22px;
                                 x: (parent.width - self.width) / 2;
                                 y: (parent.height - self.height) / 2;
                                 source: @image-url("../../livi-ui/ui/icons/SkipNext.svg");
-                                colorize: next-ta.pressed ? #ffffff : GxTheme.text-secondary;
+                                colorize: next-ta.pressed ? GxTheme.text-primary : GxTheme.text-secondary;
                             }
-                            next-ta := TouchArea { clicked => { root.next(); } }
+                            next-ta := TouchArea {
+                                clicked => {
+                                    if (root.use-ytm) { Gx470YtmState.next(); } else { root.next(); }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Row 3: Watch-Grade 3-Column Vehicle Vitals Card
+            // Row 3: Watch-Grade 3-Column Vehicle Vitals Card + Live Alerts
             Rectangle {
-                height: 78px;
+                height: Gx470State.vitals-alert > 0 ? 104px : 78px;
                 border-radius: GxTheme.radius-md;
                 background: GxTheme.surface;
                 border-width: 1px;
-                border-color: GxTheme.hairline;
+                border-color: Gx470State.vitals-alert >= 2
+                    ? GxTheme.danger-border
+                    : (Gx470State.vitals-alert == 1 ? GxTheme.heat-border : GxTheme.hairline);
                 clip: true;
 
                 Rectangle {
@@ -449,29 +477,68 @@ export component Gx470HomeView inherits Rectangle {
                     background: GxTheme.specular;
                 }
 
-                HorizontalLayout {
+                VerticalLayout {
                     spacing: 0px;
 
-                    VitalCell {
-                        horizontal-stretch: 1;
-                        label: "TRANSMISSION";
-                        value: Gx470State.trans-temp;
-                        bar-color: GxTheme.accent-warm;
-                        fill-ratio: 0.62;
+                    if Gx470State.vitals-alert > 0: Rectangle {
+                        height: 26px;
+                        background: Gx470State.vitals-alert >= 2 ? GxTheme.danger-soft : GxTheme.heat-soft;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 6px;
+
+                            Image {
+                                width: 13px;
+                                height: 13px;
+                                y: (parent.height - self.height) / 2;
+                                source: @image-url("../../livi-ui/ui/icons/WarningAmberOutlined.svg");
+                                colorize: Gx470State.vitals-alert >= 2 ? GxTheme.accent-rec : GxTheme.accent-heat;
+                            }
+                            Text {
+                                text: Gx470State.vitals-alert-text;
+                                color: Gx470State.vitals-alert >= 2 ? GxTheme.accent-rec-fg : GxTheme.accent-heat-fg;
+                                font-size: 10px;
+                                font-weight: 600;
+                                letter-spacing: 0.8px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
                     }
-                    VitalCell {
-                        horizontal-stretch: 1;
-                        label: "COOLANT";
-                        value: Gx470State.coolant-temp;
-                        bar-color: GxTheme.accent-cool;
-                        fill-ratio: 0.70;
-                    }
-                    VitalCell {
-                        horizontal-stretch: 1;
-                        label: "BATTERY";
-                        value: Gx470State.battery-volts;
-                        bar-color: GxTheme.accent-ok;
-                        fill-ratio: 0.88;
+
+                    HorizontalLayout {
+                        vertical-stretch: 1;
+                        spacing: 0px;
+
+                        VitalCell {
+                            horizontal-stretch: 1;
+                            label: "TRANSMISSION";
+                            value: Gx470State.trans-temp;
+                            alert-level: Gx470State.trans-alert;
+                            bar-color: Gx470State.trans-alert >= 2 ? GxTheme.accent-rec
+                                : (Gx470State.trans-alert == 1 ? GxTheme.accent-heat : GxTheme.accent-warm);
+                            fill-ratio: Gx470State.trans-fill;
+                        }
+                        VitalCell {
+                            horizontal-stretch: 1;
+                            label: "COOLANT";
+                            value: Gx470State.coolant-temp;
+                            alert-level: Gx470State.coolant-alert;
+                            bar-color: Gx470State.coolant-alert >= 2 ? GxTheme.accent-rec
+                                : (Gx470State.coolant-alert == 1 ? GxTheme.accent-heat : GxTheme.accent-cool);
+                            fill-ratio: Gx470State.coolant-fill;
+                        }
+                        VitalCell {
+                            horizontal-stretch: 1;
+                            label: "BATTERY";
+                            value: Gx470State.battery-volts;
+                            alert-level: Gx470State.battery-alert;
+                            bar-color: Gx470State.battery-alert >= 2 ? GxTheme.accent-rec
+                                : (Gx470State.battery-alert == 1 ? GxTheme.accent-heat : GxTheme.accent-ok);
+                            fill-ratio: Gx470State.battery-fill;
+                        }
                     }
                 }
             }

@@ -75,7 +75,7 @@ export component Gx470ProjectionView inherits Rectangle {
                 y: 0px;
                 border-radius: 74px;
                 border-width: 1px;
-                border-color: #5ba4e538;
+                border-color: GxTheme.cool-border-soft;
                 opacity: root.waiting ? 0.55 + 0.45 * sin(animation-tick() / 1600ms * 360deg) : 0.7;
             }
 
@@ -87,7 +87,7 @@ export component Gx470ProjectionView inherits Rectangle {
                 y: 20px;
                 border-radius: 54px;
                 border-width: 1px;
-                border-color: #5ba4e560;
+                border-color: GxTheme.cool-border;
             }
 
             // Center glass medallion
@@ -97,9 +97,9 @@ export component Gx470ProjectionView inherits Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: 41px;
                 border-radius: 33px;
-                background: #5ba4e524;
+                background: GxTheme.cool-soft;
                 border-width: 1px;
-                border-color: #5ba4e544;
+                border-color: GxTheme.cool-border;
 
                 Image {
                     width: 26px;
@@ -107,7 +107,7 @@ export component Gx470ProjectionView inherits Rectangle {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                     source: @image-url("../../livi-ui/ui/icons/PhoneIphoneOutlined.svg");
-                    colorize: #7cc0fa;
+                    colorize: GxTheme.accent-cool-fg;
                 }
             }
         }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres & Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use crate::state::{AirflowMode, ClimateState, SteeringKey, VehicleTelemetry};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -69,11 +72,19 @@ pub struct LiviTelemetryPush {
     pub transmission_c: f32,
     pub battery_v: f32,
     pub lights: bool,
+    pub night_mode: bool,
+    pub dark_mode: bool,
     pub reverse: bool,
+    pub gear: String,
 }
 
 impl LiviTelemetryPush {
     pub fn from_gx470(climate: &ClimateState, tel: &VehicleTelemetry) -> Self {
+        let gear = if tel.reverse_gear {
+            "R"
+        } else {
+            tel.gear.label()
+        };
         Self {
             climate: LiviClimatePayload::from(climate),
             ambient_c: climate
@@ -83,9 +94,50 @@ impl LiviTelemetryPush {
             transmission_c: ((tel.trans_temp_f as f32 - 32.0) * 5.0 / 9.0).round(),
             battery_v: tel.battery_v,
             lights: tel.headlights_on,
+            night_mode: tel.headlights_on,
+            dark_mode: tel.headlights_on,
             reverse: tel.reverse_gear,
+            gear: gear.to_string(),
         }
     }
+}
+
+/// GPS fix payload matching LIVI's `TELEMETRY.md` `gps.*` contract.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiviGpsPayload {
+    pub lat: f64,
+    pub lng: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alt: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heading: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accuracy_m: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub satellites: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix_ts: Option<u64>,
+}
+
+/// GNSS status payload matching LIVI's `TELEMETRY.md` `gnss` contract.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiviGnssPayload {
+    pub connected: bool,
+    pub fix_quality: String,
+    pub fix_mode: String,
+    pub satellites_used: u32,
+}
+
+/// Combined GPS + GNSS JSON pushed to LIVI's HTTP `/telemetry` endpoint.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiviGpsPush {
+    pub gps: LiviGpsPayload,
+    pub gnss: LiviGnssPayload,
 }
 
 /// Writes `state/climate.json` atomically so LIVI can restore or sync climate state.

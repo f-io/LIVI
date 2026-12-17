@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres & Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use serde::{Deserialize, Serialize};
 
 /// Airflow distribution modes supported by the 2009 GX470 HVAC amplifier.
@@ -142,6 +145,59 @@ impl SteeringKey {
     }
 }
 
+/// Transmission gear selector position for gear-aware UX and telemetry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Gear {
+    Park,
+    Reverse,
+    Neutral,
+    Drive,
+}
+
+impl Gear {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Park => "P",
+            Self::Reverse => "R",
+            Self::Neutral => "N",
+            Self::Drive => "D",
+        }
+    }
+}
+
+/// Severity threshold for vehicle vitals bars and alerts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum AlertLevel {
+    Normal = 0,
+    Warn = 1,
+    Critical = 2,
+}
+
+impl AlertLevel {
+    pub fn as_i32(self) -> i32 {
+        self as i32
+    }
+}
+
+/// Normalized bar ratio and alert state for a single vehicle vital reading.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VitalMetric {
+    pub fill_ratio: f32,
+    pub level: AlertLevel,
+    pub alert_text: Option<&'static str>,
+}
+
+/// Combined assessment of transmission, coolant, and battery vitals.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VitalsAssessment {
+    pub trans: VitalMetric,
+    pub coolant: VitalMetric,
+    pub battery: VitalMetric,
+    pub highest: AlertLevel,
+    pub summary: String,
+}
+
 /// Live vehicle telemetry displayed in the middle GX470 strip and forwarded to LIVI.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VehicleTelemetry {
@@ -150,6 +206,7 @@ pub struct VehicleTelemetry {
     pub battery_v: f32,
     pub headlights_on: bool,
     pub reverse_gear: bool,
+    pub gear: Gear,
     pub audio_volume: u8,
     pub audio_muted: bool,
 }
@@ -162,8 +219,75 @@ impl Default for VehicleTelemetry {
             battery_v: 14.1,
             headlights_on: false,
             reverse_gear: false,
+            gear: Gear::Park,
             audio_volume: 42,
             audio_muted: false,
+        }
+    }
+}
+
+impl VehicleTelemetry {
+    /// Computes normalized progress ratios and overheat/voltage alerts for the UI vitals card.
+    pub fn assess_vitals(&self) -> VitalsAssessment {
+        let trans_fill = ((f32::from(self.trans_temp_f) - 100.0) / 150.0).clamp(0.05, 1.0);
+        let (trans_level, trans_alert) = if self.trans_temp_f >= 235 {
+            (AlertLevel::Critical, Some("TRANS HOT"))
+        } else if self.trans_temp_f >= 215 {
+            (AlertLevel::Warn, Some("TRANS WARM"))
+        } else {
+            (AlertLevel::Normal, None)
+        };
+        let trans = VitalMetric {
+            fill_ratio: trans_fill,
+            level: trans_level,
+            alert_text: trans_alert,
+        };
+
+        let coolant_fill = ((f32::from(self.coolant_temp_f) - 120.0) / 120.0).clamp(0.05, 1.0);
+        let (coolant_level, coolant_alert) = if self.coolant_temp_f >= 225 {
+            (AlertLevel::Critical, Some("COOLANT HOT"))
+        } else if self.coolant_temp_f >= 212 {
+            (AlertLevel::Warn, Some("COOLANT WARM"))
+        } else {
+            (AlertLevel::Normal, None)
+        };
+        let coolant = VitalMetric {
+            fill_ratio: coolant_fill,
+            level: coolant_level,
+            alert_text: coolant_alert,
+        };
+
+        let batt_fill = ((self.battery_v - 11.0) / 4.0).clamp(0.05, 1.0);
+        let (batt_level, batt_alert) = if self.battery_v < 11.6 {
+            (AlertLevel::Critical, Some("LOW BATTERY"))
+        } else if self.battery_v > 15.3 {
+            (AlertLevel::Critical, Some("HIGH VOLTAGE"))
+        } else if self.battery_v < 12.2 {
+            (AlertLevel::Warn, Some("BATT LOW"))
+        } else if self.battery_v > 14.9 {
+            (AlertLevel::Warn, Some("BATT HIGH"))
+        } else {
+            (AlertLevel::Normal, None)
+        };
+        let battery = VitalMetric {
+            fill_ratio: batt_fill,
+            level: batt_level,
+            alert_text: batt_alert,
+        };
+
+        let highest = trans.level.max(coolant.level).max(battery.level);
+        let summary = [trans.alert_text, coolant.alert_text, battery.alert_text]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+
+        VitalsAssessment {
+            trans,
+            coolant,
+            battery,
+            highest,
+            summary,
         }
     }
 }

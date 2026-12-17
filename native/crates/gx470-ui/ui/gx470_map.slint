@@ -1,0 +1,3354 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres & Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { GxTheme } from "theme.slint";
+import { Gx470State } from "gx470_state.slint";
+import { Keyboard, KeyboardMode } from "../../livi-ui/ui/keyboard.slint";
+import { GxKeyboardPanel } from "gx470_keyboard.slint";
+
+export struct MapSearchItem {
+    id: string,
+    name: string,
+    subtitle: string,
+    distance: string,
+    detour: string,
+    lat: float,
+    lon: float,
+    is-favorite: bool,
+}
+
+export struct MapSavedPlaceItem {
+    id: string,
+    name: string,
+    subtitle: string,
+    distance: string,
+    lat: float,
+    lon: float,
+    is-favorite: bool,
+}
+
+export struct MapStepItem {
+    instruction: string,
+    street: string,
+    distance: string,
+    icon: string,
+}
+
+export struct MapAltRouteItem {
+    idx: int,
+    label: string,
+    eta: string,
+    distance: string,
+    delta: string,
+    traffic-label: string,
+    traffic-severity: string,
+    selected: bool,
+    has-tolls: bool,
+    has-highways: bool,
+    offline: bool,
+}
+
+export struct MapWaypointItem {
+    idx: int,
+    name: string,
+}
+
+export struct MapLaneItem {
+    icon: string,
+    active: bool,
+}
+
+export global Gx470MapState {
+    in-out property <image> map-frame;
+    in-out property <bool> has-map-frame: false;
+
+    in-out property <string> layer: "vector";
+    in-out property <bool> is-3d: true;
+    in-out property <bool> follow-gps: true;
+    in-out property <bool> route-overview: false;
+    in-out property <bool> layers-open: false;
+
+    in-out property <bool> search-open: false;
+    in-out property <bool> search-adding-stop: false;
+    in-out property <string> search-mode: ""; // "", "add-stop", "set-home", "set-work"
+    in-out property <bool> keyboard-open: false;
+    in-out property <bool> voice-listening: false;
+    in-out property <string> voice-mode: "on";
+    in-out property <string> voice-prompt: "";
+    in-out property <string> voice-status: "";
+    in-out property <bool> search-busy: false;
+    in-out property <string> search-query: "";
+    in-out property <[MapSearchItem]> search-results;
+
+    in-out property <bool> has-home: false;
+    in-out property <string> home-subtitle: "";
+    in-out property <bool> has-work: false;
+    in-out property <string> work-subtitle: "";
+    in-out property <[MapSavedPlaceItem]> saved-favorites;
+    in-out property <[MapSavedPlaceItem]> saved-recents;
+
+    in-out property <bool> has-dropped-pin: false;
+    in-out property <string> pin-name: "";
+    in-out property <string> pin-subtitle: "";
+    in-out property <string> pin-distance: "";
+    in-out property <float> pin-lat: 0;
+    in-out property <float> pin-lon: 0;
+    in-out property <bool> pin-is-favorite: false;
+    in-out property <bool> pin-resolving: false;
+
+    in-out property <bool> preview-open: false;
+    in-out property <string> preview-dest: "";
+    in-out property <[MapAltRouteItem]> preview-routes;
+    in-out property <[MapWaypointItem]> preview-waypoints;
+    in-out property <bool> avoid-tolls: false;
+    in-out property <bool> avoid-highways: false;
+
+    in-out property <bool> steps-open: false;
+    in-out property <[MapStepItem]> route-steps;
+    in-out property <string> route-exit-info: "";
+    in-out property <[MapLaneItem]> route-lanes;
+    in-out property <[MapWaypointItem]> active-waypoints;
+
+    in-out property <bool> gps-has-fix: false;
+    in-out property <string> speed-num: "0";
+    in-out property <string> heading-cardinal: "N";
+    in-out property <string> elevation-text: "5,430 ft";
+    in-out property <string> gps-sat-text: "0";
+
+    in-out property <bool> route-active: false;
+    in-out property <bool> route-calculating: false;
+    in-out property <string> route-calculating-dest: "";
+    in-out property <string> route-dest: "";
+    in-out property <string> route-maneuver: "";
+    in-out property <string> route-street: "";
+    in-out property <string> route-turn-dist: "";
+    in-out property <string> route-icon: "straight";
+    in-out property <string> then-maneuver: "";
+    in-out property <string> then-icon: "";
+    in-out property <string> route-arrival: "";
+    in-out property <string> route-eta: "";
+    in-out property <string> route-distance: "";
+    in-out property <string> route-traffic-label: "";
+    in-out property <string> route-traffic-severity: "";
+    in-out property <bool> route-offline: false;
+    in-out property <bool> rerouting: false;
+    in-out property <int> speed-limit-mph: 0;
+    in-out property <bool> over-speed: false;
+    in-out property <bool> route-arrived: false;
+    in-out property <string> arrived-dest: "";
+    in-out property <string> waypoint-toast: "";
+    in-out property <bool> nav-card-dock-right: true;
+
+    in-out property <bool> has-queued-dest: false;
+    in-out property <string> queued-dest-name: "";
+
+    callback pan-start(float, float);
+    callback pan-move(float, float);
+    callback pan-end(float, float);
+    callback double-tap-zoom();
+    callback wheel-zoom(float);
+    callback viewport-resized(float, float);
+
+    callback set-layer(string);
+    callback toggle-3d();
+    callback zoom-in();
+    callback zoom-out();
+    callback recenter();
+    callback toggle-overview();
+
+    callback search-submit(string);
+    callback search-autocomplete(string);
+    callback type-char(string);
+    callback clear-search();
+    callback voice-search();
+    callback cancel-voice();
+    callback cycle-voice-mode();
+    callback submit-voice-command(string);
+    callback search-along-route(string);
+    callback select-place(string, float, float);
+    callback preview-place(string, float, float);
+    callback select-alt-route(int);
+    callback start-preview();
+    callback cancel-preview();
+    callback toggle-avoid-tolls();
+    callback toggle-avoid-highways();
+    callback add-stop(string, float, float);
+    callback remove-stop(int);
+    callback quick-route(string);
+    callback start-queued-route();
+    callback dismiss-queued-route();
+    callback clear-route();
+    callback dismiss-arrived();
+    callback toggle-favorite(string, string, float, float);
+    callback set-home-place(string, string, float, float);
+    callback set-work-place(string, string, float, float);
+    callback remove-favorite(string);
+    callback remove-recent(string);
+    callback clear-pin();
+    callback navigate-home();
+    callback navigate-work();
+}
+
+component FloatControlButton inherits Rectangle {
+    in property <string> label: "";
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: ta.pressed ? GxTheme.surface-pressed : (root.active ? GxTheme.floating-active-bg : GxTheme.floating-bg);
+    border-width: 1px;
+    border-color: root.active ? GxTheme.cool-border : GxTheme.hairline-strong;
+    drop-shadow-blur: 8px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: GxTheme.shadow-color;
+    animate background, border-color { duration: 120ms; }
+
+    if root.has-icon: Image {
+        width: 20px;
+        height: 20px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        colorize: root.active ? GxTheme.accent-cool-fg : GxTheme.text-primary;
+    }
+
+    if !root.has-icon: Text {
+        text: root.label;
+        color: root.active ? GxTheme.accent-cool-fg : GxTheme.text-primary;
+        font-size: 13px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component LayerFlyoutChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 10px;
+    background: ta.pressed ? GxTheme.surface-pressed : (root.active ? GxTheme.accent-cool : transparent);
+    animate background { duration: 120ms; }
+
+    Text {
+        text: root.label;
+        color: root.active ? #ffffff : GxTheme.text-primary;
+        font-size: 11.5px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component TrafficPill inherits Rectangle {
+    in property <string> label;
+    in property <string> severity;
+    in property <length> pill-height: 20px;
+
+    height: root.pill-height;
+    width: lbl.preferred-width + 12px;
+    border-radius: 6px;
+    background: root.severity == "heavy"
+        ? GxTheme.danger-soft
+        : (root.severity == "moderate" ? GxTheme.heat-soft : GxTheme.ok-soft);
+    border-width: 1px;
+    border-color: root.severity == "heavy"
+        ? GxTheme.danger-border
+        : (root.severity == "moderate" ? GxTheme.heat-border : GxTheme.ok-border);
+
+    lbl := Text {
+        text: root.label;
+        color: root.severity == "heavy"
+            ? GxTheme.accent-rec-fg
+            : (root.severity == "moderate" ? GxTheme.accent-heat-fg : GxTheme.accent-ok);
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component SearchPlaceRow inherits Rectangle {
+    in property <string> name;
+    in property <string> subtitle;
+    in property <string> distance;
+    in property <string> detour: "";
+    in property <string> icon-kind: "search"; // "search", "star", "recent"
+    in property <bool> show-star: false;
+    in property <bool> starred: false;
+    in property <bool> show-remove: false;
+    callback clicked();
+    callback star-clicked();
+    callback remove-clicked();
+
+    height: 54px;
+    border-radius: 13px;
+    background: ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+    border-width: 1px;
+    border-color: GxTheme.hairline;
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 9px;
+
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.icon-kind == "star"
+                ? GxTheme.accent-warm-soft
+                : (root.icon-kind == "recent" ? GxTheme.chip-bg : GxTheme.cool-soft);
+
+            Image {
+                width: 16px;
+                height: 16px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: root.icon-kind == "star"
+                    ? @image-url("../../livi-ui/ui/icons/StarRounded.svg")
+                    : (root.icon-kind == "recent"
+                        ? @image-url("../../livi-ui/ui/icons/ScheduleOutlined.svg")
+                        : @image-url("../../livi-ui/ui/icons/NavigationOutlined.svg"));
+                colorize: root.icon-kind == "star"
+                    ? GxTheme.accent-warm
+                    : (root.icon-kind == "recent" ? GxTheme.text-secondary : GxTheme.accent-cool-fg);
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: root.name;
+                color: GxTheme.text-primary;
+                font-size: 13.5px;
+                font-weight: 500;
+                overflow: elide;
+            }
+            Text {
+                text: root.subtitle;
+                color: GxTheme.text-muted;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+
+        if root.detour != "": Rectangle {
+            y: (parent.height - self.height) / 2;
+            height: 20px;
+            width: detour-lbl.preferred-width + 12px;
+            border-radius: 6px;
+            background: GxTheme.cool-soft;
+            border-width: 1px;
+            border-color: GxTheme.cool-border;
+
+            detour-lbl := Text {
+                text: root.detour;
+                color: GxTheme.accent-cool-fg;
+                font-size: 10px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.distance != "": Text {
+            text: root.distance;
+            color: GxTheme.text-secondary;
+            font-size: 11.5px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+
+        if root.show-star: Rectangle {
+            width: 28px;
+            height: 28px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 8px;
+            background: star-ta.pressed ? GxTheme.surface-pressed : (root.starred ? GxTheme.accent-warm-soft : transparent);
+
+            Image {
+                width: 16px;
+                height: 16px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: root.starred
+                    ? @image-url("../../livi-ui/ui/icons/StarRounded.svg")
+                    : @image-url("../../livi-ui/ui/icons/StarBorderRounded.svg");
+                colorize: root.starred ? GxTheme.accent-warm : GxTheme.text-muted;
+            }
+            star-ta := TouchArea { clicked => { root.star-clicked(); } }
+        }
+
+        if root.show-remove: Rectangle {
+            width: 26px;
+            height: 28px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 8px;
+            background: rm-ta.pressed ? GxTheme.surface-pressed : transparent;
+
+            Image {
+                width: 13px;
+                height: 13px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: @image-url("../../livi-ui/ui/icons/CloseOutlined.svg");
+                colorize: GxTheme.text-muted;
+            }
+            rm-ta := TouchArea { clicked => { root.remove-clicked(); } }
+        }
+    }
+}
+
+component VoiceQuickChip inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    height: 28px;
+    border-radius: 9px;
+    background: vchip-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+    border-width: 1px;
+    border-color: GxTheme.hairline-strong;
+
+    Text {
+        text: root.label;
+        color: GxTheme.text-primary;
+        font-size: 11px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    vchip-ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component GxMapSearchSheet inherits Rectangle {
+    in property <length> max-sheet-height: 410px;
+
+    property <int> saved-rows: Gx470MapState.saved-favorites.length + Gx470MapState.saved-recents.length + 2;
+    property <int> visible-rows: Gx470MapState.search-results.length > 0
+        ? Gx470MapState.search-results.length
+        : (Gx470MapState.search-query == "" ? max(3, saved-rows) : 1);
+    property <bool> kb-open: Gx470MapState.keyboard-open;
+
+    init => {
+        if (Gx470MapState.keyboard-open) {
+            map-search-input.focus();
+            map-search-input.set-selection-offsets(2147483647, 2147483647);
+        }
+    }
+
+    changed kb-open => {
+        if (self.kb-open) {
+            map-search-input.focus();
+            map-search-input.set-selection-offsets(2147483647, 2147483647);
+        } else {
+            map-search-input.clear-focus();
+        }
+    }
+
+    height: min(root.max-sheet-height, 88px + self.visible-rows * 60px);
+    border-radius: 20px;
+    background: GxTheme.floating-bg;
+    border-width: 1px;
+    border-color: GxTheme.hairline-strong;
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: GxTheme.shadow-color;
+    clip: true;
+
+    TouchArea {}
+
+    Rectangle {
+        x: 16px;
+        y: 0px;
+        width: parent.width - 32px;
+        height: 1px;
+        background: GxTheme.specular;
+    }
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            height: 42px;
+            spacing: 8px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 42px;
+                border-radius: 12px;
+                background: GxTheme.surface;
+                border-width: 1px;
+                border-color: map-search-input.has-focus ? GxTheme.accent-cool : GxTheme.hairline-strong;
+                clip: true;
+
+                if Gx470MapState.search-query == "": Text {
+                    x: 12px;
+                    width: parent.width - 50px;
+                    height: parent.height;
+                    text: (Gx470MapState.search-adding-stop || Gx470MapState.search-mode == "add-stop")
+                        ? "Add stop along route…"
+                        : (Gx470MapState.search-mode == "set-home"
+                            ? "Search address to set as Home…"
+                            : (Gx470MapState.search-mode == "set-work"
+                                ? "Search address to set as Work…"
+                                : "Search destination or address…"));
+                    color: GxTheme.text-muted;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+
+                map-search-input := TextInput {
+                    x: 12px;
+                    width: parent.width - 50px;
+                    height: parent.height;
+                    text <=> Gx470MapState.search-query;
+                    color: GxTheme.text-primary;
+                    font-size: 13.5px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    edited => {
+                        if (Gx470MapState.search-adding-stop || Gx470MapState.search-mode == "add-stop") {
+                            Gx470MapState.search-along-route(self.text);
+                        } else {
+                            Gx470MapState.search-autocomplete(self.text);
+                        }
+                    }
+                    accepted => {
+                        Gx470MapState.voice-listening = false;
+                        Gx470MapState.keyboard-open = false;
+                        if (Gx470MapState.search-adding-stop || Gx470MapState.search-mode == "add-stop") {
+                            Gx470MapState.search-along-route(self.text);
+                        } else {
+                            Gx470MapState.search-submit(self.text);
+                        }
+                    }
+                    changed has-focus => {
+                        if (self.has-focus && Keyboard.available && !Gx470MapState.keyboard-open) {
+                            Gx470MapState.keyboard-open = true;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    x: parent.width - 36px;
+                    y: 6px;
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 9px;
+                    background: s-mic-ta.pressed
+                        ? GxTheme.surface-pressed
+                        : (Gx470MapState.voice-listening ? GxTheme.cool-soft : transparent);
+                    border-width: Gx470MapState.voice-listening ? 1px : 0px;
+                    border-color: GxTheme.cool-border;
+
+                    Image {
+                        width: 16px;
+                        height: 16px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/MicNoneOutlined.svg");
+                        colorize: Gx470MapState.voice-listening ? GxTheme.accent-cool-fg : GxTheme.text-secondary;
+                    }
+
+                    s-mic-ta := TouchArea {
+                        clicked => {
+                            Gx470MapState.voice-search();
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 40px;
+                height: 42px;
+                border-radius: 12px;
+                background: s-x-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+                Image {
+                    width: 16px;
+                    height: 16px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/CloseOutlined.svg");
+                    colorize: GxTheme.text-primary;
+                }
+                s-x-ta := TouchArea {
+                    clicked => {
+                        Gx470MapState.voice-listening = false;
+                        Gx470MapState.keyboard-open = false;
+                        Gx470MapState.search-open = false;
+                        Gx470MapState.search-adding-stop = false;
+                        Gx470MapState.search-mode = "";
+                        Gx470MapState.search-query = "";
+                        Gx470MapState.clear-search();
+                    }
+                }
+            }
+        }
+
+        // Search Results or Saved Places
+        Flickable {
+            vertical-stretch: 1;
+            content-width: parent.width - 24px;
+            content-height: sr-col.preferred-height;
+
+            sr-col := VerticalLayout {
+                width: parent.width;
+                spacing: 8px;
+
+                if Gx470MapState.search-mode == "set-home" || Gx470MapState.search-mode == "set-work": Rectangle {
+                    height: 30px;
+                    border-radius: 10px;
+                    background: GxTheme.cool-soft;
+                    border-width: 1px;
+                    border-color: GxTheme.cool-border;
+
+                    Text {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        height: parent.height;
+                        text: Gx470MapState.search-mode == "set-home"
+                            ? "Search or pick a saved place to save as Home"
+                            : "Search or pick a saved place to save as Work";
+                        color: GxTheme.accent-cool-fg;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                if Gx470MapState.search-busy && Gx470MapState.search-results.length == 0: Text {
+                    text: "Searching nearby places…";
+                    color: GxTheme.text-secondary;
+                    font-size: 12.5px;
+                    horizontal-alignment: center;
+                }
+
+                for item in Gx470MapState.search-results: SearchPlaceRow {
+                    name: item.name;
+                    subtitle: item.subtitle;
+                    distance: item.distance;
+                    detour: item.detour;
+                    icon-kind: "search";
+                    show-star: true;
+                    starred: item.is-favorite;
+                    star-clicked => {
+                        Gx470MapState.toggle-favorite(item.name, item.subtitle, item.lat, item.lon);
+                    }
+                    clicked => {
+                        Gx470MapState.voice-listening = false;
+                        Gx470MapState.keyboard-open = false;
+                        Gx470MapState.search-open = false;
+                        if (Gx470MapState.search-adding-stop || Gx470MapState.search-mode == "add-stop") {
+                            Gx470MapState.search-adding-stop = false;
+                            Gx470MapState.search-mode = "";
+                            Gx470MapState.add-stop(item.name, item.lat, item.lon);
+                        } else if (Gx470MapState.search-mode == "set-home") {
+                            Gx470MapState.search-mode = "";
+                            Gx470MapState.set-home-place(item.name, item.subtitle, item.lat, item.lon);
+                        } else if (Gx470MapState.search-mode == "set-work") {
+                            Gx470MapState.search-mode = "";
+                            Gx470MapState.set-work-place(item.name, item.subtitle, item.lat, item.lon);
+                        } else {
+                            Gx470MapState.preview-place(item.name, item.lat, item.lon);
+                        }
+                    }
+                }
+
+                if Gx470MapState.search-query == "" && !Gx470MapState.search-busy && Gx470MapState.search-results.length == 0: VerticalLayout {
+                    spacing: 8px;
+
+                    // Quick Home & Work Tiles
+                    HorizontalLayout {
+                        spacing: 8px;
+                        height: 58px;
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: 13px;
+                            background: sh-card-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                            border-width: 1px;
+                            border-color: GxTheme.hairline;
+
+                            sh-card-ta := TouchArea {
+                                clicked => {
+                                    if (Gx470MapState.has-home) {
+                                        Gx470MapState.voice-listening = false;
+                                        Gx470MapState.keyboard-open = false;
+                                        Gx470MapState.search-open = false;
+                                        Gx470MapState.search-adding-stop = false;
+                                        Gx470MapState.search-mode = "";
+                                        Gx470MapState.navigate-home();
+                                    } else {
+                                        Gx470MapState.search-mode = "set-home";
+                                        Gx470MapState.keyboard-open = Keyboard.available;
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                spacing: 8px;
+
+                                Rectangle {
+                                    width: 30px;
+                                    height: 30px;
+                                    y: 14px;
+                                    border-radius: 9px;
+                                    background: GxTheme.accent-warm-soft;
+                                    Image {
+                                        width: 16px;
+                                        height: 16px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        source: @image-url("../../livi-ui/ui/icons/HomeOutlined.svg");
+                                        colorize: GxTheme.accent-warm;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 1px;
+
+                                    Text {
+                                        text: "Home";
+                                        color: GxTheme.text-primary;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: Gx470MapState.has-home ? Gx470MapState.home-subtitle : "Tap to set";
+                                        color: GxTheme.text-muted;
+                                        font-size: 10.5px;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 34px;
+                                    height: 22px;
+                                    y: 18px;
+                                    border-radius: 7px;
+                                    background: sh-ed-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                                    Text {
+                                        text: "Edit";
+                                        color: GxTheme.text-secondary;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    sh-ed-ta := TouchArea {
+                                        clicked => {
+                                            Gx470MapState.search-mode = "set-home";
+                                            Gx470MapState.keyboard-open = Keyboard.available;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: 13px;
+                            background: sw-card-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface;
+                            border-width: 1px;
+                            border-color: GxTheme.hairline;
+
+                            sw-card-ta := TouchArea {
+                                clicked => {
+                                    if (Gx470MapState.has-work) {
+                                        Gx470MapState.voice-listening = false;
+                                        Gx470MapState.keyboard-open = false;
+                                        Gx470MapState.search-open = false;
+                                        Gx470MapState.search-adding-stop = false;
+                                        Gx470MapState.search-mode = "";
+                                        Gx470MapState.navigate-work();
+                                    } else {
+                                        Gx470MapState.search-mode = "set-work";
+                                        Gx470MapState.keyboard-open = Keyboard.available;
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                spacing: 8px;
+
+                                Rectangle {
+                                    width: 30px;
+                                    height: 30px;
+                                    y: 14px;
+                                    border-radius: 9px;
+                                    background: GxTheme.cool-soft;
+                                    Image {
+                                        width: 16px;
+                                        height: 16px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        source: @image-url("../../livi-ui/ui/icons/DirectionsCarOutlined.svg");
+                                        colorize: GxTheme.accent-cool-fg;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 1px;
+
+                                    Text {
+                                        text: "Work";
+                                        color: GxTheme.text-primary;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: Gx470MapState.has-work ? Gx470MapState.work-subtitle : "Tap to set";
+                                        color: GxTheme.text-muted;
+                                        font-size: 10.5px;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                if Gx470MapState.has-work: Rectangle {
+                                    width: 34px;
+                                    height: 22px;
+                                    y: 18px;
+                                    border-radius: 7px;
+                                    background: sw-ed-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                                    Text {
+                                        text: "Edit";
+                                        color: GxTheme.text-secondary;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    sw-ed-ta := TouchArea {
+                                        clicked => {
+                                            Gx470MapState.search-mode = "set-work";
+                                            Gx470MapState.keyboard-open = Keyboard.available;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if Gx470MapState.saved-favorites.length > 0: Text {
+                        text: "FAVORITES";
+                        color: GxTheme.text-muted;
+                        font-size: 9.5px;
+                        font-weight: 700;
+                        letter-spacing: 0.8px;
+                    }
+
+                    for fav in Gx470MapState.saved-favorites: SearchPlaceRow {
+                        name: fav.name;
+                        subtitle: fav.subtitle;
+                        distance: fav.distance;
+                        icon-kind: "star";
+                        show-star: true;
+                        starred: true;
+                        star-clicked => { Gx470MapState.remove-favorite(fav.id); }
+                        clicked => {
+                            Gx470MapState.voice-listening = false;
+                            Gx470MapState.keyboard-open = false;
+                            Gx470MapState.search-open = false;
+                            if (Gx470MapState.search-adding-stop || Gx470MapState.search-mode == "add-stop") {
+                                Gx470MapState.search-adding-stop = false;
+                                Gx470MapState.search-mode = "";
+                                Gx470MapState.add-stop(fav.name, fav.lat, fav.lon);
+                            } else if (Gx470MapState.search-mode == "set-home") {
+                                Gx470MapState.search-mode = "";
+                                Gx470MapState.set-home-place(fav.name, fav.subtitle, fav.lat, fav.lon);
+                            } else if (Gx470MapState.search-mode == "set-work") {
+                                Gx470MapState.search-mode = "";
+                                Gx470MapState.set-work-place(fav.name, fav.subtitle, fav.lat, fav.lon);
+                            } else {
+                                Gx470MapState.preview-place(fav.name, fav.lat, fav.lon);
+                            }
+                        }
+                    }
+
+                    if Gx470MapState.saved-recents.length > 0: Text {
+                        text: "RECENT";
+                        color: GxTheme.text-muted;
+                        font-size: 9.5px;
+                        font-weight: 700;
+                        letter-spacing: 0.8px;
+                    }
+
+                    for rec in Gx470MapState.saved-recents: SearchPlaceRow {
+                        name: rec.name;
+                        subtitle: rec.subtitle;
+                        distance: rec.distance;
+                        icon-kind: "recent";
+                        show-star: true;
+                        starred: rec.is-favorite;
+                        show-remove: true;
+                        star-clicked => {
+                            Gx470MapState.toggle-favorite(rec.name, rec.subtitle, rec.lat, rec.lon);
+                        }
+                        remove-clicked => { Gx470MapState.remove-recent(rec.id); }
+                        clicked => {
+                            Gx470MapState.voice-listening = false;
+                            Gx470MapState.keyboard-open = false;
+                            Gx470MapState.search-open = false;
+                            if (Gx470MapState.search-adding-stop || Gx470MapState.search-mode == "add-stop") {
+                                Gx470MapState.search-adding-stop = false;
+                                Gx470MapState.search-mode = "";
+                                Gx470MapState.add-stop(rec.name, rec.lat, rec.lon);
+                            } else if (Gx470MapState.search-mode == "set-home") {
+                                Gx470MapState.search-mode = "";
+                                Gx470MapState.set-home-place(rec.name, rec.subtitle, rec.lat, rec.lon);
+                            } else if (Gx470MapState.search-mode == "set-work") {
+                                Gx470MapState.search-mode = "";
+                                Gx470MapState.set-work-place(rec.name, rec.subtitle, rec.lat, rec.lon);
+                            } else {
+                                Gx470MapState.preview-place(rec.name, rec.lat, rec.lon);
+                            }
+                        }
+                    }
+                }
+
+                if Gx470MapState.search-query != "" && !Gx470MapState.search-busy && Gx470MapState.search-results.length == 0: Text {
+                    text: "No matching places yet — keep typing";
+                    color: GxTheme.text-muted;
+                    font-size: 12.5px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+export component Gx470MapView inherits Rectangle {
+    in property <string> clock;
+    in property <length> bottom-overlay-inset: 0px;
+    callback go-home();
+
+    property <length> safe-bottom: max(1px, root.height - root.bottom-overlay-inset);
+
+    pure function maneuver-icon(key: string) -> image {
+        if (key == "left") { return @image-url("../../livi-ui/ui/icons/TurnLeft.svg"); }
+        if (key == "right") { return @image-url("../../livi-ui/ui/icons/TurnRight.svg"); }
+        if (key == "slight-left") { return @image-url("../../livi-ui/ui/icons/TurnSlightLeft.svg"); }
+        if (key == "slight-right") { return @image-url("../../livi-ui/ui/icons/TurnSlightRight.svg"); }
+        if (key == "sharp-left") { return @image-url("../../livi-ui/ui/icons/TurnSharpLeft.svg"); }
+        if (key == "sharp-right") { return @image-url("../../livi-ui/ui/icons/TurnSharpRight.svg"); }
+        if (key == "merge") { return @image-url("../../livi-ui/ui/icons/Merge.svg"); }
+        if (key == "fork-left") { return @image-url("../../livi-ui/ui/icons/ForkLeft.svg"); }
+        if (key == "fork-right") { return @image-url("../../livi-ui/ui/icons/ForkRight.svg"); }
+        if (key == "roundabout") { return @image-url("../../livi-ui/ui/icons/RoundaboutRight.svg"); }
+        if (key == "uturn") { return @image-url("../../livi-ui/ui/icons/UTurnLeft.svg"); }
+        if (key == "arrive") { return @image-url("../../livi-ui/ui/icons/Flag.svg"); }
+        return @image-url("../../livi-ui/ui/icons/Straight.svg");
+    }
+
+    property <bool> kb-active: Gx470MapState.search-open && Gx470MapState.keyboard-open && Keyboard.available;
+    property <length> controls-bottom-inset: (Gx470MapState.preview-open && !Gx470MapState.search-open)
+        ? (preview-card.height + 26px)
+        : (pin-card.visible
+            ? (pin-card.height + (Gx470MapState.route-active ? 100px : 26px))
+            : (Gx470MapState.route-arrived && !Gx470MapState.search-open
+                ? 104px
+                : (Gx470MapState.route-active ? 92px : 14px)));
+    animate controls-bottom-inset { duration: 240ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    property <bool> nav-card-dragging: false;
+    property <length> nav-card-drag-x: 14px;
+    property <length> nav-card-start-x: 14px;
+    property <length> nav-card-press-x: 0px;
+
+    background: GxTheme.bg;
+    clip: true;
+
+    init => {
+        Gx470MapState.viewport-resized(root.width / 1px, root.height / 1px);
+        if (root.kb-active) {
+            Keyboard.open(KeyboardMode.text);
+        }
+    }
+    changed kb-active => {
+        if (root.kb-active) {
+            Keyboard.open(KeyboardMode.text);
+        } else {
+            Keyboard.close();
+        }
+    }
+    changed width => {
+        Gx470MapState.viewport-resized(root.width / 1px, root.height / 1px);
+    }
+    changed height => {
+        Gx470MapState.viewport-resized(root.width / 1px, root.height / 1px);
+    }
+
+    // Full-Bleed Native 2.5D Rendered Tile & Route Canvas
+    if Gx470MapState.has-map-frame: Image {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        source: Gx470MapState.map-frame;
+        image-fit: fill;
+    }
+
+    // Direct 1:1 Pan + Inertia Touch Layer
+    map-ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                Gx470MapState.layers-open = false;
+                Gx470MapState.steps-open = false;
+                Gx470MapState.voice-listening = false;
+                if (Gx470MapState.search-open) {
+                    Gx470MapState.keyboard-open = false;
+                }
+                Gx470MapState.pan-start(self.mouse-x / 1px, self.mouse-y / 1px);
+            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                Gx470MapState.pan-end(self.mouse-x / 1px, self.mouse-y / 1px);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                Gx470MapState.pan-move(self.mouse-x / 1px, self.mouse-y / 1px);
+            }
+        }
+        double-clicked => {
+            Gx470MapState.double-tap-zoom();
+        }
+        scroll-event(e) => {
+            Gx470MapState.wheel-zoom(e.delta-y / 1px);
+            accept
+        }
+    }
+
+    // Whisper-Quiet Floating Micro Status Bar
+    HorizontalLayout {
+        x: 14px;
+        y: 10px;
+        width: root.width - 28px;
+        height: 30px;
+        spacing: 8px;
+
+        Rectangle {
+            width: 72px;
+            height: 28px;
+            y: 1px;
+            border-radius: 14px;
+            background: home-ta.pressed ? GxTheme.surface-pressed : GxTheme.floating-bg;
+            border-width: 1px;
+            border-color: GxTheme.hairline-strong;
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 3px;
+                Image {
+                    width: 11px;
+                    height: 11px;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/ArrowBackIosOutlined.svg");
+                    colorize: GxTheme.text-primary;
+                }
+                Text {
+                    text: "Home";
+                    color: GxTheme.text-primary;
+                    font-size: 11.5px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
+            home-ta := TouchArea { clicked => { root.go-home(); } }
+        }
+
+        Rectangle {
+            width: 56px;
+            height: 28px;
+            y: 1px;
+            border-radius: 14px;
+            background: GxTheme.floating-bg;
+            border-width: 1px;
+            border-color: GxTheme.hairline;
+
+            Text {
+                text: root.clock;
+                color: GxTheme.text-primary;
+                font-size: 11.5px;
+                font-weight: 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        Rectangle {
+            width: 26px;
+            height: 26px;
+            y: 2px;
+            border-radius: 9px;
+            background: Gx470State.reverse-gear ? GxTheme.danger-soft : GxTheme.floating-bg;
+            border-width: 1px;
+            border-color: Gx470State.reverse-gear ? GxTheme.danger-border : GxTheme.hairline;
+
+            Text {
+                text: Gx470State.gear-label;
+                color: Gx470State.reverse-gear ? GxTheme.accent-rec-fg : GxTheme.text-primary;
+                font-size: 10.5px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            width: 48px;
+            height: 26px;
+            y: 2px;
+            border-radius: 13px;
+            background: th-ta.pressed ? GxTheme.surface-pressed : GxTheme.floating-bg;
+            border-width: 1px;
+            border-color: GxTheme.hairline;
+
+            Text {
+                text: Gx470State.theme-mode == "light" ? "DAY" : (Gx470State.theme-mode == "dark" ? "NIGHT" : "AUTO");
+                color: GxTheme.accent-warm;
+                font-size: 9px;
+                font-weight: 600;
+                letter-spacing: 0.6px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            th-ta := TouchArea { clicked => { Gx470State.cycle-theme-mode(); } }
+        }
+
+        Rectangle {
+            width: 44px;
+            height: 26px;
+            y: 2px;
+            border-radius: 13px;
+            background: GxTheme.floating-bg;
+            border-width: 1px;
+            border-color: GxTheme.hairline;
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 5px;
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 3px;
+                    background: Gx470MapState.gps-has-fix ? GxTheme.accent-ok : GxTheme.accent-warm;
+                }
+                Text {
+                    text: Gx470State.outside-temp;
+                    color: GxTheme.text-secondary;
+                    font-size: 10.5px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    // 1. IDLE TESLA "NAVIGATE" SEARCH PILL (when not navigating & search closed)
+    if !Gx470MapState.route-active && !Gx470MapState.route-calculating && !Gx470MapState.preview-open && !Gx470MapState.search-open: Rectangle {
+        x: 14px;
+        y: 48px;
+        width: root.width - 28px;
+        height: 48px;
+        border-radius: 16px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.hairline-strong;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: GxTheme.shadow-color;
+        clip: true;
+
+        Rectangle {
+            x: 16px;
+            y: 0px;
+            width: parent.width - 32px;
+            height: 1px;
+            background: GxTheme.specular;
+        }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 8px;
+            spacing: 8px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 48px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Image {
+                        width: 18px;
+                        height: 18px;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/ZoomInOutlined.svg");
+                        colorize: GxTheme.text-secondary;
+                    }
+                    Text {
+                        text: "Navigate";
+                        color: GxTheme.text-secondary;
+                        font-size: 14.5px;
+                        font-weight: 400;
+                        vertical-alignment: center;
+                    }
+                }
+                nav-open-ta := TouchArea {
+                    clicked => {
+                        Gx470MapState.layers-open = false;
+                        Gx470MapState.voice-listening = false;
+                        Gx470MapState.search-adding-stop = false;
+                        Gx470MapState.search-mode = "";
+                        Gx470MapState.keyboard-open = Keyboard.available;
+                        Gx470MapState.search-open = true;
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                y: 7px;
+                border-radius: 11px;
+                background: mic-ta.pressed
+                    ? GxTheme.surface-pressed
+                    : (Gx470MapState.voice-listening ? GxTheme.cool-soft : transparent);
+                border-width: Gx470MapState.voice-listening ? 1px : 0px;
+                border-color: GxTheme.cool-border;
+                animate background { duration: 120ms; }
+
+                Image {
+                    width: 18px;
+                    height: 18px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/MicNoneOutlined.svg");
+                    colorize: Gx470MapState.voice-listening ? GxTheme.accent-cool-fg : GxTheme.text-secondary;
+                }
+
+                mic-ta := TouchArea {
+                    clicked => { Gx470MapState.voice-search(); }
+                }
+            }
+        }
+    }
+
+    // 1A. STANDALONE FLOATING QUICK PILLS (Home · Work · Saved)
+    if !Gx470MapState.route-active && !Gx470MapState.route-calculating && !Gx470MapState.preview-open && !Gx470MapState.search-open && !Gx470MapState.voice-listening && !Gx470MapState.has-dropped-pin: HorizontalLayout {
+        x: 14px;
+        y: 104px;
+        height: 34px;
+        spacing: 8px;
+
+        Rectangle {
+            height: 34px;
+            width: home-pill-row.preferred-width;
+            border-radius: 17px;
+            background: qhome-ta.pressed ? GxTheme.surface-pressed : GxTheme.floating-bg;
+            border-width: 1px;
+            border-color: GxTheme.hairline-strong;
+            drop-shadow-blur: 8px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: GxTheme.shadow-color;
+            clip: true;
+
+            Rectangle {
+                x: 12px;
+                y: 0px;
+                width: parent.width - 24px;
+                height: 1px;
+                background: GxTheme.specular;
+            }
+
+            home-pill-row := HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 14px;
+                spacing: 6px;
+                alignment: center;
+
+                Image {
+                    width: 15px;
+                    height: 15px;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/HomeOutlined.svg");
+                    colorize: GxTheme.accent-warm;
+                }
+                Text {
+                    text: "Home";
+                    color: GxTheme.text-primary;
+                    font-size: 12.5px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
+            qhome-ta := TouchArea {
+                clicked => {
+                    if (Gx470MapState.has-home) {
+                        Gx470MapState.navigate-home();
+                    } else {
+                        Gx470MapState.search-adding-stop = false;
+                        Gx470MapState.search-mode = "set-home";
+                        Gx470MapState.search-query = "";
+                        Gx470MapState.keyboard-open = Keyboard.available;
+                        Gx470MapState.search-open = true;
+                        Gx470MapState.clear-search();
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 34px;
+            width: work-pill-row.preferred-width;
+            border-radius: 17px;
+            background: qwork-ta.pressed ? GxTheme.surface-pressed : GxTheme.floating-bg;
+            border-width: 1px;
+            border-color: GxTheme.hairline-strong;
+            drop-shadow-blur: 8px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: GxTheme.shadow-color;
+            clip: true;
+
+            Rectangle {
+                x: 12px;
+                y: 0px;
+                width: parent.width - 24px;
+                height: 1px;
+                background: GxTheme.specular;
+            }
+
+            work-pill-row := HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 14px;
+                spacing: 6px;
+                alignment: center;
+
+                Image {
+                    width: 15px;
+                    height: 15px;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/DirectionsCarOutlined.svg");
+                    colorize: GxTheme.accent-cool-fg;
+                }
+                Text {
+                    text: Gx470MapState.has-work ? "Work" : "+ Work";
+                    color: GxTheme.text-primary;
+                    font-size: 12.5px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
+            qwork-ta := TouchArea {
+                clicked => {
+                    if (Gx470MapState.has-work) {
+                        Gx470MapState.navigate-work();
+                    } else {
+                        Gx470MapState.search-adding-stop = false;
+                        Gx470MapState.search-mode = "set-work";
+                        Gx470MapState.search-query = "";
+                        Gx470MapState.keyboard-open = Keyboard.available;
+                        Gx470MapState.search-open = true;
+                        Gx470MapState.clear-search();
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 34px;
+            width: saved-pill-row.preferred-width;
+            border-radius: 17px;
+            background: qsaved-ta.pressed ? GxTheme.surface-pressed : GxTheme.floating-bg;
+            border-width: 1px;
+            border-color: GxTheme.hairline-strong;
+            drop-shadow-blur: 8px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: GxTheme.shadow-color;
+            clip: true;
+
+            Rectangle {
+                x: 12px;
+                y: 0px;
+                width: parent.width - 24px;
+                height: 1px;
+                background: GxTheme.specular;
+            }
+
+            saved-pill-row := HorizontalLayout {
+                padding-left: 11px;
+                padding-right: 13px;
+                spacing: 5px;
+                alignment: center;
+
+                Image {
+                    width: 15px;
+                    height: 15px;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/StarRounded.svg");
+                    colorize: GxTheme.accent-warm;
+                }
+                Text {
+                    text: "Saved";
+                    color: GxTheme.text-primary;
+                    font-size: 12.5px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
+            qsaved-ta := TouchArea {
+                clicked => {
+                    Gx470MapState.layers-open = false;
+                    Gx470MapState.voice-listening = false;
+                    Gx470MapState.search-adding-stop = false;
+                    Gx470MapState.search-mode = "";
+                    Gx470MapState.search-query = "";
+                    Gx470MapState.keyboard-open = false;
+                    Gx470MapState.search-open = true;
+                    Gx470MapState.clear-search();
+                }
+            }
+        }
+    }
+
+    // 1A-VOICE. INTERACTIVE VOICE COMMAND SHEET (idle & active-navigation)
+    if !root.kb-active && !Gx470MapState.search-open && !Gx470MapState.preview-open && !Gx470MapState.route-calculating && Gx470MapState.voice-listening: Rectangle {
+        x: 14px;
+        y: Gx470MapState.route-active ? (root.safe-bottom - 252px) : 104px;
+        width: Gx470MapState.route-active ? (root.width - 78px) : (root.width - 28px);
+        height: voice-col.preferred-height;
+        border-radius: 18px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.cool-border;
+        drop-shadow-blur: 10px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: GxTheme.shadow-color;
+        clip: true;
+
+        TouchArea {}
+
+        voice-col := VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                height: 30px;
+                spacing: 8px;
+
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    y: 1px;
+                    border-radius: 10px;
+                    background: GxTheme.cool-soft;
+                    border-width: 1px;
+                    border-color: GxTheme.cool-border;
+
+                    Image {
+                        width: 15px;
+                        height: 15px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/MicNoneOutlined.svg");
+                        colorize: GxTheme.accent-cool-fg;
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: Gx470MapState.voice-status != "" ? Gx470MapState.voice-status : "Listening… Speak or tap a command";
+                    color: GxTheme.text-primary;
+                    font-size: 12px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                Rectangle {
+                    width: 48px;
+                    height: 28px;
+                    y: 1px;
+                    border-radius: 9px;
+                    background: vtype-ta.pressed ? GxTheme.surface-pressed : GxTheme.cool-soft;
+                    border-width: 1px;
+                    border-color: GxTheme.cool-border;
+
+                    Text {
+                        text: "Type";
+                        color: GxTheme.accent-cool-fg;
+                        font-size: 11px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    vtype-ta := TouchArea {
+                        clicked => {
+                            Gx470MapState.cancel-voice();
+                            Gx470MapState.keyboard-open = Keyboard.available;
+                            Gx470MapState.search-open = true;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    y: 1px;
+                    border-radius: 9px;
+                    background: vdis-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+
+                    Image {
+                        width: 13px;
+                        height: 13px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/CloseOutlined.svg");
+                        colorize: GxTheme.text-secondary;
+                    }
+                    vdis-ta := TouchArea {
+                        clicked => { Gx470MapState.cancel-voice(); }
+                    }
+                }
+            }
+
+            if Gx470MapState.route-active: HorizontalLayout {
+                height: 30px;
+                spacing: 6px;
+
+                for cmd in [
+                    { label: Gx470MapState.voice-mode == "muted" ? "Unmute" : "Mute", utterance: Gx470MapState.voice-mode == "muted" ? "unmute" : "mute" },
+                    { label: Gx470MapState.avoid-tolls ? "Allow Tolls" : "No Tolls", utterance: Gx470MapState.avoid-tolls ? "allow tolls" : "avoid tolls" },
+                    { label: "End", utterance: "cancel route" },
+                ]: VoiceQuickChip {
+                    label: cmd.label;
+                    clicked => { Gx470MapState.submit-voice-command(cmd.utterance); }
+                }
+            }
+            if !Gx470MapState.route-active: HorizontalLayout {
+                height: 30px;
+                spacing: 6px;
+
+                for cmd in [
+                    { label: "Home", utterance: "navigate home" },
+                    { label: "Work", utterance: "navigate work" },
+                ]: VoiceQuickChip {
+                    label: cmd.label;
+                    clicked => { Gx470MapState.submit-voice-command(cmd.utterance); }
+                }
+            }
+        }
+    }
+
+    // 1A-PROMPT. IDLE VOICE STATUS / CAPTION TOAST
+    if !Gx470MapState.route-active && !Gx470MapState.route-calculating && !Gx470MapState.preview-open && !Gx470MapState.search-open && !Gx470MapState.voice-listening && Gx470MapState.voice-prompt != "": Rectangle {
+        x: 14px;
+        y: 146px;
+        width: root.width - 28px;
+        height: 34px;
+        border-radius: 14px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.cool-border;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: GxTheme.shadow-color;
+        clip: true;
+
+        HorizontalLayout {
+            padding-left: 11px;
+            padding-right: 11px;
+            spacing: 7px;
+
+            Image {
+                width: 14px;
+                height: 14px;
+                y: (parent.height - self.height) / 2;
+                source: @image-url("../../livi-ui/ui/icons/VolumeUpOutlined.svg");
+                colorize: GxTheme.accent-cool-fg;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: Gx470MapState.voice-prompt;
+                color: GxTheme.accent-cool-fg;
+                font-size: 11.5px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+
+    // 1B. ROUTE CALCULATION PILL (while snapping destination to road network)
+    if Gx470MapState.route-calculating && !Gx470MapState.route-active && !Gx470MapState.preview-open && !Gx470MapState.search-open: Rectangle {
+        x: 14px;
+        y: 48px;
+        width: root.width - 28px;
+        height: 58px;
+        border-radius: 18px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.hairline-strong;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: GxTheme.shadow-color;
+        clip: true;
+
+        Rectangle {
+            x: 16px;
+            y: 0px;
+            width: parent.width - 32px;
+            height: 1px;
+            background: GxTheme.specular;
+        }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 10px;
+            spacing: 10px;
+
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                y: 12px;
+                border-radius: 11px;
+                background: GxTheme.cool-soft;
+                border-width: 1px;
+                border-color: GxTheme.cool-border;
+
+                Image {
+                    width: 18px;
+                    height: 18px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/NavigationOutlined.svg");
+                    colorize: GxTheme.accent-cool-fg;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: "Calculating route…";
+                    color: GxTheme.accent-cool-fg;
+                    font-size: 11px;
+                    font-weight: 600;
+                }
+                Text {
+                    text: Gx470MapState.route-calculating-dest;
+                    color: GxTheme.text-primary;
+                    font-size: 13.5px;
+                    font-weight: 500;
+                    overflow: elide;
+                }
+            }
+
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                y: 13px;
+                border-radius: 10px;
+                background: calc-x-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                border-width: 1px;
+                border-color: GxTheme.hairline;
+
+                Image {
+                    width: 14px;
+                    height: 14px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/CloseOutlined.svg");
+                    colorize: GxTheme.text-secondary;
+                }
+                calc-x-ta := TouchArea { clicked => { Gx470MapState.clear-route(); } }
+            }
+        }
+    }
+
+    // 2. TESLA SEARCH SHEET OVERLAY
+    if Gx470MapState.search-open: GxMapSearchSheet {
+        x: 14px;
+        y: 48px;
+        width: root.width - 28px;
+        max-sheet-height: root.kb-active
+            ? max(180px, root.safe-bottom - 66px - kb-panel.height)
+            : min(440px, root.safe-bottom - 140px);
+    }
+
+    // 3. SIGNATURE TESLA COMPACT TURN-BY-TURN MANEUVER CARD (draggable top-right ↔ top-left)
+    if Gx470MapState.route-active && !Gx470MapState.route-arrived && !Gx470MapState.search-open: nav-card := Rectangle {
+        x: Gx470MapState.nav-card-dock-right ? (root.width - self.width - 14px) : 14px;
+        y: 48px;
+        width: min(root.width - 28px, max(248px, Gx470MapState.steps-open ? 304px : 276px));
+        height: nav-card-col.preferred-height;
+        border-radius: 18px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: root.nav-card-dragging ? GxTheme.cool-border : GxTheme.hairline-strong;
+        drop-shadow-blur: root.nav-card-dragging ? 14px : 8px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: GxTheme.shadow-color;
+        clip: true;
+
+        states [
+            dragging when root.nav-card-dragging: {
+                x: root.nav-card-drag-x;
+                in { animate x { duration: 0ms; } }
+                out { animate x { duration: 220ms; easing: ease-out; } }
+            }
+        ]
+
+        Rectangle {
+            x: 14px;
+            y: 0px;
+            width: parent.width - 28px;
+            height: 1px;
+            background: GxTheme.specular;
+        }
+
+        // Subtle drag handle indicator centered at top edge
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 5px;
+            width: 32px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: root.nav-card-dragging ? GxTheme.accent-cool : GxTheme.hairline-strong;
+        }
+
+        nav-card-col := VerticalLayout {
+            width: parent.width;
+            spacing: 0px;
+
+            Rectangle {
+                height: 72px;
+                background: transparent;
+
+                nav-drag-ta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) {
+                            root.nav-card-start-x = nav-card.x;
+                            root.nav-card-press-x = nav-card.x + self.mouse-x;
+                            root.nav-card-drag-x = nav-card.x;
+                        } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                            if (root.nav-card-dragging) {
+                                if (Gx470MapState.nav-card-dock-right) {
+                                    if (root.nav-card-drag-x + nav-card.width / 2 < root.width / 2
+                                        || (root.nav-card-drag-x - root.nav-card-start-x) < -48px) {
+                                        Gx470MapState.nav-card-dock-right = false;
+                                    }
+                                } else {
+                                    if (root.nav-card-drag-x + nav-card.width / 2 >= root.width / 2
+                                        || (root.nav-card-drag-x - root.nav-card-start-x) > 48px) {
+                                        Gx470MapState.nav-card-dock-right = true;
+                                    }
+                                }
+                                root.nav-card-dragging = false;
+                            } else {
+                                Gx470MapState.steps-open = !Gx470MapState.steps-open;
+                            }
+                        }
+                    }
+                    moved => {
+                        if (self.pressed) {
+                            if (!root.nav-card-dragging
+                                && ((nav-card.x + self.mouse-x - root.nav-card-press-x) > 6px
+                                    || (nav-card.x + self.mouse-x - root.nav-card-press-x) < -6px)) {
+                                root.nav-card-drag-x = nav-card.x;
+                                root.nav-card-dragging = true;
+                            }
+                            if (root.nav-card-dragging) {
+                                root.nav-card-drag-x = max(
+                                    14px,
+                                    min(
+                                        max(14px, root.width - nav-card.width - 14px),
+                                        root.nav-card-start-x + (nav-card.x + self.mouse-x - root.nav-card-press-x),
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-top: 4px;
+                    padding-left: 11px;
+                    padding-right: 10px;
+                    spacing: 9px;
+
+                    Rectangle {
+                        width: 42px;
+                        height: 42px;
+                        y: 15px;
+                        border-radius: 12px;
+                        background: GxTheme.cool-soft;
+                        border-width: 1px;
+                        border-color: GxTheme.cool-border;
+
+                        Image {
+                            width: 24px;
+                            height: 24px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            source: root.maneuver-icon(Gx470MapState.route-icon);
+                            colorize: GxTheme.accent-cool-fg;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 1px;
+
+                        Text {
+                            text: Gx470MapState.route-turn-dist != "" ? Gx470MapState.route-turn-dist : Gx470MapState.route-distance;
+                            color: GxTheme.text-primary;
+                            font-size: 19.5px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: Gx470MapState.route-street != "" ? Gx470MapState.route-street : Gx470MapState.route-maneuver;
+                            color: GxTheme.text-secondary;
+                            font-size: 12.5px;
+                            font-weight: 500;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 30px;
+                        height: 30px;
+                        y: 21px;
+                        border-radius: 9px;
+                        background: steps-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                        border-width: 1px;
+                        border-color: GxTheme.hairline;
+
+                        Image {
+                            width: 16px;
+                            height: 16px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            source: Gx470MapState.steps-open
+                                ? @image-url("../../livi-ui/ui/icons/ExpandLess.svg")
+                                : @image-url("../../livi-ui/ui/icons/ExpandMore.svg");
+                            colorize: GxTheme.text-primary;
+                        }
+                        steps-ta := TouchArea {
+                            clicked => { Gx470MapState.steps-open = !Gx470MapState.steps-open; }
+                        }
+                    }
+                }
+            }
+
+            // Live Lane Guidance & Highway Exit Banner
+            if Gx470MapState.route-exit-info != "" || Gx470MapState.route-lanes.length > 0: Rectangle {
+                height: 32px;
+                background: GxTheme.surface-elevated;
+
+                Rectangle {
+                    x: 10px;
+                    y: 0px;
+                    width: parent.width - 20px;
+                    height: 1px;
+                    background: GxTheme.hairline;
+                }
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 6px;
+
+                    if Gx470MapState.route-exit-info == "": Rectangle { horizontal-stretch: 1; }
+
+                    if Gx470MapState.route-exit-info != "": Rectangle {
+                        y: 5px;
+                        height: 22px;
+                        width: min(exit-lbl.preferred-width + 12px, 116px);
+                        border-radius: 6px;
+                        background: GxTheme.cool-soft;
+                        border-width: 1px;
+                        border-color: GxTheme.cool-border;
+
+                        exit-lbl := Text {
+                            x: 6px;
+                            width: parent.width - 12px;
+                            height: parent.height;
+                            text: Gx470MapState.route-exit-info;
+                            color: GxTheme.accent-cool-fg;
+                            font-size: 10.5px;
+                            font-weight: 700;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    if Gx470MapState.route-exit-info != "": Rectangle { horizontal-stretch: 1; }
+
+                    if Gx470MapState.route-lanes.length > 0: HorizontalLayout {
+                        spacing: 3px;
+
+                        for lane in Gx470MapState.route-lanes: Rectangle {
+                            y: 4px;
+                            width: 22px;
+                            height: 24px;
+                            border-radius: 6px;
+                            background: lane.active ? GxTheme.cool-soft : transparent;
+                            border-width: lane.active ? 1px : 0px;
+                            border-color: GxTheme.cool-border;
+
+                            Image {
+                                width: 14px;
+                                height: 14px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                source: root.maneuver-icon(lane.icon);
+                                colorize: lane.active ? GxTheme.accent-cool-fg : GxTheme.text-muted;
+                            }
+                        }
+                    }
+
+                    if Gx470MapState.route-exit-info == "": Rectangle { horizontal-stretch: 1; }
+                }
+            }
+
+            // Attached "Then" Follow-Up Strip
+            if Gx470MapState.then-maneuver != "": Rectangle {
+                height: 1px;
+                background: GxTheme.divider;
+            }
+            if Gx470MapState.then-maneuver != "": Rectangle {
+                height: 30px;
+                background: GxTheme.tile-bg;
+
+                HorizontalLayout {
+                    padding-left: 11px;
+                    padding-right: 11px;
+                    spacing: 6px;
+
+                    Text {
+                        text: "Then";
+                        color: GxTheme.text-muted;
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+
+                    Image {
+                        width: 14px;
+                        height: 14px;
+                        y: (parent.height - self.height) / 2;
+                        source: root.maneuver-icon(Gx470MapState.then-icon);
+                        colorize: GxTheme.text-primary;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: Gx470MapState.then-maneuver;
+                        color: GxTheme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            // Attached Rerouting Status Strip
+            if Gx470MapState.rerouting: Rectangle {
+                height: 1px;
+                background: GxTheme.divider;
+            }
+            if Gx470MapState.rerouting: Rectangle {
+                height: 26px;
+                background: GxTheme.cool-soft;
+
+                Text {
+                    x: 11px;
+                    width: parent.width - 22px;
+                    height: parent.height;
+                    text: "Rerouting from current position…";
+                    color: GxTheme.accent-cool-fg;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            // Attached Waypoint Arrival Notice
+            if !Gx470MapState.rerouting && Gx470MapState.waypoint-toast != "": Rectangle {
+                height: 1px;
+                background: GxTheme.divider;
+            }
+            if !Gx470MapState.rerouting && Gx470MapState.waypoint-toast != "": Rectangle {
+                height: 26px;
+                background: GxTheme.ok-soft;
+
+                Text {
+                    x: 11px;
+                    width: parent.width - 22px;
+                    height: parent.height;
+                    text: Gx470MapState.waypoint-toast;
+                    color: GxTheme.accent-ok;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            // Attached Spoken Guidance Caption Strip
+            if !Gx470MapState.rerouting && Gx470MapState.waypoint-toast == "" && Gx470MapState.voice-prompt != "": Rectangle {
+                height: 1px;
+                background: GxTheme.divider;
+            }
+            if !Gx470MapState.rerouting && Gx470MapState.waypoint-toast == "" && Gx470MapState.voice-prompt != "": Rectangle {
+                height: 28px;
+                background: GxTheme.cool-soft;
+
+                HorizontalLayout {
+                    padding-left: 11px;
+                    padding-right: 11px;
+                    spacing: 6px;
+
+                    Image {
+                        width: 13px;
+                        height: 13px;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/VolumeUpOutlined.svg");
+                        colorize: GxTheme.accent-cool-fg;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: Gx470MapState.voice-prompt;
+                        color: GxTheme.accent-cool-fg;
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            // Expandable Turn List
+            if Gx470MapState.steps-open: Rectangle {
+                height: 1px;
+                background: GxTheme.divider;
+            }
+            if Gx470MapState.steps-open: Rectangle {
+                height: min(230px, Gx470MapState.route-steps.length * 46px + 12px);
+                background: transparent;
+                clip: true;
+
+                Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: parent.width;
+                    content-height: steps-col.preferred-height;
+
+                    steps-col := VerticalLayout {
+                        width: parent.width;
+                        padding: 6px;
+                        spacing: 4px;
+
+                        for wp in Gx470MapState.active-waypoints: Rectangle {
+                            height: 30px;
+                            border-radius: 9px;
+                            background: GxTheme.cool-soft;
+                            border-width: 1px;
+                            border-color: GxTheme.cool-border;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 6px;
+
+                                Text {
+                                    text: "STOP " + (wp.idx + 1) + " · " + wp.name;
+                                    color: GxTheme.accent-cool-fg;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+
+                                Rectangle {
+                                    width: 22px;
+                                    height: 22px;
+                                    y: 4px;
+                                    border-radius: 7px;
+                                    background: act-wp-rm.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+
+                                    Image {
+                                        width: 11px;
+                                        height: 11px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        source: @image-url("../../livi-ui/ui/icons/CloseOutlined.svg");
+                                        colorize: GxTheme.text-secondary;
+                                    }
+                                    act-wp-rm := TouchArea { clicked => { Gx470MapState.remove-stop(wp.idx); } }
+                                }
+                            }
+                        }
+
+                        for st in Gx470MapState.route-steps: Rectangle {
+                            height: 42px;
+                            border-radius: 10px;
+                            background: GxTheme.surface;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 10px;
+
+                                Image {
+                                    width: 18px;
+                                    height: 18px;
+                                    y: (parent.height - self.height) / 2;
+                                    source: root.maneuver-icon(st.icon);
+                                    colorize: GxTheme.accent-cool-fg;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: st.instruction;
+                                    color: GxTheme.text-primary;
+                                    font-size: 12px;
+                                    font-weight: 400;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: st.distance;
+                                    color: GxTheme.text-muted;
+                                    font-size: 11px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Tesla Pre-Drive Route Preview Card (alternative routes, route options, + Stop, Start)
+    preview-card := Rectangle {
+        visible: !root.kb-active && !Gx470MapState.search-open && Gx470MapState.preview-open;
+        x: 12px;
+        y: root.safe-bottom - self.height - 14px;
+        width: root.width - 24px;
+        height: preview-col.preferred-height;
+        border-radius: 22px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.hairline-strong;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 5px;
+        drop-shadow-color: GxTheme.shadow-color;
+        clip: true;
+
+        Rectangle {
+            x: 18px;
+            y: 0px;
+            width: parent.width - 36px;
+            height: 1px;
+            background: GxTheme.specular;
+        }
+
+        preview-col := VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            // Header: Eyebrow + Destination + "+ Stop" + Close
+            HorizontalLayout {
+                spacing: 8px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+
+                    Text {
+                        text: Gx470MapState.route-calculating ? "ROUTE PREVIEW · UPDATING…" : "ROUTE PREVIEW";
+                        color: GxTheme.accent-cool-fg;
+                        font-size: 9.5px;
+                        font-weight: 700;
+                        letter-spacing: 0.9px;
+                    }
+                    Text {
+                        text: Gx470MapState.preview-dest;
+                        color: GxTheme.text-primary;
+                        font-size: 16px;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                }
+
+                Rectangle {
+                    width: 66px;
+                    height: 32px;
+                    y: 4px;
+                    border-radius: 10px;
+                    background: pstop-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                    border-width: 1px;
+                    border-color: GxTheme.hairline-strong;
+
+                    Text {
+                        text: "+ Stop";
+                        color: GxTheme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    pstop-ta := TouchArea {
+                        enabled: Gx470MapState.preview-open && !Gx470MapState.search-open;
+                        clicked => {
+                            Gx470MapState.search-adding-stop = true;
+                            Gx470MapState.search-open = true;
+                            Gx470MapState.search-query = "";
+                            Gx470MapState.keyboard-open = Keyboard.available;
+                            Gx470MapState.clear-search();
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    y: 4px;
+                    border-radius: 10px;
+                    background: pclose-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                    border-width: 1px;
+                    border-color: GxTheme.hairline;
+
+                    Image {
+                        width: 14px;
+                        height: 14px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/CloseOutlined.svg");
+                        colorize: GxTheme.text-secondary;
+                    }
+                    pclose-ta := TouchArea {
+                        enabled: Gx470MapState.preview-open && !Gx470MapState.search-open;
+                        clicked => { Gx470MapState.cancel-preview(); }
+                    }
+                }
+            }
+
+            // Waypoints list (removable stop pills)
+            if Gx470MapState.preview-waypoints.length > 0: VerticalLayout {
+                spacing: 4px;
+
+                for wp in Gx470MapState.preview-waypoints: Rectangle {
+                    height: 28px;
+                    border-radius: 9px;
+                    background: GxTheme.surface-elevated;
+                    border-width: 1px;
+                    border-color: GxTheme.hairline;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 6px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "STOP " + (wp.idx + 1);
+                            color: GxTheme.accent-warm;
+                            font-size: 9.5px;
+                            font-weight: 700;
+                            letter-spacing: 0.6px;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: wp.name;
+                            color: GxTheme.text-primary;
+                            font-size: 12px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 4px;
+                            border-radius: 6px;
+                            background: wp-rm.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+
+                            Image {
+                                width: 10px;
+                                height: 10px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                source: @image-url("../../livi-ui/ui/icons/CloseOutlined.svg");
+                                colorize: GxTheme.text-secondary;
+                            }
+                            wp-rm := TouchArea {
+                                enabled: Gx470MapState.preview-open && !Gx470MapState.search-open;
+                                clicked => { Gx470MapState.remove-stop(wp.idx); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Selectable Alternative Routes
+            VerticalLayout {
+                spacing: 6px;
+
+                for rt in Gx470MapState.preview-routes: Rectangle {
+                    height: 48px;
+                    border-radius: 14px;
+                    background: rt.selected ? GxTheme.cool-soft : (rt-ta.pressed ? GxTheme.surface-pressed : GxTheme.surface);
+                    border-width: rt.selected ? 1.5px : 1px;
+                    border-color: rt.selected ? GxTheme.accent-cool : GxTheme.hairline;
+                    clip: true;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 10px;
+
+                        Rectangle {
+                            width: 3px;
+                            height: 28px;
+                            y: 10px;
+                            border-radius: 1.5px;
+                            background: rt.selected ? GxTheme.accent-cool : GxTheme.hairline-strong;
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 6px;
+
+                                Text {
+                                    text: rt.eta;
+                                    color: rt.selected ? GxTheme.accent-cool-fg : GxTheme.text-primary;
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: "·  " + rt.distance;
+                                    color: GxTheme.text-secondary;
+                                    font-size: 12px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+                                if rt.traffic-label != "": TrafficPill {
+                                    y: 1px;
+                                    label: rt.traffic-label;
+                                    severity: rt.traffic-severity;
+                                    pill-height: 18px;
+                                }
+                            }
+
+                            Text {
+                                text: rt.label;
+                                color: GxTheme.text-muted;
+                                font-size: 11px;
+                                overflow: elide;
+                            }
+                        }
+
+                        if rt.delta != "": Rectangle {
+                            y: 12px;
+                            height: 24px;
+                            width: delta-lbl.preferred-width + 14px;
+                            border-radius: 8px;
+                            background: rt.offline ? GxTheme.danger-soft : (rt.delta == "Best" ? GxTheme.ok-soft : GxTheme.chip-bg);
+                            border-width: 1px;
+                            border-color: rt.offline ? GxTheme.danger-border : (rt.delta == "Best" ? GxTheme.ok-border : GxTheme.hairline);
+
+                            delta-lbl := Text {
+                                text: rt.delta;
+                                color: rt.offline ? GxTheme.accent-rec-fg : (rt.delta == "Best" ? GxTheme.accent-ok : GxTheme.text-secondary);
+                                font-size: 10.5px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    rt-ta := TouchArea {
+                        enabled: Gx470MapState.preview-open && !Gx470MapState.search-open;
+                        clicked => { Gx470MapState.select-alt-route(rt.idx); }
+                    }
+                }
+            }
+
+            // Route Options + Start CTA
+            HorizontalLayout {
+                spacing: 8px;
+
+                Rectangle {
+                    y: 2px;
+                    height: 36px;
+                    width: 80px;
+                    border-radius: 11px;
+                    background: Gx470MapState.avoid-tolls ? GxTheme.cool-soft : (toll-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg);
+                    border-width: 1px;
+                    border-color: Gx470MapState.avoid-tolls ? GxTheme.cool-border : GxTheme.hairline;
+
+                    Text {
+                        text: "No Tolls";
+                        color: Gx470MapState.avoid-tolls ? GxTheme.accent-cool-fg : GxTheme.text-secondary;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    toll-ta := TouchArea {
+                        enabled: Gx470MapState.preview-open && !Gx470MapState.search-open;
+                        clicked => { Gx470MapState.toggle-avoid-tolls(); }
+                    }
+                }
+
+                Rectangle {
+                    y: 2px;
+                    height: 36px;
+                    width: 80px;
+                    border-radius: 11px;
+                    background: Gx470MapState.avoid-highways ? GxTheme.cool-soft : (hwy-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg);
+                    border-width: 1px;
+                    border-color: Gx470MapState.avoid-highways ? GxTheme.cool-border : GxTheme.hairline;
+
+                    Text {
+                        text: "No Hwys";
+                        color: Gx470MapState.avoid-highways ? GxTheme.accent-cool-fg : GxTheme.text-secondary;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    hwy-ta := TouchArea {
+                        enabled: Gx470MapState.preview-open && !Gx470MapState.search-open;
+                        clicked => { Gx470MapState.toggle-avoid-highways(); }
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Rectangle {
+                    height: 40px;
+                    width: 112px;
+                    border-radius: 13px;
+                    background: start-ta.pressed ? GxTheme.surface-pressed : GxTheme.accent-cool;
+
+                    Text {
+                        text: "Start";
+                        color: #ffffff;
+                        font-size: 14px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    start-ta := TouchArea {
+                        enabled: Gx470MapState.preview-open && !Gx470MapState.search-open && Gx470MapState.preview-routes.length > 0;
+                        clicked => { Gx470MapState.start-preview(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Tesla Dropped Pin Action Card (Long-Press Pin Drop)
+    pin-card := Rectangle {
+        visible: !root.kb-active && !Gx470MapState.search-open && !Gx470MapState.preview-open && !Gx470MapState.route-arrived && Gx470MapState.has-dropped-pin;
+        x: 12px;
+        y: root.safe-bottom - self.height - (Gx470MapState.route-active ? 88px : 14px);
+        width: root.width - 24px;
+        height: pin-col.preferred-height;
+        border-radius: 22px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.hairline-strong;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 5px;
+        drop-shadow-color: GxTheme.shadow-color;
+        clip: true;
+
+        Rectangle {
+            x: 18px;
+            y: 0px;
+            width: parent.width - 36px;
+            height: 1px;
+            background: GxTheme.specular;
+        }
+
+        pin-col := VerticalLayout {
+            padding: 14px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 10px;
+
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    y: 2px;
+                    border-radius: 12px;
+                    background: GxTheme.heat-soft;
+                    border-width: 1px;
+                    border-color: GxTheme.heat-border;
+
+                    Image {
+                        width: 18px;
+                        height: 18px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/Flag.svg");
+                        colorize: GxTheme.accent-heat-fg;
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+
+                    Text {
+                        text: Gx470MapState.pin-name != "" ? Gx470MapState.pin-name : "Dropped Pin";
+                        color: GxTheme.text-primary;
+                        font-size: 15.5px;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: Gx470MapState.pin-resolving
+                            ? "Looking up address…"
+                            : (Gx470MapState.pin-distance != ""
+                                ? (Gx470MapState.pin-subtitle + " · " + Gx470MapState.pin-distance)
+                                : Gx470MapState.pin-subtitle);
+                        color: GxTheme.text-muted;
+                        font-size: 11.5px;
+                        overflow: elide;
+                    }
+                }
+
+                Rectangle {
+                    width: 34px;
+                    height: 34px;
+                    y: 5px;
+                    border-radius: 10px;
+                    background: pstar-ta.pressed
+                        ? GxTheme.surface-pressed
+                        : (Gx470MapState.pin-is-favorite ? GxTheme.accent-warm-soft : GxTheme.chip-bg);
+                    border-width: 1px;
+                    border-color: Gx470MapState.pin-is-favorite ? GxTheme.accent-warm-mid : GxTheme.hairline;
+
+                    Image {
+                        width: 18px;
+                        height: 18px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: Gx470MapState.pin-is-favorite
+                            ? @image-url("../../livi-ui/ui/icons/StarRounded.svg")
+                            : @image-url("../../livi-ui/ui/icons/StarBorderRounded.svg");
+                        colorize: Gx470MapState.pin-is-favorite ? GxTheme.accent-warm : GxTheme.text-secondary;
+                    }
+                    pstar-ta := TouchArea {
+                        enabled: pin-card.visible;
+                        clicked => {
+                            Gx470MapState.toggle-favorite(
+                                Gx470MapState.pin-name,
+                                Gx470MapState.pin-subtitle,
+                                Gx470MapState.pin-lat,
+                                Gx470MapState.pin-lon,
+                            );
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 34px;
+                    height: 34px;
+                    y: 5px;
+                    border-radius: 10px;
+                    background: px-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                    border-width: 1px;
+                    border-color: GxTheme.hairline;
+
+                    Image {
+                        width: 14px;
+                        height: 14px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("../../livi-ui/ui/icons/CloseOutlined.svg");
+                        colorize: GxTheme.text-secondary;
+                    }
+                    px-ta := TouchArea {
+                        enabled: pin-card.visible;
+                        clicked => { Gx470MapState.clear-pin(); }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                Rectangle {
+                    y: 2px;
+                    height: 36px;
+                    width: 78px;
+                    border-radius: 11px;
+                    background: phome-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                    border-width: 1px;
+                    border-color: GxTheme.hairline;
+
+                    Text {
+                        text: "Set Home";
+                        color: GxTheme.text-secondary;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    phome-ta := TouchArea {
+                        enabled: pin-card.visible;
+                        clicked => {
+                            Gx470MapState.set-home-place(
+                                Gx470MapState.pin-name,
+                                Gx470MapState.pin-subtitle,
+                                Gx470MapState.pin-lat,
+                                Gx470MapState.pin-lon,
+                            );
+                        }
+                    }
+                }
+
+                Rectangle {
+                    y: 2px;
+                    height: 36px;
+                    width: 76px;
+                    border-radius: 11px;
+                    background: pwork-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                    border-width: 1px;
+                    border-color: GxTheme.hairline;
+
+                    Text {
+                        text: "Set Work";
+                        color: GxTheme.text-secondary;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    pwork-ta := TouchArea {
+                        enabled: pin-card.visible;
+                        clicked => {
+                            Gx470MapState.set-work-place(
+                                Gx470MapState.pin-name,
+                                Gx470MapState.pin-subtitle,
+                                Gx470MapState.pin-lat,
+                                Gx470MapState.pin-lon,
+                            );
+                        }
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                if Gx470MapState.route-active: Rectangle {
+                    y: 2px;
+                    height: 36px;
+                    width: 64px;
+                    border-radius: 11px;
+                    background: pin-stop-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                    border-width: 1px;
+                    border-color: GxTheme.hairline-strong;
+
+                    Text {
+                        text: "+ Stop";
+                        color: GxTheme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    pin-stop-ta := TouchArea {
+                        enabled: pin-card.visible;
+                        clicked => {
+                            Gx470MapState.add-stop(
+                                Gx470MapState.pin-name,
+                                Gx470MapState.pin-lat,
+                                Gx470MapState.pin-lon,
+                            );
+                            Gx470MapState.clear-pin();
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 40px;
+                    width: 96px;
+                    border-radius: 13px;
+                    background: proute-ta.pressed ? GxTheme.surface-pressed : GxTheme.accent-cool;
+
+                    Text {
+                        text: "Route";
+                        color: #ffffff;
+                        font-size: 14px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    proute-ta := TouchArea {
+                        enabled: pin-card.visible;
+                        clicked => {
+                            Gx470MapState.preview-place(
+                                Gx470MapState.pin-name,
+                                Gx470MapState.pin-lat,
+                                Gx470MapState.pin-lon,
+                            );
+                            Gx470MapState.clear-pin();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Minimalist Right-Edge Floating Map Controls
+    if !root.kb-active: VerticalLayout {
+        x: root.width - 58px;
+        y: root.safe-bottom - root.controls-bottom-inset - self.preferred-height;
+        width: 44px;
+        spacing: 8px;
+
+        if Gx470MapState.route-active: FloatControlButton {
+            has-icon: true;
+            icon: @image-url("../../livi-ui/ui/icons/MicNoneOutlined.svg");
+            active: Gx470MapState.voice-listening;
+            clicked => { Gx470MapState.voice-search(); }
+        }
+
+        if Gx470MapState.route-active || Gx470MapState.voice-mode != "on": FloatControlButton {
+            has-icon: true;
+            icon: Gx470MapState.voice-mode == "muted"
+                ? @image-url("../../livi-ui/ui/icons/VolumeOffOutlined.svg")
+                : (Gx470MapState.voice-mode == "alerts"
+                    ? @image-url("../../livi-ui/ui/icons/NotificationsNoneOutlined.svg")
+                    : @image-url("../../livi-ui/ui/icons/VolumeUpOutlined.svg"));
+            active: Gx470MapState.voice-mode != "muted";
+            clicked => { Gx470MapState.cycle-voice-mode(); }
+        }
+
+        FloatControlButton {
+            label: Gx470MapState.is-3d ? "3D" : "N↑";
+            active: Gx470MapState.is-3d;
+            clicked => { Gx470MapState.toggle-3d(); }
+        }
+
+        FloatControlButton {
+            has-icon: true;
+            icon: @image-url("../../livi-ui/ui/icons/LayersOutlined.svg");
+            active: Gx470MapState.layers-open || Gx470MapState.layer != "vector";
+            clicked => { Gx470MapState.layers-open = !Gx470MapState.layers-open; }
+        }
+
+        // Unified Zoom Capsule
+        Rectangle {
+            width: 44px;
+            height: 84px;
+            border-radius: 14px;
+            background: GxTheme.floating-bg;
+            border-width: 1px;
+            border-color: GxTheme.hairline-strong;
+            drop-shadow-blur: 8px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: GxTheme.shadow-color;
+            clip: true;
+
+            VerticalLayout {
+                spacing: 0px;
+
+                Rectangle {
+                    height: 41px;
+                    background: zi-ta.pressed ? GxTheme.surface-pressed : transparent;
+                    Text {
+                        text: "+";
+                        color: GxTheme.text-primary;
+                        font-size: 18px;
+                        font-weight: 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    zi-ta := TouchArea { clicked => { Gx470MapState.zoom-in(); } }
+                }
+
+                Rectangle { height: 1px; background: GxTheme.hairline; }
+
+                Rectangle {
+                    height: 42px;
+                    background: zo-ta.pressed ? GxTheme.surface-pressed : transparent;
+                    Text {
+                        text: "−";
+                        color: GxTheme.text-primary;
+                        font-size: 18px;
+                        font-weight: 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    zo-ta := TouchArea { clicked => { Gx470MapState.zoom-out(); } }
+                }
+            }
+        }
+
+        FloatControlButton {
+            has-icon: true;
+            icon: @image-url("../../livi-ui/ui/icons/GpsFixedOutlined.svg");
+            active: !Gx470MapState.follow-gps;
+            clicked => { Gx470MapState.recenter(); }
+        }
+    }
+
+    // Layer Flyout Pill (pops horizontally left of Layers button)
+    if !root.kb-active && Gx470MapState.layers-open: Rectangle {
+        x: root.width - 260px;
+        y: root.safe-bottom - root.controls-bottom-inset - 186px;
+        width: 194px;
+        height: 40px;
+        border-radius: 14px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.hairline-strong;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: GxTheme.shadow-color;
+
+        HorizontalLayout {
+            padding: 4px;
+            spacing: 4px;
+
+            LayerFlyoutChip {
+                horizontal-stretch: 1;
+                label: "Map";
+                active: Gx470MapState.layer == "vector";
+                clicked => {
+                    Gx470MapState.layers-open = false;
+                    Gx470MapState.set-layer("vector");
+                }
+            }
+            LayerFlyoutChip {
+                horizontal-stretch: 1;
+                label: "Satellite";
+                active: Gx470MapState.layer == "satellite";
+                clicked => {
+                    Gx470MapState.layers-open = false;
+                    Gx470MapState.set-layer("satellite");
+                }
+            }
+            LayerFlyoutChip {
+                horizontal-stretch: 1;
+                label: "Topo";
+                active: Gx470MapState.layer == "topo";
+                clicked => {
+                    Gx470MapState.layers-open = false;
+                    Gx470MapState.set-layer("topo");
+                }
+            }
+        }
+    }
+
+    // Phone-to-Car Queued Destination Pill (when not navigating)
+    if !root.kb-active && !Gx470MapState.route-active && !Gx470MapState.preview-open && !Gx470MapState.has-dropped-pin && Gx470MapState.has-queued-dest: Rectangle {
+        x: 14px;
+        y: root.safe-bottom - 150px;
+        width: root.width - 80px;
+        height: 62px;
+        border-radius: 18px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.accent-warm-mid;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: GxTheme.shadow-color;
+
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 10px;
+            spacing: 10px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: "QUEUED FROM PHONE";
+                    color: GxTheme.accent-warm;
+                    font-size: 9px;
+                    font-weight: 600;
+                    letter-spacing: 0.8px;
+                }
+                Text {
+                    text: Gx470MapState.queued-dest-name;
+                    color: GxTheme.text-primary;
+                    font-size: 13px;
+                    font-weight: 500;
+                    overflow: elide;
+                }
+            }
+
+            Rectangle {
+                width: 56px;
+                height: 32px;
+                y: 15px;
+                border-radius: 10px;
+                background: qgo-ta.pressed ? GxTheme.surface-pressed : GxTheme.accent-cool;
+                Text {
+                    text: "Go";
+                    color: #ffffff;
+                    font-size: 12px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                qgo-ta := TouchArea { clicked => { Gx470MapState.start-queued-route(); } }
+            }
+
+            Rectangle {
+                width: 30px;
+                height: 32px;
+                y: 15px;
+                border-radius: 10px;
+                background: qdis-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                Image {
+                    width: 14px;
+                    height: 14px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/CloseOutlined.svg");
+                    colorize: GxTheme.text-secondary;
+                }
+                qdis-ta := TouchArea { clicked => { Gx470MapState.dismiss-queued-route(); } }
+            }
+        }
+    }
+
+    // BOTTOM-LEFT DRIVING SPEED POD (free driving)
+    if !root.kb-active && !Gx470MapState.route-active && !Gx470MapState.preview-open && !Gx470MapState.has-dropped-pin: Rectangle {
+        x: 14px;
+        y: root.safe-bottom - 74px;
+        width: 64px;
+        height: 60px;
+        border-radius: 16px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.hairline-strong;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: GxTheme.shadow-color;
+        clip: true;
+
+        Rectangle {
+            x: 10px;
+            y: 0px;
+            width: parent.width - 20px;
+            height: 1px;
+            background: GxTheme.specular;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: -1px;
+
+            Text {
+                text: Gx470MapState.speed-num;
+                color: GxTheme.text-primary;
+                font-size: 24px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "MPH";
+                color: GxTheme.text-muted;
+                font-size: 9px;
+                font-weight: 600;
+                letter-spacing: 0.6px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // ACTIVE-NAVIGATION SPEED LIMIT SIGN & LIVE MPH CAPSULE
+    if !root.kb-active && Gx470MapState.route-active && !Gx470MapState.route-arrived && !Gx470MapState.search-open && !Gx470MapState.has-dropped-pin: HorizontalLayout {
+        x: 14px;
+        y: root.safe-bottom - 148px;
+        height: 56px;
+        spacing: 6px;
+        alignment: start;
+
+        if Gx470MapState.speed-limit-mph > 0: Rectangle {
+            width: 46px;
+            height: 56px;
+            border-radius: 10px;
+            background: #f8fafc;
+            border-width: 2px;
+            border-color: #1e293b;
+            drop-shadow-blur: 8px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: GxTheme.shadow-color;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 0px;
+
+                Text {
+                    text: "SPEED";
+                    color: #0f172a;
+                    font-size: 6px;
+                    font-weight: 700;
+                    letter-spacing: 0.4px;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "LIMIT";
+                    color: #0f172a;
+                    font-size: 6px;
+                    font-weight: 700;
+                    letter-spacing: 0.4px;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: Gx470MapState.speed-limit-mph;
+                    color: #0f172a;
+                    font-size: 20px;
+                    font-weight: 800;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+
+        Rectangle {
+            width: 56px;
+            height: 56px;
+            border-radius: 14px;
+            background: Gx470MapState.over-speed ? GxTheme.danger-soft : GxTheme.floating-bg;
+            border-width: 1px;
+            border-color: Gx470MapState.over-speed ? GxTheme.danger-border : GxTheme.hairline-strong;
+            drop-shadow-blur: 8px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-color: GxTheme.shadow-color;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: -2px;
+
+                Text {
+                    text: Gx470MapState.speed-num;
+                    color: Gx470MapState.over-speed ? GxTheme.accent-rec-fg : GxTheme.text-primary;
+                    font-size: 21px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "MPH";
+                    color: Gx470MapState.over-speed ? GxTheme.accent-rec-fg : GxTheme.text-muted;
+                    font-size: 8.5px;
+                    font-weight: 600;
+                    letter-spacing: 0.6px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+
+    // TESLA DESTINATION ARRIVED CARD
+    if !root.kb-active && !Gx470MapState.search-open && Gx470MapState.route-arrived: Rectangle {
+        x: 14px;
+        y: root.safe-bottom - 92px;
+        width: root.width - 28px;
+        height: 80px;
+        border-radius: 22px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.ok-border;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 5px;
+        drop-shadow-color: GxTheme.shadow-color;
+        clip: true;
+
+        Rectangle {
+            x: 18px;
+            y: 0px;
+            width: parent.width - 36px;
+            height: 1px;
+            background: GxTheme.specular;
+        }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 12px;
+
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                y: 18px;
+                border-radius: 22px;
+                background: GxTheme.ok-soft;
+                border-width: 1px;
+                border-color: GxTheme.ok-border;
+
+                Image {
+                    width: 20px;
+                    height: 20px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/Flag.svg");
+                    colorize: GxTheme.accent-ok;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: "ARRIVED";
+                    color: GxTheme.accent-ok;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 0.9px;
+                }
+                Text {
+                    text: Gx470MapState.arrived-dest;
+                    color: GxTheme.text-primary;
+                    font-size: 16px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+            }
+
+            Rectangle {
+                width: 84px;
+                height: 38px;
+                y: 21px;
+                border-radius: 12px;
+                background: done-ta.pressed ? GxTheme.surface-pressed : GxTheme.accent-cool;
+
+                Text {
+                    text: "Done";
+                    color: #ffffff;
+                    font-size: 13.5px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                done-ta := TouchArea { clicked => { Gx470MapState.dismiss-arrived(); } }
+            }
+        }
+    }
+
+    // BOTTOM TESLA TRIP SUMMARY BAR (when navigating)
+    if !root.kb-active && Gx470MapState.route-active && !Gx470MapState.route-arrived: Rectangle {
+        x: 14px;
+        y: root.safe-bottom - 80px;
+        width: root.width - 28px;
+        height: 68px;
+        border-radius: 20px;
+        background: GxTheme.floating-bg;
+        border-width: 1px;
+        border-color: GxTheme.hairline-strong;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: GxTheme.shadow-color;
+        clip: true;
+
+        Rectangle {
+            x: 16px;
+            y: 0px;
+            width: parent.width - 32px;
+            height: 1px;
+            background: GxTheme.specular;
+        }
+
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 12px;
+            spacing: 10px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: Gx470MapState.route-arrival != "" ? Gx470MapState.route-arrival : Gx470MapState.route-eta;
+                        color: GxTheme.text-primary;
+                        font-size: 19px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: Gx470MapState.route-eta + " · " + Gx470MapState.route-distance;
+                        color: GxTheme.text-secondary;
+                        font-size: 12.5px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 18px;
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: Gx470MapState.route-offline
+                            ? (Gx470MapState.route-dest + " (Direct)")
+                            : Gx470MapState.route-dest;
+                        color: GxTheme.text-muted;
+                        font-size: 11.5px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if Gx470MapState.route-traffic-label != "": TrafficPill {
+                        label: Gx470MapState.route-traffic-label;
+                        severity: Gx470MapState.route-traffic-severity;
+                        pill-height: 18px;
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 56px;
+                height: 36px;
+                y: 16px;
+                border-radius: 11px;
+                background: addstop-ta.pressed ? GxTheme.surface-pressed : GxTheme.chip-bg;
+                border-width: 1px;
+                border-color: GxTheme.hairline-strong;
+
+                Text {
+                    text: "+ Stop";
+                    color: GxTheme.text-primary;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                addstop-ta := TouchArea {
+                    clicked => {
+                        Gx470MapState.steps-open = false;
+                        Gx470MapState.search-adding-stop = true;
+                        Gx470MapState.search-open = true;
+                        Gx470MapState.search-query = "";
+                        Gx470MapState.keyboard-open = Keyboard.available;
+                        Gx470MapState.clear-search();
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 40px;
+                height: 36px;
+                y: 16px;
+                border-radius: 11px;
+                background: ov-ta.pressed ? GxTheme.surface-pressed : (Gx470MapState.route-overview ? GxTheme.cool-soft : GxTheme.chip-bg);
+                border-width: 1px;
+                border-color: Gx470MapState.route-overview ? GxTheme.cool-border : GxTheme.hairline;
+
+                Image {
+                    width: 18px;
+                    height: 18px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("../../livi-ui/ui/icons/Route.svg");
+                    colorize: Gx470MapState.route-overview ? GxTheme.accent-cool-fg : GxTheme.text-primary;
+                }
+                ov-ta := TouchArea { clicked => { Gx470MapState.toggle-overview(); } }
+            }
+
+            Rectangle {
+                width: 58px;
+                height: 36px;
+                y: 16px;
+                border-radius: 11px;
+                background: end-ta.pressed ? GxTheme.surface-pressed : GxTheme.danger-soft;
+                border-width: 1px;
+                border-color: GxTheme.danger-border;
+
+                Text {
+                    text: "End";
+                    color: GxTheme.accent-rec-fg;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                end-ta := TouchArea { clicked => { Gx470MapState.clear-route(); } }
+            }
+        }
+    }
+
+    // Floating Tesla Onscreen Keyboard for Navigation Address & POI Entry
+    kb-panel := GxKeyboardPanel {
+        visible: root.kb-active;
+        x: 8px;
+        y: root.safe-bottom - self.height - 8px;
+        width: root.width - 16px;
+        viewport-height: root.safe-bottom;
+        has-query: Gx470MapState.search-query != "";
+        type-char(ch) => { Gx470MapState.type-char(ch); }
+        clear-clicked => {
+            Gx470MapState.search-query = "";
+            Gx470MapState.clear-search();
+        }
+        dismiss-clicked => { Gx470MapState.keyboard-open = false; }
+    }
+}

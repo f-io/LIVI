@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "GX 470 YouTube Music Bridge",
+  "version": "0.1.0",
+  "description": "Bridges the hidden music.youtube.com Chromium session to gx470-runtime over WebSocket.",
+  "content_scripts": [
+    {
+      "matches": ["https://music.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>GX 470 MapLibre Navigation</title>
+  <link id="maplibre-css" rel="stylesheet" href="/vendor/maplibre-gl.css" onerror="this.onerror=null;this.href='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';" />
+  <link rel="stylesheet" href="/map.css" />
+</head>
+<body class="theme-dark">
+  <div id="map"></div>
+  <div id="hud-fallback" class="hud-fallback hidden">
+    <div class="hud-badge">GX 470 MapLibre Runtime</div>
+    <div id="hud-status">Initializing map…</div>
+  </div>
+
+  <script>
+    (function () {
+      function loadScript(localSrc, cdnSrc, cb) {
+        var s = document.createElement('script');
+        s.src = localSrc;
+        s.onload = cb;
+        s.onerror = function () {
+          var f = document.createElement('script');
+          f.src = cdnSrc;
+          f.onload = cb;
+          f.onerror = cb;
+          document.head.appendChild(f);
+        };
+        document.head.appendChild(s);
+      }
+      loadScript(
+        '/vendor/maplibre-gl.js',
+        'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js',
+        function () {
+          loadScript(
+            '/vendor/pmtiles.js',
+            'https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js',
+            function () {
+              var app = document.createElement('script');
+              app.src = '/map.js';
+              document.body.appendChild(app);
+            }
+          );
+        }
+      );
+    })();
+  </script>
+</body>
+</html>

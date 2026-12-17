@@ -4,9 +4,16 @@
 export global Gx470State {
     // Shell state
     in-out property <bool> show-home: true;
+    in-out property <bool> show-map: false;
     in-out property <string> date-text: "";
     in-out property <bool> guidelines-on: true;
     in-out property <bool> preview-mode: false;
+
+    // Theme & vehicle state
+    in-out property <string> theme-mode: "auto";
+    in-out property <bool> headlights-on: false;
+    in-out property <bool> reverse-gear: false;
+    in-out property <string> gear-label: "P";
 
     // Climate & CAN-box state
     in-out property <bool> dock-open: true;
@@ -25,6 +32,14 @@ export global Gx470State {
     in-out property <string> trans-temp: "175°F";
     in-out property <string> coolant-temp: "192°F";
     in-out property <string> battery-volts: "14.1V";
+    in-out property <float> trans-fill: 0.50;
+    in-out property <float> coolant-fill: 0.60;
+    in-out property <float> battery-fill: 0.78;
+    in-out property <int> trans-alert: 0;
+    in-out property <int> coolant-alert: 0;
+    in-out property <int> battery-alert: 0;
+    in-out property <int> vitals-alert: 0;
+    in-out property <string> vitals-alert-text: "";
     in-out property <bool> dashcam-rec: true;
     in-out property <string> mode-label: "MOCK";
 
@@ -33,4 +48,7 @@ export global Gx470State {
     callback toggle-dashcam();
     callback open-settings-path(string);
     callback dock-toggled(bool);
+    callback cycle-theme-mode();
+    callback simulate-reverse(bool);
+    callback simulate-headlights(bool);
 }
