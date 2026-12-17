@@ -90,6 +90,19 @@ impl Drop for Naming {
     }
 }
 
+fn wayland_sink(asking: &gst::Element) -> Option<gst::Element> {
+    let is_sink = |e: &gst::Element| e.factory().is_some_and(|f| f.name() == "waylandsink");
+    if is_sink(asking) {
+        return Some(asking.clone());
+    }
+    asking
+        .downcast_ref::<gst::Bin>()?
+        .iterate_recurse()
+        .into_iter()
+        .flatten()
+        .find(is_sink)
+}
+
 pub(crate) fn name_window(msg: &gst::MessageRef, plane: u32) {
     if msg
         .structure()
@@ -103,7 +116,7 @@ pub(crate) fn name_window(msg: &gst::MessageRef, plane: u32) {
     let Some(feeder) = msg
         .src()
         .and_then(|s| s.downcast_ref::<gst::Element>())
-        .filter(|sink| sink.factory().is_some_and(|f| f.name() == "waylandsink"))
+        .and_then(wayland_sink)
         .and_then(|sink| sink.static_pad("sink"))
         .and_then(|pad| pad.peer())
     else {
@@ -870,4 +883,24 @@ pub fn probe(codec: VideoCodec) -> (bool, bool) {
             .unwrap_or(""),
     );
     (hw, sw)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_wayland_sink_inside_a_bin() {
+        ensure_init();
+        let Ok(sink) = gst::ElementFactory::make("waylandsink").build() else {
+            return;
+        };
+        assert_eq!(wayland_sink(&sink).as_ref(), Some(&sink));
+        let inner = gst::Bin::new();
+        inner.add(&sink).unwrap();
+        let outer = gst::Bin::new();
+        assert!(wayland_sink(outer.upcast_ref()).is_none());
+        outer.add(&inner).unwrap();
+        assert_eq!(wayland_sink(outer.upcast_ref()), Some(sink));
+    }
 }
