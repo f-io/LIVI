@@ -819,6 +819,14 @@ pub fn pressed_feedback(ui: &AppWindow, which: Pressed) {
     tick(ui);
 }
 
+pub(crate) fn step(ui: &AppWindow, steps: i32) {
+    tick(ui);
+    let view = ui.global::<DabState>().get_view();
+    if matches!(view, MediaSource::Cd | MediaSource::Files) || ui.get_can_seek() {
+        crate::keys_ui::seek_step(ui, steps as f32);
+    }
+}
+
 pub(crate) fn act(ui: &AppWindow, client: &Client, which: Pressed, control: MediaControl) {
     pressed_feedback(ui, which);
     let d = ui.global::<DabState>();

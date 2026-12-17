@@ -15,6 +15,9 @@ import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import java.nio.ByteBuffer;
 
@@ -28,10 +31,16 @@ final class LiviMedia {
     private static final int PAUSE = 2;
     private static final int NEXT = 3;
     private static final int PREV = 4;
+    private static final long SEEK_REPEAT_MS = 750;
+    private static final long SEEK_RELEASE_MS = 2000;
 
     private final MediaSession session;
     private final AudioManager audio;
     private final AudioFocusRequest focus;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable seek = this::seekHeld;
+    private int seeking;
+    private long pressedAt;
     private boolean held;
     private boolean playing;
     private boolean resume;
@@ -58,6 +67,11 @@ final class LiviMedia {
             }
 
             @Override
+            public void onStop() {
+                LiviActivity.media(PAUSE);
+            }
+
+            @Override
             public void onSkipToNext() {
                 LiviActivity.media(NEXT);
             }
@@ -72,6 +86,14 @@ final class LiviMedia {
                 KeyEvent event = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                         ? intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent.class)
                         : intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                if (event != null && event.getKeyCode() == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
+                    seekKey(event, 1);
+                    return true;
+                }
+                if (event != null && event.getKeyCode() == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                    seekKey(event, -1);
+                    return true;
+                }
                 if (event != null
                         && event.getAction() == KeyEvent.ACTION_DOWN
                         && event.getRepeatCount() == 0
@@ -85,6 +107,29 @@ final class LiviMedia {
         });
         session.setPlaybackState(state(false));
         session.setActive(true);
+    }
+
+    private void seekKey(KeyEvent event, int step) {
+        if (event.getAction() != KeyEvent.ACTION_DOWN) {
+            seeking = 0;
+            handler.removeCallbacks(seek);
+            return;
+        }
+        pressedAt = SystemClock.uptimeMillis();
+        if (seeking != step) {
+            seeking = step;
+            handler.removeCallbacks(seek);
+            seekHeld();
+        }
+    }
+
+    private void seekHeld() {
+        if (SystemClock.uptimeMillis() - pressedAt >= SEEK_RELEASE_MS) {
+            seeking = 0;
+            return;
+        }
+        LiviActivity.seekStep(seeking);
+        handler.postDelayed(seek, SEEK_REPEAT_MS);
     }
 
     void setPlaying(boolean playing, boolean audible) {
@@ -146,6 +191,7 @@ final class LiviMedia {
     }
 
     void release() {
+        handler.removeCallbacks(seek);
         if (audio != null) {
             audio.abandonAudioFocusRequest(focus);
         }
@@ -157,6 +203,7 @@ final class LiviMedia {
                 .setActions(PlaybackState.ACTION_PLAY
                         | PlaybackState.ACTION_PAUSE
                         | PlaybackState.ACTION_PLAY_PAUSE
+                        | PlaybackState.ACTION_STOP
                         | PlaybackState.ACTION_SKIP_TO_NEXT
                         | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,

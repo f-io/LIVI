@@ -375,19 +375,21 @@ fn adjust(ui: &AppWindow, target: Target, delta: i32) {
             HELD.set(Some((started, now, v)));
             s.invoke_number_set(v);
         }
-        Target::Progress => {
-            let m = ui.global::<DabState>();
-            let (total, elapsed) = if matches!(m.get_view(), MediaSource::Cd | MediaSource::Files) {
-                (m.get_track_total_ms(), m.get_track_elapsed_ms())
-            } else {
-                (ui.get_total_ms(), ui.get_elapsed_ms())
-            };
-            if total > 0.0 {
-                let at = (elapsed + d * SEEK_STEP_MS).clamp(0.0, total);
-                ui.invoke_seek(at / total);
-            }
-        }
+        Target::Progress => seek_step(ui, d),
         _ => {}
+    }
+}
+
+pub(crate) fn seek_step(ui: &AppWindow, d: f32) {
+    let m = ui.global::<DabState>();
+    let (total, elapsed) = if matches!(m.get_view(), MediaSource::Cd | MediaSource::Files) {
+        (m.get_track_total_ms(), m.get_track_elapsed_ms())
+    } else {
+        (ui.get_total_ms(), ui.get_elapsed_ms())
+    };
+    if total > 0.0 {
+        let at = (elapsed + d * SEEK_STEP_MS).clamp(0.0, total);
+        ui.invoke_seek(at / total);
     }
 }
 

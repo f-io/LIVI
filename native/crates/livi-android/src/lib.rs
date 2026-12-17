@@ -380,6 +380,15 @@ extern "system" fn Java_dev_fio_livi_LiviActivity_media<'caller>(
     let _ = slint::invoke_from_event_loop(move || livi_ui::media(control));
 }
 
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_fio_livi_LiviActivity_seekStep<'caller>(
+    _env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    steps: jint,
+) {
+    let _ = slint::invoke_from_event_loop(move || livi_ui::seek_step(steps));
+}
+
 fn module_address() -> Option<String> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {

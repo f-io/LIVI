@@ -610,6 +610,12 @@ pub(crate) fn now_playing(now: &NowPlaying) {
     });
 }
 
+pub fn seek_step(steps: i32) {
+    if let Some(ui) = MAIN.with_borrow(|m| m.as_ref().and_then(Weak::upgrade)) {
+        media_ui::step(&ui, steps);
+    }
+}
+
 pub fn media(code: i32) {
     use livi_core_proto::message::MediaControl;
     use livi_ui_model::media::Pressed;
