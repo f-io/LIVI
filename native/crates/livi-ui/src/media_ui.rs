@@ -419,6 +419,11 @@ fn playing_kind(ui: &AppWindow) -> Option<Kind> {
     }
 }
 
+fn playing_source(ui: &AppWindow) -> Option<usize> {
+    let kind = playing_kind(ui)?;
+    LIVE.with_borrow(|l| sources::playing(&l.sources, kind, l.files.file.as_deref()))
+}
+
 fn described(artist: &str, album: &str, track: u32, tracks: u32) -> String {
     [artist, album]
         .into_iter()
@@ -519,10 +524,12 @@ fn to_picker(ui: &AppWindow) {
 /// The user picked the page, a start path still waiting for its source no longer counts.
 pub fn chosen(ui: &AppWindow) {
     LIVE.with_borrow_mut(|l| l.wanted = None);
-    enter(ui);
+    match playing_source(ui) {
+        Some(i) => open(ui, i),
+        None => enter(ui),
+    }
 }
 
-/// The nav tab: where the user left, else the playing source, the only one, or the picker.
 pub fn enter(ui: &AppWindow) {
     if ui.global::<DabState>().get_picking() {
         return render_sources(ui);
@@ -531,7 +538,7 @@ pub fn enter(ui: &AppWindow) {
     if let Some(i) = back {
         return open(ui, i);
     }
-    match sources::entry(&list, playing_kind(ui)) {
+    match sources::entry(&list, playing_source(ui)) {
         Entry::Open(i) => open(ui, i),
         Entry::Picker => to_picker(ui),
     }
