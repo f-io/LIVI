@@ -17,6 +17,7 @@ pub struct Audio {
     pub stream: Option<u32>,
     level: f64,
     duck: f64,
+    rise_ms: u32,
 }
 
 impl Default for Audio {
@@ -25,6 +26,7 @@ impl Default for Audio {
             stream: None,
             level: 0.0,
             duck: 1.0,
+            rise_ms: 0,
         }
     }
 }
@@ -56,7 +58,11 @@ impl Audio {
         gst.set_sounding(id, true);
         self.stream = Some(id);
         self.level = s.config.audio_volume;
-        gst.set_audio_volume(id, self.level * self.duck, 0);
+        let rise_ms = std::mem::take(&mut self.rise_ms);
+        if rise_ms > 0 {
+            gst.set_audio_volume(id, 0.0, 0);
+        }
+        gst.set_audio_volume(id, self.level * self.duck, rise_ms);
     }
 
     pub fn push(&self, gst: &Output, units: &[Vec<u8>]) {
@@ -80,9 +86,11 @@ impl Audio {
     }
 
     pub fn duck(&mut self, gst: &Output, level: f64, ramp_ms: u32) {
-        self.duck = level.clamp(0.0, 1.0);
+        let was = std::mem::replace(&mut self.duck, level.clamp(0.0, 1.0));
         if let Some(id) = self.stream {
             gst.set_audio_volume(id, self.level * self.duck, ramp_ms);
+        } else {
+            self.rise_ms = if was == 0.0 { ramp_ms } else { 0 };
         }
     }
 

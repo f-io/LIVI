@@ -4,11 +4,13 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use livi_core_proto::message::MediaControl;
 use livi_core_proto::state::{NowPlaying, Player, State};
 use livi_cp::stack::AudioKind;
 use tokio::sync::{Notify, mpsc, watch};
+use tokio::time::Instant;
 
 use crate::hub::Hub;
 use crate::radio::focus::{Focus, Turn};
@@ -44,6 +46,9 @@ pub enum Kind {
     Files,
     Phone,
 }
+
+const FADE_MS: u32 = 500;
+const FADE_HELD: Duration = Duration::from_millis(600);
 
 const LOCAL: [Kind; 4] = [Kind::Cd, Kind::Files, Kind::Line, Kind::Radio];
 
@@ -85,7 +90,6 @@ pub async fn next<A, B: From<A>>(
 
 pub type Adapter = fn(&State) -> Option<NowPlaying>;
 
-#[derive(Default)]
 struct Inner {
     players: HashMap<Kind, mpsc::UnboundedSender<Command>>,
     adapters: Vec<(Kind, Adapter)>,
@@ -93,8 +97,27 @@ struct Inner {
     phone_playing: bool,
     focus: Focus,
     held: Option<Kind>,
+    fading: Option<Instant>,
+    duck: f64,
     waiting: Option<(Kind, NowPlaying)>,
     car_last: bool,
+}
+
+impl Default for Inner {
+    fn default() -> Self {
+        Self {
+            players: HashMap::new(),
+            adapters: Vec::new(),
+            reports: HashMap::new(),
+            phone_playing: false,
+            focus: Focus::default(),
+            held: None,
+            fading: None,
+            duck: 1.0,
+            waiting: None,
+            car_last: false,
+        }
+    }
 }
 
 impl Inner {
@@ -106,7 +129,20 @@ impl Inner {
 
     fn let_go(&mut self) {
         self.focus.let_go();
-        self.held = None;
+        self.fading = None;
+        if let Some(k) = self.held.take() {
+            self.fade(k, self.duck);
+        }
+    }
+
+    fn fade(&self, kind: Kind, level: f64) {
+        self.send(
+            kind,
+            Command::Duck {
+                level,
+                ramp_ms: FADE_MS,
+            },
+        );
     }
 
     fn plays(&self, kind: Kind) -> bool {
@@ -268,8 +304,9 @@ impl Router {
     }
 
     pub fn duck(&self, level: f64, ramp_ms: u32) {
-        let i = self.lock();
-        for k in LOCAL {
+        let mut i = self.lock();
+        i.duck = level;
+        for k in LOCAL.into_iter().filter(|&k| i.held != Some(k)) {
             i.send(k, Command::Duck { level, ramp_ms });
         }
     }
@@ -294,15 +331,33 @@ impl Router {
             Some(Turn::Pause) => {
                 i.held = on;
                 if let Some(k) = on {
-                    i.send(k, Command::Media(MediaControl::Pause));
+                    i.fade(k, 0.0);
+                    i.fading = Some(Instant::now() + FADE_HELD);
                 }
             }
             Some(Turn::Resume) => {
+                let paused = i.fading.take().is_none();
                 if let Some(k) = i.held.take() {
-                    i.send(k, Command::Media(MediaControl::Play));
+                    if paused {
+                        i.send(k, Command::Media(MediaControl::Play));
+                    }
+                    i.fade(k, i.duck);
                 }
             }
             None => {}
+        }
+    }
+
+    fn fading(&self) -> Option<Instant> {
+        self.lock().fading
+    }
+
+    fn faded(&self) {
+        let mut i = self.lock();
+        if i.fading.take().is_some()
+            && let Some(k) = i.held
+        {
+            i.send(k, Command::Media(MediaControl::Pause));
         }
     }
 }
@@ -318,7 +373,11 @@ pub async fn run(router: Arc<Router>, hub: Arc<Hub>, mut activity: watch::Receiv
         if let Some(now) = next {
             hub.update(|s| s.now_playing = now);
         }
+        let fading = router.fading();
         tokio::select! {
+            () = tokio::time::sleep_until(fading.unwrap_or_else(Instant::now)), if fading.is_some() => {
+                router.faded();
+            }
             r = state.changed() => if r.is_err() { return },
             r = activity.changed() => {
                 if r.is_err() {
@@ -340,6 +399,13 @@ mod tests {
         Activity {
             phone: on,
             ..Default::default()
+        }
+    }
+
+    fn fade(level: f64) -> Command {
+        Command::Duck {
+            level,
+            ramp_ms: FADE_MS,
         }
     }
 
@@ -442,10 +508,43 @@ mod tests {
         let mut cd = r.register(Kind::Cd);
         r.report(Kind::Cd, heard("track", true));
         r.follow_activity(call(true));
+        assert_eq!(drain(&mut cd), [fade(0.0)]);
+        r.faded();
         assert_eq!(drain(&mut cd), [Command::Media(MediaControl::Pause)]);
         r.report(Kind::Cd, heard("track", false));
         r.follow_activity(call(false));
-        assert_eq!(drain(&mut cd), [Command::Media(MediaControl::Play)]);
+        assert_eq!(
+            drain(&mut cd),
+            [Command::Media(MediaControl::Play), fade(1.0)]
+        );
+    }
+
+    #[test]
+    fn a_call_over_before_the_fade_never_pauses() {
+        let r = Router::default();
+        let mut cd = r.register(Kind::Cd);
+        r.report(Kind::Cd, heard("track", true));
+        r.follow_activity(call(true));
+        r.follow_activity(call(false));
+        assert!(r.fading().is_none());
+        assert_eq!(drain(&mut cd), [fade(0.0), fade(1.0)]);
+    }
+
+    #[test]
+    fn a_held_source_comes_back_at_the_level_the_phone_left() {
+        let r = Router::default();
+        let mut cd = r.register(Kind::Cd);
+        r.report(Kind::Cd, heard("track", true));
+        r.follow_activity(call(true));
+        r.faded();
+        drain(&mut cd);
+        r.duck(0.2, 500);
+        assert!(drain(&mut cd).is_empty(), "a held source stays silent");
+        r.follow_activity(call(false));
+        assert_eq!(
+            drain(&mut cd),
+            [Command::Media(MediaControl::Play), fade(0.2)]
+        );
     }
 
     #[test]
@@ -454,10 +553,14 @@ mod tests {
         let mut cd = r.register(Kind::Cd);
         r.report(Kind::Cd, heard("track", true));
         r.follow_activity(call(true));
+        r.faded();
         r.let_go();
         r.report(Kind::Cd, heard("track", false));
         r.follow_activity(call(false));
-        assert_eq!(drain(&mut cd), [Command::Media(MediaControl::Pause)]);
+        assert_eq!(
+            drain(&mut cd),
+            [fade(0.0), Command::Media(MediaControl::Pause), fade(1.0)]
+        );
     }
 
     #[test]

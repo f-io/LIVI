@@ -111,8 +111,8 @@ pub fn audio(state: &Value, t: &Strings) -> Vec<Row> {
             let off = (ms as f64 / target as f64 - 1.0) * 100.0;
             format!("{ms} ms ({off:+.0} %)")
         }
-        (Some(ms), None) => format!("{ms} ms"),
-        (None, _) => DASH.to_string(),
+        (Some(ms), None) if ms > 0 => format!("{ms} ms"),
+        _ => DASH.to_string(),
     };
     let target = target.map_or(DASH.to_string(), |ms| format!("{ms} ms"));
     let row = |key: &str, text: &str, icon: &'static str, value: String| Row {
@@ -333,6 +333,10 @@ mod tests {
         let free = json!({ "buffered": true, "bufferMs": 250 });
         assert_eq!(value(free.clone(), "Buffer"), "250 ms");
         assert_eq!(value(free, "Target"), DASH);
+        let unheld = json!({ "buffered": true, "bufferMs": 0 });
+        assert_eq!(value(unheld, "Buffer"), DASH);
+        let empty = json!({ "buffered": true, "bufferMs": 0, "targetMs": 200 });
+        assert_eq!(value(empty, "Buffer"), "0 ms (-100 %)");
     }
 
     #[test]

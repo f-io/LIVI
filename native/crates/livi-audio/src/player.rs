@@ -52,18 +52,42 @@ fn decoder_chain(codec: Codec) -> Option<&'static str> {
 }
 
 const JITTER_MIN_MS: u32 = 100;
+const RESERVE_MS: usize = 80;
+const DRAINED: Duration = Duration::from_millis(200);
 
-fn jitter_ms(latency_ms: u32) -> u32 {
-    latency_ms.max(JITTER_MIN_MS)
+fn reserve(cfg: &Config) -> Vec<u8> {
+    if cfg.codec != Codec::PcmLe || cfg.realtime || cfg.paced {
+        return Vec::new();
+    }
+    let frames = cfg.clock_rate as usize * RESERVE_MS / 1000;
+    vec![0; frames * cfg.channels as usize * 2]
+}
+
+fn jitter_ms(cfg: &Config) -> u32 {
+    if cfg.realtime {
+        cfg.latency_ms / 2
+    } else {
+        cfg.latency_ms.max(JITTER_MIN_MS)
+    }
+}
+
+fn has_jitter_buffer(codec: Codec) -> bool {
+    decoder_chain(codec).is_some_and(|chain| chain.starts_with("rtpjitterbuffer"))
+}
+
+fn queue_ms(cfg: &Config) -> u32 {
+    if cfg.realtime && has_jitter_buffer(cfg.codec) {
+        cfg.latency_ms - jitter_ms(cfg)
+    } else {
+        cfg.latency_ms
+    }
 }
 
 fn target_ms(cfg: &Config) -> Option<u32> {
     if cfg.realtime || cfg.paced {
         return Some(cfg.latency_ms);
     }
-    decoder_chain(cfg.codec)
-        .is_some_and(|chain| chain.starts_with("rtpjitterbuffer"))
-        .then(|| jitter_ms(cfg.latency_ms))
+    has_jitter_buffer(cfg.codec).then(|| jitter_ms(cfg))
 }
 
 const SINK_NAME: &str = "audio-sink";
@@ -158,7 +182,7 @@ fn nudge(buffer: gst::Buffer, step: i32) -> gst::Buffer {
 fn sink_chain(cfg: &Config) -> String {
     let (element, _device_property) = audio_sink();
     if cfg.realtime || cfg.paced {
-        format!("{element} name={SINK_NAME} sync=false buffer-time=40000 latency-time=10000")
+        format!("{element} name={SINK_NAME} sync=false buffer-time=30000 latency-time=10000")
     } else {
         format!("{element} name={SINK_NAME} sync=false buffer-time=300000 latency-time=30000")
     }
@@ -170,7 +194,7 @@ pub fn pipeline_desc(cfg: &Config) -> String {
             format!(
                 "{} ! ",
                 chain
-                    .replace("{latency}", &jitter_ms(cfg.latency_ms).to_string())
+                    .replace("{latency}", &jitter_ms(cfg).to_string())
                     .replace("{rate}", &cfg.clock_rate.to_string())
             )
         }
@@ -227,9 +251,11 @@ pub struct Player {
     units: Mutex<UnitClock>,
     newest: Arc<AtomicU64>,
     played: Arc<AtomicU64>,
+    first_ramp: Mutex<Option<(f64, u64)>>,
     target_ms: Option<u32>,
     eq: Arc<Mutex<Option<livi_base::eq::Filter>>>,
     quiet: Option<Arc<Mutex<Quiet>>>,
+    reserve: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -242,6 +268,10 @@ impl Quiet {
     fn fed(&mut self, now: Instant) -> bool {
         self.last = Some(now);
         std::mem::take(&mut self.paused)
+    }
+
+    fn drained(&self, now: Instant) -> bool {
+        self.last.is_none_or(|t| now.duration_since(t) >= DRAINED)
     }
 
     fn pause_due(&mut self, now: Instant) -> bool {
@@ -381,7 +411,7 @@ impl Player {
             && let Some(queue) = pipeline.by_name("out")
             && let Some(pad) = queue.static_pad("src")
         {
-            let target_ms = f64::from(cfg.latency_ms);
+            let target_ms = f64::from(queue_ms(cfg));
             if cfg.realtime {
                 let start_ms = target_ms + SERVO_START_EXTRA_MS;
                 queue.set_property("min-threshold-time", (start_ms * 1e6) as u64);
@@ -496,9 +526,11 @@ impl Player {
             }),
             newest,
             played,
+            first_ramp: Mutex::new(None),
             target_ms: target_ms(cfg),
             eq,
             quiet,
+            reserve: reserve(cfg),
         })
     }
 
@@ -551,9 +583,16 @@ impl Player {
     pub fn push_samples(&self, samples: &[u8]) -> bool {
         if let Some(quiet) = &self.quiet
             && let Ok(mut q) = quiet.lock()
-            && q.fed(Instant::now())
         {
-            let _ = self.pipeline.set_state(gst::State::Playing);
+            let now = Instant::now();
+            let drained = q.drained(now);
+            if q.fed(now) {
+                let _ = self.pipeline.set_state(gst::State::Playing);
+            }
+            if drained && !self.reserve.is_empty() {
+                let silence = gst::Buffer::from_slice(self.reserve.clone());
+                let _ = self.appsrc.push_buffer(silence);
+            }
         }
         let mut buffer = gst::Buffer::from_slice(samples.to_vec());
         if self.codec == Codec::AacRaw
@@ -580,12 +619,23 @@ impl Player {
 
     fn handed_in(&self, end: Option<gst::ClockTime>) {
         if let Some(end) = end.or_else(|| self.pipeline.current_running_time()) {
-            self.newest.fetch_max(end.nseconds(), Ordering::Relaxed);
+            let first = self.newest.fetch_max(end.nseconds(), Ordering::Relaxed) == 0;
+            let ramp = first.then(|| self.first_ramp.lock().ok()?.take()).flatten();
+            if let Some((level, ms)) = ramp {
+                self.set_volume(level, ms);
+            }
         }
     }
 
     pub fn set_volume(&self, level: f64, ms: u64) {
         let target = level.clamp(0.0, 10.0);
+        if let Ok(mut ramp) = self.first_ramp.lock() {
+            let silent = self.newest.load(Ordering::Relaxed) == 0;
+            *ramp = (ms > 0 && silent).then_some((target, ms));
+            if ramp.is_some() {
+                return;
+            }
+        }
         let now = self.pipeline.current_running_time();
 
         if ms == 0 || now.is_none() {
@@ -758,6 +808,25 @@ mod tests {
     }
 
     #[test]
+    fn only_a_plain_pcm_feed_starts_with_a_reserve() {
+        let plain = cfg(Codec::PcmLe, false);
+        let bytes = plain.clock_rate as usize * plain.channels as usize * 2;
+        assert_eq!(reserve(&plain).len(), bytes * RESERVE_MS / 1000);
+        assert!(reserve(&cfg(Codec::PcmLe, true)).is_empty());
+        assert!(reserve(&cfg(Codec::AacLc, false)).is_empty());
+    }
+
+    #[test]
+    fn a_feed_is_drained_at_the_start_and_after_a_break() {
+        let t = Instant::now();
+        let mut q = Quiet::default();
+        assert!(q.drained(t));
+        q.fed(t);
+        assert!(!q.drained(t + Duration::from_millis(40)));
+        assert!(q.drained(t + DRAINED));
+    }
+
+    #[test]
     fn a_quiet_feed_pauses_once_and_the_next_samples_resume_it() {
         let t = Instant::now();
         let mut q = Quiet::default();
@@ -782,7 +851,7 @@ mod tests {
         assert!(buffered.contains("latency-time=30000"), "{buffered}");
         let realtime = sink_chain(&cfg(Codec::Opus, true));
         assert!(realtime.contains("sync=false"), "{realtime}");
-        assert!(realtime.contains("buffer-time=40000"), "{realtime}");
+        assert!(realtime.contains("buffer-time=30000"), "{realtime}");
     }
 
     #[test]
@@ -820,6 +889,18 @@ mod tests {
         assert!(pipeline_desc(&c).contains("rtpjitterbuffer latency=100"));
     }
 
+    #[test]
+    fn a_realtime_stream_holds_its_latency_only_once() {
+        let mut call = cfg(Codec::Opus, true);
+        call.latency_ms = 80;
+        assert!(pipeline_desc(&call).contains("rtpjitterbuffer latency=40"));
+        assert_eq!(queue_ms(&call), 40);
+        assert_eq!(target_ms(&call), Some(80));
+        let mut pcm = cfg(Codec::Pcm, true);
+        pcm.latency_ms = 80;
+        assert_eq!(queue_ms(&pcm), 80);
+    }
+
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_paced_stream_is_not_held_back_again() {
@@ -827,7 +908,7 @@ mod tests {
         paced.paced = true;
         let desc = pipeline_desc(&paced);
         assert!(desc.contains("clocksync sync=false"), "{desc}");
-        assert!(desc.contains("buffer-time=40000"), "{desc}");
+        assert!(desc.contains("buffer-time=30000"), "{desc}");
         let music = pipeline_desc(&cfg(Codec::AacRaw, false));
         assert!(music.contains("clocksync sync=true"), "{music}");
     }
@@ -851,7 +932,7 @@ mod tests {
         let music = pipeline_desc(&cfg(Codec::AacLc, false));
         assert!(music.contains("buffer-time=300000"));
         let realtime = pipeline_desc(&cfg(Codec::AacLc, true));
-        assert!(realtime.contains("buffer-time=40000"));
+        assert!(realtime.contains("buffer-time=30000"));
         assert!(!realtime.contains("leaky"));
     }
 
