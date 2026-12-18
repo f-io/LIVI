@@ -1,6 +1,6 @@
 --- a/drivers/usb/fotg210/fotg210-udc.c
 +++ b/drivers/usb/fotg210/fotg210-udc.c
-@@ -906,33 +906,33 @@
+@@ -914,33 +914,33 @@ static irqreturn_t fotg210_irq(int irq, void *_fotg210)
  				usb_gadget_udc_reset(&fotg210->gadget,
  						     fotg210->driver);
  			fotg210_ack_int(fotg210, FOTG210_DISGR2, DISGR2_USBRST_INT);
@@ -41,7 +41,7 @@
  		}
  		if (int_grp2 & DISGR2_DMA_ERROR) {
  			fotg210_ack_int(fotg210, FOTG210_DISGR2, DISGR2_DMA_ERROR);
-@@ -950,7 +950,7 @@
+@@ -958,7 +958,7 @@ static irqreturn_t fotg210_irq(int irq, void *_fotg210)
  		/* the highest priority in this source register */
  		if (int_grp0 & DISGR0_CX_COMABT_INT) {
  			fotg210_ack_int(fotg210, FOTG210_DISGR0, DISGR0_CX_COMABT_INT);
@@ -50,7 +50,7 @@
  		}
  
  		if (int_grp0 & DISGR0_CX_SETUP_INT) {
-@@ -964,7 +964,7 @@
+@@ -972,7 +972,7 @@ static irqreturn_t fotg210_irq(int irq, void *_fotg210)
  			}
  		}
  		if (int_grp0 & DISGR0_CX_COMEND_INT)
@@ -59,7 +59,7 @@
  
  		if (int_grp0 & DISGR0_CX_IN_INT)
  			fotg210_ep0in(fotg210);
-@@ -974,7 +974,7 @@
+@@ -982,7 +982,7 @@ static irqreturn_t fotg210_irq(int irq, void *_fotg210)
  
  		if (int_grp0 & DISGR0_CX_COMFAIL_INT) {
  			fotg210_set_cxstall(fotg210);
@@ -68,18 +68,10 @@
  		}
  	}
  
-@@ -1009,6 +1009,29 @@
+@@ -1025,6 +1025,21 @@ static void fotg210_enable_unplug(struct fotg210_udc *fotg210)
  	iowrite32(reg, fotg210->reg + FOTG210_PHYTMSR);
  }
  
-+static void fotg210_enable_unplug(struct fotg210_udc *fotg210)
-+{
-+	u32 reg = ioread32(fotg210->reg + FOTG210_PHYTMSR);
-+
-+	reg |= PHYTMSR_UNPLUG;
-+	iowrite32(reg, fotg210->reg + FOTG210_PHYTMSR);
-+}
-+
 +static int fotg210_pullup(struct usb_gadget *g, int is_on)
 +{
 +	struct fotg210_udc *fotg210 = gadget_to_fotg210(g);
@@ -98,7 +90,7 @@
  static int fotg210_udc_start(struct usb_gadget *g,
  		struct usb_gadget_driver *driver)
  {
-@@ -1046,10 +1069,15 @@
+@@ -1065,10 +1080,15 @@ static int fotg210_udc_start(struct usb_gadget *g,
  static void fotg210_init(struct fotg210_udc *fotg210)
  {
  	u32 value;
@@ -117,24 +109,15 @@
  
  	/* mask interrupts for groups other than 0-2 */
  	iowrite32(~(DMIGR_MINT_G0 | DMIGR_MINT_G1 | DMIGR_MINT_G2),
-@@ -1089,13 +1117,13 @@
- 		return otg_set_peripheral(fotg210->phy->otg, NULL);
+@@ -1110,6 +1130,7 @@ static int fotg210_udc_stop(struct usb_gadget *g)
+ 
+ 	/* fotg210_init() sleeps, so it must run outside the spinlock. */
+ 	fotg210_init(fotg210);
++	fotg210_enable_unplug(fotg210);
  
  	spin_lock_irqsave(&fotg210->lock, flags);
--
--	fotg210_init(fotg210);
- 	fotg210->driver = NULL;
- 	fotg210->gadget.speed = USB_SPEED_UNKNOWN;
--
- 	spin_unlock_irqrestore(&fotg210->lock, flags);
  
-+	fotg210_init(fotg210);
-+	fotg210_enable_unplug(fotg210);
-+
- 	return 0;
- }
- 
-@@ -1119,6 +1147,7 @@
+@@ -1145,6 +1166,7 @@ static const struct usb_gadget_ops fotg210_gadget_ops = {
  	.udc_start		= fotg210_udc_start,
  	.udc_stop		= fotg210_udc_stop,
  	.vbus_session		= fotg210_vbus_session,
@@ -142,12 +125,12 @@
  };
  
  /**
-@@ -1275,7 +1304,7 @@
+@@ -1295,7 +1317,7 @@ int fotg210_udc_probe(struct platform_device *pdev, struct fotg210 *fotg)
  
  	fotg210_init(fotg210);
  
 -	fotg210_disable_unplug(fotg210);
 +	fotg210_enable_unplug(fotg210);
  
- 	ret = request_irq(irq, fotg210_irq, IRQF_SHARED,
- 			  udc_name, fotg210);
+ 	ret = request_irq(irq, fotg210_irq, 0, udc_name, fotg210);
+ 	if (ret < 0) {

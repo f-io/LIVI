@@ -26,7 +26,7 @@ index 3c945d086..e32f1563c 100644
  config ERRATA_ANDES
 -	bool "Andes AX45MP errata"
 +	bool "Andes errata"
- 	depends on RISCV_ALTERNATIVE && RISCV_SBI
+ 	depends on RISCV_SBI
  	help
  	  All Andes errata Kconfig depend on this Kconfig. Disabling
 diff --git a/drivers/cache/Kconfig b/drivers/cache/Kconfig

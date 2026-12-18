@@ -1,17 +1,6 @@
 --- a/drivers/usb/fotg210/fotg210-udc.c
 +++ b/drivers/usb/fotg210/fotg210-udc.c
-@@ -887,6 +887,10 @@
- 
- 	int_grp &= ~int_msk;
- 
-+	/* Nothing of ours pending: the line is shared, do not claim it. */
-+	if (!int_grp)
-+		return IRQ_NONE;
-+
- 	spin_lock(&fotg210->lock);
- 
- 	if (int_grp & DIGR_INT_G2) {
-@@ -897,8 +901,10 @@
+@@ -909,8 +909,10 @@ static irqreturn_t fotg210_irq(int irq, void *_fotg210)
  		int_grp2 &= ~int_msk2;
  
  		if (int_grp2 & DISGR2_USBRST_INT) {
@@ -24,7 +13,7 @@
  			fotg210_ack_int(fotg210, FOTG210_DISGR2, DISGR2_USBRST_INT);
  			pr_info("fotg210 udc reset\n");
  		}
-@@ -950,7 +956,8 @@
+@@ -962,7 +964,8 @@ static irqreturn_t fotg210_irq(int irq, void *_fotg210)
  		if (int_grp0 & DISGR0_CX_SETUP_INT) {
  			if (fotg210_setup_packet(fotg210, &ctrl)) {
  				spin_unlock(&fotg210->lock);

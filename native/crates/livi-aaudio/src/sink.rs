@@ -48,7 +48,7 @@ impl ElementImpl for Imp {
                 "AAudio Output",
                 "Sink/Audio",
                 "Output through Android's AAudio",
-                "Lasse Heitgres",
+                env!("CARGO_PKG_AUTHORS"),
             )
         });
         Some(&*METADATA)

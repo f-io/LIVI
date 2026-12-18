@@ -1,6 +1,7 @@
 # Sourced by arm/common.sh and riscv/common.sh: the pinned kernel.org tree and the helpers every board's
 # kernel build uses. Needs BOARD, TOP and COMMON.
-KVER=7.3.9
+KVER=7.4-rc7
+KRC_SHA=cd2dcf0b09e287d82d400897db820882f87e7a3b4824d8ea58513e0d41a0f0e4
 KMAJOR=${KVER%%.*}
 KURL="https://cdn.kernel.org/pub/linux/kernel/v${KMAJOR}.x/linux-${KVER}.tar.xz"
 MIRROR=https://sources.buildroot.net
@@ -39,6 +40,11 @@ fetch() {
 # sha256sums rather than a hash we would have to keep in sync by hand.
 fetch_kernel() {
   [[ -d $KDIR ]] && return 0
+  if [[ $KVER == *-rc* ]]; then
+    fetch "https://git.kernel.org/torvalds/t/linux-$KVER.tar.gz" "$TOP/linux-$KVER.tar.gz" "$KRC_SHA"
+    tar -xzf "$TOP/linux-$KVER.tar.gz" -C "$TOP"
+    return 0
+  fi
   local expected
   expected=$(awk -v f="linux-$KVER.tar.xz" '$2 == f {print $1}' "$TOP/sha256sums.asc" 2>/dev/null || true)
   if [[ -z $expected ]] || ! echo "$expected  $TOP/linux-$KVER.tar.xz" | sha256sum -c --status 2>/dev/null; then

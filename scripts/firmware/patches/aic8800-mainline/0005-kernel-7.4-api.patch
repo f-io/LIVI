@@ -1,0 +1,36 @@
+Kernel 7.4 passes the key type to add_key, get_key and del_key instead of a pairwise flag.
+---
+--- a/aic8800_fdrv/rwnx_main.c
++++ b/aic8800_fdrv/rwnx_main.c
+@@ -5356,25 +5356,25 @@ static int rwnx_cfg80211_leave_mesh(struct wiphy *wiphy, struct net_device *dev)
+ 
+ /* Kernel 7 passes the key and station callbacks the wireless_dev instead of its net_device. */
+ static int rwnx_cfg80211_add_key_wdev(struct wiphy *wiphy, struct wireless_dev *wdev, int link_id,
+-				      u8 key_index, bool pairwise, const u8 *mac_addr,
++				      u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr,
+ 				      struct key_params *params)
+ {
+-	return rwnx_cfg80211_add_key(wiphy, wdev->netdev, link_id, key_index, pairwise, mac_addr,
++	return rwnx_cfg80211_add_key(wiphy, wdev->netdev, link_id, key_index, key_type == NL80211_KEYTYPE_PAIRWISE, mac_addr,
+ 				     params);
+ }
+ 
+ static int rwnx_cfg80211_get_key_wdev(struct wiphy *wiphy, struct wireless_dev *wdev, int link_id,
+-				      u8 key_index, bool pairwise, const u8 *mac_addr, void *cookie,
++				      u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr, void *cookie,
+ 				      void (*callback)(void *cookie, struct key_params *))
+ {
+-	return rwnx_cfg80211_get_key(wiphy, wdev->netdev, link_id, key_index, pairwise, mac_addr,
++	return rwnx_cfg80211_get_key(wiphy, wdev->netdev, link_id, key_index, key_type == NL80211_KEYTYPE_PAIRWISE, mac_addr,
+ 				     cookie, callback);
+ }
+ 
+ static int rwnx_cfg80211_del_key_wdev(struct wiphy *wiphy, struct wireless_dev *wdev, int link_id,
+-				      u8 key_index, bool pairwise, const u8 *mac_addr)
++				      u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr)
+ {
+-	return rwnx_cfg80211_del_key(wiphy, wdev->netdev, link_id, key_index, pairwise, mac_addr);
++	return rwnx_cfg80211_del_key(wiphy, wdev->netdev, link_id, key_index, key_type == NL80211_KEYTYPE_PAIRWISE, mac_addr);
+ }
+ 
+ static int rwnx_cfg80211_set_default_mgmt_key_wdev(struct wiphy *wiphy, struct wireless_dev *wdev,

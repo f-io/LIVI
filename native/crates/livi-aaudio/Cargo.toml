@@ -2,6 +2,7 @@
 name = "livi-aaudio"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]

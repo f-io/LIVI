@@ -275,6 +275,8 @@
 		usb0: usb@b500000 {
 			compatible = "faraday,fotg210";
 			reg = <0x0b500000 0x00010000>;
+			clocks = <&clk_ahb>;
+			clock-names = "PCLK";
 			/* The stock DTB lists two SPI lines for the one core and it is not known which the
 			 * device controller raises, so the shared handler is hooked to both (kernel-patches/). */
 			interrupts = <GIC_SPI 25 IRQ_TYPE_LEVEL_HIGH>, <GIC_SPI 22 IRQ_TYPE_LEVEL_HIGH>;

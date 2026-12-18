@@ -142,7 +142,7 @@ pub fn run(arch: Arch) -> Result<(), String> {
             ("NSHighResolutionCapable", "true"),
             (
                 "NSHumanReadableCopyright",
-                "Copyright © 2026 Lasse Heitgres",
+                concat!("© ", env!("CARGO_PKG_AUTHORS")),
             ),
             (
                 "NSCameraUsageDescription",

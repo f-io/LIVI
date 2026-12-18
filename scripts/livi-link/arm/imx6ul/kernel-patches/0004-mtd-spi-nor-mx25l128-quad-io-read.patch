@@ -1,0 +1,11 @@
+--- a/drivers/mtd/spi-nor/macronix.c
++++ b/drivers/mtd/spi-nor/macronix.c
+@@ -100,6 +100,8 @@ mx25l12805d_4pp3b_post_sfdp_fixups(struct spi_nor *nor)
+ 	spi_nor_set_pp_settings(&params->page_programs[SNOR_CMD_PP_1_4_4],
+ 				SPINOR_OP_PP_1_4_4, SNOR_PROTO_1_4_4);
+ 
++	params->hwcaps.mask &= ~SNOR_HWCAPS_READ_1_1_4;
++
+ 	return 0;
+ }
+ 
