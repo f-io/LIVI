@@ -36,6 +36,10 @@ pub struct Config {
     pub bind_shell: bool,
     pub pairing_enabled: bool,
     pub kuksa_uri: String,
+    pub home_address: Address,
+    pub destination_address: Address,
+    pub nav_app: NavApp,
+    pub nav_app_url: String,
     pub kuksa_signals: std::collections::BTreeMap<String, String>,
 
     pub car_play_source_version: String,
@@ -289,6 +293,16 @@ pub enum SpeedUnit {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum NavApp {
+    AppleMaps,
+    GoogleMaps,
+    Waze,
+    LastUsed,
+    Custom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum DockPosition {
     Auto,
     Side,
@@ -395,6 +409,26 @@ impl EvConnectorType {
         ALL.iter()
             .find(|(n, _)| n.eq_ignore_ascii_case(name.trim()))
             .map(|(_, t)| *t)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Address {
+    pub street: String,
+    pub postal_code: String,
+    pub city: String,
+    pub country: String,
+}
+
+impl Address {
+    pub fn line(&self) -> String {
+        let joined = |parts: &[&str], between: &str| {
+            let parts = parts.iter().map(|p| p.trim()).filter(|p| !p.is_empty());
+            parts.collect::<Vec<_>>().join(between)
+        };
+        let town = joined(&[&self.postal_code, &self.city], " ");
+        joined(&[&self.street, &town, &self.country], ", ")
     }
 }
 
@@ -589,6 +623,8 @@ pub struct KeyBindings {
     pub knob_down: String,
 
     pub home: String,
+    pub navigate_home: String,
+    pub navigate_destination: String,
     pub cycle_session: String,
     pub cluster_layout: String,
     pub cluster_content: String,
@@ -761,6 +797,10 @@ pub fn defaults() -> Config {
         bind_shell: false,
         pairing_enabled: true,
         kuksa_uri: String::new(),
+        home_address: Address::default(),
+        destination_address: Address::default(),
+        nav_app: NavApp::AppleMaps,
+        nav_app_url: "maps://?daddr={address}".into(),
         kuksa_signals: Default::default(),
         car_play_source_version: "950.7.1".into(),
         car_play_mfi_power_gpio: -1,
@@ -930,6 +970,8 @@ fn default_bindings() -> KeyBindings {
         knob_up: key(""),
         knob_down: key(""),
         home: key("h"),
+        navigate_home: key(""),
+        navigate_destination: key(""),
         cycle_session: key("s"),
         cluster_layout: key("t"),
         cluster_content: key("z"),

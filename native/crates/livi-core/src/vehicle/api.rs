@@ -23,6 +23,7 @@ use super::viss::board::Board;
 use super::viss::{self, Viss};
 use crate::files::state_files::Saved;
 use crate::media::Activity;
+use crate::projection::places;
 use crate::server::Core;
 
 const VOLUME_STEP: f64 = 0.005;
@@ -341,9 +342,13 @@ impl Api {
         if let Some(page) = patch.get(PAGE).and_then(Value::as_str)
             && let Some(app) = projection_app(page)
         {
-            let _ = self.core.open_page.send(page.to_string());
-            if !app.is_empty() {
-                self.core.open_app(app.to_string());
+            if let Some(key) = places::key_of(app) {
+                self.core.press_key(key.to_string());
+            } else {
+                let _ = self.core.open_page.send(page.to_string());
+                if !app.is_empty() {
+                    self.core.open_app(app.to_string());
+                }
             }
         }
         if let Some(name) = patch.get(KEY).and_then(Value::as_str) {

@@ -589,6 +589,7 @@ impl CarPlay {
             themes: self.user_data.join("themes"),
             mfi_chip: self.sockets.mfi_chip.clone(),
             ui_keys: asks.ui_keys.clone(),
+            pages: asks.pages.clone(),
         };
         let mut projection = Projection::new(
             hub,

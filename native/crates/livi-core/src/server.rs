@@ -103,7 +103,7 @@ impl Core {
             relaunch: std::sync::Mutex::new(None),
             wifi_asks: std::sync::OnceLock::new(),
             ui_path: watch::channel(String::new()).0,
-            open_page: broadcast::channel(8).0,
+            open_page: asks.pages.clone(),
             #[cfg(feature = "kuksa")]
             to_car: broadcast::channel(64).0,
             asks,

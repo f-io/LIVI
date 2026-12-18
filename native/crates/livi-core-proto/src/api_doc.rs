@@ -206,6 +206,59 @@ fn document() -> String {
          livi-core api publish CurrentLocation.Latitude=53.5912 CurrentLocation.Longitude=10.015\n\
          livi-core api publish Speed=73 --to livi.local:6443 --pin sha256//... --token <token>\n\
          ```\n\n\
+         ## Pages\n\
+         \n\
+         `HMI.CurrentPage` opens a page and reports the one that is open.\n\
+         \n\
+         | Page                | Opens                                               |\n\
+         | ------------------- | --------------------------------------------------- |\n\
+         | `/projection`       | carplay or android auto                             |\n\
+         | `/media`            | Media                                               |\n\
+         | `/media/sources`    | Source selection                                    |\n\
+         | `/media/phone`      | Phone                                               |\n\
+         | `/media/dabplus`    | DAB+                                                |\n\
+         | `/media/fm`         | FM                                                  |\n\
+         | `/media/line`       | AUX                                                 |\n\
+         | `/media/cd`         | CD                                                  |\n\
+         | `/media/usb/<name>` | USB drive with that name                            |\n\
+         | `/media/local`      | Local folders                                       |\n\
+         | `/dashboard`        | Dashboard                                           |\n\
+         | `/camera`           | Camera                                              |\n\
+         | `/settings`         | Settings, or one of its pages as `/settings/<page>` |\n\
+         \n\
+         `/projection/<app>` also opens an app on the phone:\n\
+         \n\
+         | Page                        | carplay     | android auto |\n\
+         | --------------------------- | ----------- | ------------ |\n\
+         | `/projection/nowplaying`    | Now Playing | Media        |\n\
+         | `/projection/music`         | Apple Music | Media        |\n\
+         | `/projection/podcasts`      | Podcasts    | Media        |\n\
+         | `/projection/spotify`       | Spotify     |              |\n\
+         | `/projection/map`           | Apple Maps  | Navigation   |\n\
+         | `/projection/maps`          | Navigation  | Navigation   |\n\
+         | `/projection/comgooglemaps` | Google Maps | Navigation   |\n\
+         | `/projection/waze`          | Waze        | Navigation   |\n\
+         | `/projection/mobilephone`   | Phone       | Phone        |\n\
+         | `/projection/home`          | Route       | Navigation   |\n\
+         | `/projection/destination`   | Route       | Navigation   |\n\
+         \n\
+         - carplay: LIVI sends the part after `/projection/` to the iPhone as a URL. This opens \
+         every app whose URL scheme carplay accepts. A destination is part of that URL, in the \
+         form the app expects, with spaces as `%20` and commas as `%2C`.\n\
+         - android auto: opens Media, Navigation, Phone or Radio (`/projection/radio`). The phone \
+         picks the app. Single apps and destinations are not supported.\n\
+         - `/projection/home` and `/projection/destination` use the address and navigation app from \
+         Settings > Car > Destinations. A custom app is a URL with `{{address}}` in place of the \
+         address. Without an address nothing happens. android auto only opens Navigation.\n\
+         \n\
+         ```bash\n\
+         livi-core api set Cabin.Infotainment.HMI.CurrentPage=/media/dabplus\n\
+         livi-core api set Cabin.Infotainment.HMI.CurrentPage=/projection/nowplaying\n\
+         livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/https://maps.apple.com/directions?destination=Jungfernstieg%201%2C%20Hamburg&mode=driving'\n\
+         livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/comgooglemaps://?daddr=Jungfernstieg%201%2C%20Hamburg'\n\
+         livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/waze://?q=Jungfernstieg%201%2C%20Hamburg&navigate=yes'\n\
+         ```\n\
+         \n\
          ## How LIVI uses the signals\n\n\
          ### Sources\n\n\
          - With a KUKSA broker, LIVI provides the signals it reports and reads all others from \

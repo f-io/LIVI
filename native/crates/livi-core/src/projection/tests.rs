@@ -141,6 +141,7 @@ impl Rig {
             themes: dir.0.join("themes"),
             mfi_chip: dir.0.join("mfi-chip.json"),
             ui_keys: tokio::sync::broadcast::channel(8).0,
+            pages: tokio::sync::broadcast::channel(8).0,
         };
         let p = Projection::new(
             hub.clone(),
@@ -921,6 +922,24 @@ async fn a_named_home_behind_livi_opens_the_projection_in_the_ui() {
     rig.p.press_named("home");
     assert_eq!(keys.try_recv().ok().as_deref(), Some("home"));
     assert!(rig.drain().is_empty());
+}
+
+#[tokio::test]
+async fn the_home_key_opens_the_route_in_front_once_an_address_is_set() {
+    let mut rig = Rig::new();
+    rig.connect(1, true);
+    let mut pages = rig.p.pages.subscribe();
+    rig.want(Front::Livi);
+    rig.drain();
+    rig.p.press_named("navigateHome");
+    assert!(pages.try_recv().is_err());
+    assert!(rig.drain().is_empty());
+    rig.hub
+        .update(|s| s.config.home_address.street = "Markt 1, Bremen".into());
+    rig.p.press_named("navigateHome");
+    assert_eq!(pages.try_recv().ok().as_deref(), Some("/projection"));
+    let url = "https://maps.apple.com/directions?destination=Markt%201%2C%20Bremen&mode=driving";
+    assert_eq!(rig.drain(), [stack(1, StackCmd::RequestUi(url.into()))]);
 }
 
 #[tokio::test]

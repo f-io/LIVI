@@ -279,7 +279,8 @@ impl<M: Media> Conn<M> {
                     println!("[cpStack] requestUI: no active event connection, ignoring");
                     return;
                 }
-                println!("[cpStack] requestUI({url})");
+                let app = url.split(':').next().unwrap_or_default();
+                println!("[cpStack] requestUI({app}:)");
                 self.send_event_command(&dict([
                     ("type", Value::String("requestUI".into())),
                     ("params", dict([("url", Value::String(url))])),

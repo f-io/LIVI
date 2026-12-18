@@ -63,6 +63,54 @@ livi-core api publish CurrentLocation.Latitude=53.5912 CurrentLocation.Longitude
 livi-core api publish Speed=73 --to livi.local:6443 --pin sha256//... --token <token>
 ```
 
+## Pages
+
+`HMI.CurrentPage` opens a page and reports the one that is open.
+
+| Page                | Opens                                               |
+| ------------------- | --------------------------------------------------- |
+| `/projection`       | carplay or android auto                             |
+| `/media`            | Media                                               |
+| `/media/sources`    | Source selection                                    |
+| `/media/phone`      | Phone                                               |
+| `/media/dabplus`    | DAB+                                                |
+| `/media/fm`         | FM                                                  |
+| `/media/line`       | AUX                                                 |
+| `/media/cd`         | CD                                                  |
+| `/media/usb/<name>` | USB drive with that name                            |
+| `/media/local`      | Local folders                                       |
+| `/dashboard`        | Dashboard                                           |
+| `/camera`           | Camera                                              |
+| `/settings`         | Settings, or one of its pages as `/settings/<page>` |
+
+`/projection/<app>` also opens an app on the phone:
+
+| Page                        | carplay     | android auto |
+| --------------------------- | ----------- | ------------ |
+| `/projection/nowplaying`    | Now Playing | Media        |
+| `/projection/music`         | Apple Music | Media        |
+| `/projection/podcasts`      | Podcasts    | Media        |
+| `/projection/spotify`       | Spotify     |              |
+| `/projection/map`           | Apple Maps  | Navigation   |
+| `/projection/maps`          | Navigation  | Navigation   |
+| `/projection/comgooglemaps` | Google Maps | Navigation   |
+| `/projection/waze`          | Waze        | Navigation   |
+| `/projection/mobilephone`   | Phone       | Phone        |
+| `/projection/home`          | Route       | Navigation   |
+| `/projection/destination`   | Route       | Navigation   |
+
+- carplay: LIVI sends the part after `/projection/` to the iPhone as a URL. This opens every app whose URL scheme carplay accepts. A destination is part of that URL, in the form the app expects, with spaces as `%20` and commas as `%2C`.
+- android auto: opens Media, Navigation, Phone or Radio (`/projection/radio`). The phone picks the app. Single apps and destinations are not supported.
+- `/projection/home` and `/projection/destination` use the address and navigation app from Settings > Car > Destinations. A custom app is a URL with `{address}` in place of the address. Without an address nothing happens. android auto only opens Navigation.
+
+```bash
+livi-core api set Cabin.Infotainment.HMI.CurrentPage=/media/dabplus
+livi-core api set Cabin.Infotainment.HMI.CurrentPage=/projection/nowplaying
+livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/https://maps.apple.com/directions?destination=Jungfernstieg%201%2C%20Hamburg&mode=driving'
+livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/comgooglemaps://?daddr=Jungfernstieg%201%2C%20Hamburg'
+livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/waze://?q=Jungfernstieg%201%2C%20Hamburg&navigate=yes'
+```
+
 ## How LIVI uses the signals
 
 ### Sources
@@ -272,6 +320,8 @@ The overlay [livi-overlay.json](native/crates/livi-core-proto/vss/livi-overlay.j
 - `knobUp`
 - `knobDown`
 - `home`
+- `navigateHome`
+- `navigateDestination`
 - `cycleSession`
 - `clusterLayout`
 - `clusterContent`
