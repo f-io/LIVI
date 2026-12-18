@@ -15,7 +15,7 @@
   <developer id="dev.f-io">
     <name>Lasse Heitgres</name>
   </developer>
-  <url type="homepage">https://f-io.github.io/LIVI/</url>
+  <url type="homepage">https://livi.f-io.dev</url>
   <url type="bugtracker">https://github.com/f-io/LIVI/issues</url>
   <launchable type="desktop-id">dev.f-io.livi.desktop</launchable>
   <categories>
