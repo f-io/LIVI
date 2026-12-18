@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use livi_output_proto::{
@@ -199,11 +198,39 @@ impl MainPlane {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoFrom {
+    Local,
+    Phone,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct VideoRoom {
+    pub local: bool,
+    pub phone: bool,
+}
+
+struct VideoState {
+    turn: u64,
+    from: Option<VideoFrom>,
+    room: VideoRoom,
+    phone_shows: bool,
+}
+
+impl VideoState {
+    fn on_screen(&self) -> bool {
+        match self.from {
+            Some(VideoFrom::Local) => self.room.local,
+            Some(VideoFrom::Phone) => self.room.phone && self.phone_shows,
+            None => false,
+        }
+    }
+}
+
 pub struct VideoPlane {
     gst: Output,
     comp: CompositorControl,
-    stops: AtomicU64,
-    shown: AtomicBool,
+    state: Mutex<VideoState>,
 }
 
 impl VideoPlane {
@@ -211,26 +238,35 @@ impl VideoPlane {
         Arc::new(Self {
             gst,
             comp,
-            stops: AtomicU64::new(0),
-            shown: AtomicBool::new(true),
+            state: Mutex::new(VideoState {
+                turn: 0,
+                from: None,
+                room: VideoRoom::default(),
+                phone_shows: true,
+            }),
         })
     }
 
-    pub fn turn(&self) -> u64 {
-        self.stops.load(Ordering::SeqCst)
+    fn state(&self) -> MutexGuard<'_, VideoState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn play(&self, turn: u64, url: &str, audio_device: &str) -> Option<u64> {
-        let mine = turn + 1;
-        self.stops
-            .compare_exchange(turn, mine, Ordering::SeqCst, Ordering::SeqCst)
-            .ok()?;
+    pub fn turn(&self) -> u64 {
+        self.state().turn
+    }
+
+    pub fn play(&self, from: VideoFrom, turn: u64, url: &str, audio_device: &str) -> Option<u64> {
+        let mut st = self.state();
+        if st.turn != turn {
+            return None;
+        }
+        st.turn += 1;
+        st.from = Some(from);
         self.comp
             .videocfg(VIDEO_TAG, SCREEN, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-        self.comp
-            .videoshow(VIDEO_TAG, self.shown.load(Ordering::SeqCst));
+        self.comp.videoshow(VIDEO_TAG, st.on_screen());
         self.gst.play_url(PLANE_VIDEO, url, audio_device);
-        Some(mine)
+        Some(st.turn)
     }
 
     pub fn set_rate(&self, rate: f64) {
@@ -245,13 +281,22 @@ impl VideoPlane {
         self.gst.set_play_muted(PLANE_VIDEO, muted);
     }
 
-    pub fn set_shown(&self, shown: bool) {
-        self.shown.store(shown, Ordering::SeqCst);
-        self.comp.videoshow(VIDEO_TAG, shown);
+    pub fn set_phone_shows(&self, shows: bool) {
+        let mut st = self.state();
+        st.phone_shows = shows;
+        self.comp.videoshow(VIDEO_TAG, st.on_screen());
+    }
+
+    pub fn set_room(&self, room: VideoRoom) {
+        let mut st = self.state();
+        st.room = room;
+        self.comp.videoshow(VIDEO_TAG, st.on_screen());
     }
 
     pub fn stop(&self) {
-        self.stops.fetch_add(1, Ordering::SeqCst);
+        let mut st = self.state();
+        st.turn += 1;
+        st.from = None;
         self.comp.videoshow(VIDEO_TAG, false);
         self.gst.stop(PLANE_VIDEO);
     }
@@ -615,10 +660,19 @@ mod tests {
         let comp_listener = UnixListener::bind(dir.0.join("ctrl")).unwrap();
         let gst = Output::new(dir.0.join("gst.sock"));
         let plane = VideoPlane::new(gst.clone(), CompositorControl::connect(dir.0.join("ctrl")));
+        plane.set_room(VideoRoom {
+            local: false,
+            phone: true,
+        });
 
         assert!(
             plane
-                .play(plane.turn(), "http://127.0.0.1:9/i.m3u8", "car")
+                .play(
+                    VideoFrom::Phone,
+                    plane.turn(),
+                    "http://127.0.0.1:9/i.m3u8",
+                    "car"
+                )
                 .is_some()
         );
         let (ctrl, _) = tokio::time::timeout(Duration::from_secs(5), comp_listener.accept())
@@ -664,7 +718,7 @@ mod tests {
         plane.stop();
         assert!(
             plane
-                .play(turn, "http://127.0.0.1:9/i.m3u8", "car")
+                .play(VideoFrom::Phone, turn, "http://127.0.0.1:9/i.m3u8", "car")
                 .is_none(),
             "stopped first"
         );
@@ -688,13 +742,22 @@ mod tests {
             .unwrap()
             .unwrap();
         let mut lines = BufReader::new(ctrl).lines();
-        plane.set_shown(false);
+        plane.set_room(VideoRoom {
+            local: false,
+            phone: true,
+        });
+        plane.set_phone_shows(false);
         assert!(
             plane
-                .play(plane.turn(), "http://127.0.0.1:9/i.m3u8", "")
+                .play(
+                    VideoFrom::Phone,
+                    plane.turn(),
+                    "http://127.0.0.1:9/i.m3u8",
+                    ""
+                )
                 .is_some()
         );
-        plane.set_shown(true);
+        plane.set_phone_shows(true);
         let mut seen = Vec::new();
         while !seen.contains(&"videoshow video 1".to_string()) {
             seen.push(next_line(&mut lines).await);
@@ -707,5 +770,54 @@ mod tests {
         let (last, before) = shows.split_last().unwrap();
         assert_eq!(*last, "videoshow video 1");
         assert!(!before.is_empty() && before.iter().all(|l| *l == "videoshow video 0"));
+    }
+
+    #[test]
+    fn a_video_shows_only_where_its_source_has_room() {
+        for from in [None, Some(VideoFrom::Local), Some(VideoFrom::Phone)] {
+            for bits in 0..8 {
+                let (local, phone, phone_shows) = (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
+                let st = VideoState {
+                    turn: 0,
+                    from,
+                    room: VideoRoom { local, phone },
+                    phone_shows,
+                };
+                let wanted = match from {
+                    None => false,
+                    Some(VideoFrom::Local) => local,
+                    Some(VideoFrom::Phone) => phone && phone_shows,
+                };
+                assert_eq!(st.on_screen(), wanted, "{from:?} {bits:03b}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_phone_video_takes_the_plane_from_a_local_one_at_once() {
+        let dir = TempDir::new();
+        let plane = VideoPlane::new(
+            Output::new(dir.0.join("gst.sock")),
+            CompositorControl::connect(dir.0.join("ctrl")),
+        );
+        plane.set_room(VideoRoom {
+            local: false,
+            phone: true,
+        });
+        let url = "http://127.0.0.1:9/i.m3u8";
+        assert!(
+            plane
+                .play(VideoFrom::Local, plane.turn(), url, "")
+                .is_some()
+        );
+        assert!(!plane.state().on_screen());
+        assert!(
+            plane
+                .play(VideoFrom::Phone, plane.turn(), url, "")
+                .is_some()
+        );
+        assert!(plane.state().on_screen());
+        plane.stop();
+        assert!(!plane.state().on_screen());
     }
 }

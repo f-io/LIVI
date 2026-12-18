@@ -24,7 +24,7 @@ use livi_cp::stack::StackConfig;
 use livi_cp::vehicle_state::{Engines, Rpm};
 use livi_media::compositor::Panel;
 use livi_media::output::{self, Output, OutputEvent};
-use livi_media::planes::VideoPlane;
+use livi_media::planes::{VideoFrom, VideoPlane};
 use livi_output_proto::{
     PLANE_CLUSTER_RECV, PLANE_MAIN, PLANE_VIDEO, Probe, UrlStatus, VideoCodec,
 };
@@ -185,7 +185,10 @@ impl Media for GstMedia {
     fn play_video(&self, url: String, audio_device: String, muted: bool) {
         self.forget_video_status();
         let plane = &self.video;
-        if plane.play(plane.turn(), &url, &audio_device).is_some() {
+        if plane
+            .play(VideoFrom::Phone, plane.turn(), &url, &audio_device)
+            .is_some()
+        {
             if muted {
                 plane.set_muted(true);
             }
@@ -206,7 +209,7 @@ impl Media for GstMedia {
     }
 
     fn set_video_shown(&self, shown: bool) {
-        self.video.set_shown(shown);
+        self.video.set_phone_shows(shown);
     }
 
     fn stop_video(&self) {

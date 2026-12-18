@@ -369,11 +369,12 @@ impl Projection {
         let position = self.sessions.iter().position(|s| s.active);
         let active = position.map(|i| self.sessions[i].link.protocol());
         let video = position.is_some_and(|i| self.sessions[i].video);
+        let local_video = self.local_video.filter(|_| main != Front::Projection);
         let sessions = Sessions {
             active,
             video,
             held: !self.cp_signals.video_allowed()
-                && (self.local_video.is_some() || video && active == Some(Protocol::Airplay)),
+                && (local_video.is_some() || video && active == Some(Protocol::Airplay)),
             position: position.map_or(0, |i| i as u32 + 1),
             total: self.sessions.len() as u32,
         };
@@ -390,7 +391,7 @@ impl Projection {
                 )
             })
             .unwrap_or_default();
-        let video_playback = self.local_video.or(video_playback);
+        let video_playback = local_video.or(video_playback);
         written_out(
             &mut navigation,
             nav_text::Language::of(&self.config_seen.language),

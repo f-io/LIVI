@@ -37,7 +37,7 @@ use crate::ui::UiSupervisor;
 use livi_aa_stack::helper_sock::AaHelperSock;
 use livi_media::compositor::{self, CompositorControl, Ui, backdrop_hex};
 use livi_media::output::{Launch, Output, OutputBackend, OutputEvent, Process};
-use livi_media::planes::{ClusterPlanes, MainPlane, VideoPlane, crop_for};
+use livi_media::planes::{ClusterPlanes, MainPlane, VideoPlane, VideoRoom, crop_for};
 
 const SEEK_STEP_MS: f64 = 15_000.0;
 
@@ -151,6 +151,7 @@ impl Services {
         settings: mpsc::UnboundedSender<serde_json::Value>,
         resume_radio: Option<crate::radio::Band>,
         resume_media: Option<livi_core_proto::state::NowPlaying>,
+        ui_path: watch::Receiver<String>,
     ) -> Self {
         let state = hub.watch();
         let cfg = state.borrow().config.clone();
@@ -410,6 +411,7 @@ impl Services {
         ));
         tokio::spawn(follow_state(
             state.clone(),
+            ui_path,
             ctrl,
             plane.clone(),
             airplay_plane.clone(),
@@ -836,24 +838,39 @@ fn changed_screens(last: Option<&Config>, now: &Config) -> Vec<ScreenWant> {
 struct Seen {
     config: Config,
     front: PerScreen<Front>,
-    shown: (bool, bool, bool, bool),
+    shown: Shown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Shown {
+    main: bool,
+    airplay: bool,
+    local_video: bool,
+}
+
+impl Shown {
+    fn on(front: Front, ui_path: &str, mirrored: bool, held: bool) -> Self {
+        let projection = front == Front::Projection;
+        Self {
+            main: projection && !mirrored,
+            airplay: projection && mirrored && !held,
+            local_video: front == Front::Livi && ui_path.starts_with("/media") && !held,
+        }
+    }
 }
 
 async fn follow_state(
     mut state: watch::Receiver<State>,
+    mut ui_path: watch::Receiver<String>,
     ctrl: CompositorControl,
     plane: Arc<MainPlane>,
     airplay: Arc<MainPlane>,
     video: Arc<VideoPlane>,
     clusters: Arc<ClusterPlanes>,
 ) {
-    let shown = |s: &State| {
-        (
-            s.front.main == Front::Projection,
-            s.sessions.active == Some(Protocol::Airplay),
-            s.sessions.held,
-            s.files.video,
-        )
+    let shown = |s: &State, ui_path: &str| {
+        let mirrored = s.sessions.active == Some(Protocol::Airplay);
+        Shown::on(s.front.main, ui_path, mirrored, s.sessions.held)
     };
     let mut last: Option<Seen> = None;
     loop {
@@ -862,7 +879,7 @@ async fn follow_state(
             Seen {
                 config: s.config.clone(),
                 front: s.front,
-                shown: shown(&s),
+                shown: shown(&s, &ui_path.borrow_and_update()),
             }
         };
         let display_changed = last.as_ref().is_none_or(|l| {
@@ -915,15 +932,19 @@ async fn follow_state(
             }
         }
         if last.as_ref().is_none_or(|l| l.shown != now.shown) {
-            let (projection, mirrored, held, local) = now.shown;
-            plane.set_visible(projection && !mirrored);
-            airplay.set_visible(projection && mirrored && !held);
-            if local {
-                video.set_shown(!held);
-            }
+            plane.set_visible(now.shown.main);
+            airplay.set_visible(now.shown.airplay);
+            video.set_room(VideoRoom {
+                local: now.shown.local_video,
+                phone: now.shown.main,
+            });
         }
         last = Some(now);
-        if state.changed().await.is_err() {
+        let open = tokio::select! {
+            r = state.changed() => r.is_ok(),
+            r = ui_path.changed() => r.is_ok(),
+        };
+        if !open {
             return;
         }
     }
@@ -1164,6 +1185,39 @@ mod tests {
     use crate::files::config_file::tests::TempDir;
     use crate::vehicle::api::tests::state;
     use livi_core_proto::state::MediaCaps;
+
+    #[test]
+    fn every_page_shows_only_its_own_planes() {
+        let on = |front, path, mirrored, held| {
+            let s = Shown::on(front, path, mirrored, held);
+            (s.main, s.airplay, s.local_video)
+        };
+        let fronts = [
+            Front::Livi,
+            Front::Projection,
+            Front::Cluster,
+            Front::Camera,
+        ];
+        let paths = ["", "/", "/media", "/media/local", "/dashboard", "/settings"];
+        for front in fronts {
+            for path in paths {
+                for (mirrored, held) in [(false, false), (false, true), (true, false), (true, true)]
+                {
+                    let wanted = match (front, path, mirrored, held) {
+                        (Front::Projection, _, false, _) => (true, false, false),
+                        (Front::Projection, _, true, false) => (false, true, false),
+                        (Front::Livi, "/media" | "/media/local", _, false) => (false, false, true),
+                        _ => (false, false, false),
+                    };
+                    assert_eq!(
+                        on(front, path, mirrored, held),
+                        wanted,
+                        "{front:?} {path} {mirrored} {held}"
+                    );
+                }
+            }
+        }
+    }
 
     #[tokio::test]
     async fn a_bluetooth_remote_reaches_what_plays() {

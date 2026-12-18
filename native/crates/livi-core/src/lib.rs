@@ -303,6 +303,7 @@ pub async fn run(
         settings,
         resume_radio,
         resume_media,
+        core.ui_path.subscribe(),
     );
 
     tokio::select! {

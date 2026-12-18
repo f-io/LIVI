@@ -13,7 +13,7 @@ use livi_core_proto::apply;
 use livi_core_proto::config::Config;
 use livi_core_proto::frame::{Decoder, FrameError, encode};
 use livi_core_proto::message::{Action, FromCore, MediaControl, ToCore};
-use livi_core_proto::state::{Interaction, NowPlaying, Protocol};
+use livi_core_proto::state::{Front, Interaction, NowPlaying, Protocol};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::OwnedWriteHalf;
@@ -275,7 +275,9 @@ impl Core {
     }
 
     fn local_video(&self) -> bool {
-        self.hub.watch().borrow().files.video
+        let state = self.hub.watch();
+        let s = state.borrow();
+        s.files.video && s.front.main != Front::Projection
     }
 
     fn ask_files(&self, ask: FilesAsk) -> Result<(), String> {

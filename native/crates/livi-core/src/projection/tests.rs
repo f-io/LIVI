@@ -2391,6 +2391,25 @@ async fn a_local_video_waits_for_park_and_shows_its_playback() {
 }
 
 #[tokio::test]
+async fn a_local_video_stays_off_the_projection() {
+    let mut rig = Rig::new();
+    let now = |rig: &Rig| {
+        let s = rig.hub.watch().borrow().clone();
+        (s.sessions.held, s.video_playback.is_some())
+    };
+    let cfg = rig.p.config_seen.clone();
+    let driving = json!({ GEAR: 127 }).as_object().cloned().unwrap();
+    rig.p.on_state(cfg, driving);
+    rig.connect(1, true);
+    rig.p.on_local_video(Some(VideoPlayback::default()));
+    rig.want(Front::Projection);
+    assert_eq!(rig.front(), Front::Projection);
+    assert_eq!(now(&rig), (false, false));
+    rig.want(Front::Livi);
+    assert_eq!(now(&rig), (true, true));
+}
+
+#[tokio::test]
 async fn a_picked_clock_waits_for_apply() {
     let mut rig = Rig::new();
     let waiting = |rig: &Rig| rig.hub.watch().borrow().system.apply_pending;

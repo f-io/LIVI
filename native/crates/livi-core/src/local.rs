@@ -12,7 +12,7 @@ use livi_core_proto::state::{
     self, Entry, Files, Folder, MediaCaps, NowPlaying, State, VolumeKind,
 };
 use livi_media::output::{AudioCodec, Output, OutputEvent};
-use livi_media::planes::VideoPlane;
+use livi_media::planes::{VideoFrom, VideoPlane};
 use livi_output_proto::audio::FileTags;
 use livi_output_proto::{PLANE_VIDEO, UrlStatus};
 use tokio::sync::{broadcast, mpsc};
@@ -382,7 +382,9 @@ impl Player {
         let Some(opened) = crate::removable::open(file) else {
             return;
         };
-        self.video = self.plane.play(self.plane.turn(), &opened.uri, &device);
+        self.video = self
+            .plane
+            .play(VideoFrom::Local, self.plane.turn(), &opened.uri, &device);
         self.held = Some(opened);
         if self.video.is_none() {
             return;
