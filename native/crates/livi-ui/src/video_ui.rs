@@ -92,7 +92,7 @@ pub fn steer(ui: &AppWindow, code: &str, config: &serde_json::Value, repeat: boo
         keyboard: false,
     };
     match decide(code, ctx, config) {
-        Outcome::MainStep(d) => {
+        Outcome::MainStep(d) | Outcome::RowStep(d) => {
             f.set_editing(false);
             f.set_video((at + d).clamp(CLOSE, last));
         }
@@ -136,7 +136,7 @@ pub fn wake_mirror(ui: &AppWindow) {
 pub fn leave_mirror(ui: &AppWindow) {
     ui.set_mirror_shown(false);
     unfocus(ui);
-    crate::choose(ui, Page::Media);
+    crate::open_landing(ui);
 }
 
 pub fn wire(ui: &AppWindow, client: &Client) {

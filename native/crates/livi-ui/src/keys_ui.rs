@@ -14,6 +14,7 @@ use livi_ui_model::keys::{
     released, resolve, steers,
 };
 use livi_ui_model::media::{Pressed, pressed};
+use livi_ui_model::settings::view::row_step;
 #[cfg(winit)]
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Model};
@@ -78,25 +79,16 @@ fn settings_targets(s: &SettingsState) -> Vec<Target> {
     match s.get_kind() {
         ScreenKind::List => {
             let rows = s.get_rows();
-            for (i, r) in rows.iter().enumerate() {
-                match r.kind {
-                    RowKind::Info | RowKind::Progress | RowKind::Curve => {}
-                    RowKind::Item => {
-                        out.extend((0..r.tools.row_count()).map(|j| Target::Tool(i, j)))
-                    }
-                    RowKind::Device => {
-                        if r.enabled {
-                            out.push(Target::Row(i, RowKind::Device));
-                        }
-                        out.extend((0..r.tools.row_count()).map(|j| Target::Tool(i, j)))
-                    }
-                    RowKind::Pick => {
-                        out.push(Target::Row(i, RowKind::Pick));
-                        out.extend((0..r.tools.row_count()).map(|j| Target::Tool(i, j)))
-                    }
-                    kind => out.push(Target::Row(i, kind)),
-                }
-            }
+            let stops = s.get_focus_rows();
+            out.extend(stops.iter().enumerate().filter_map(|(at, i)| {
+                let r = rows.row_data(i as usize)?;
+                let stop = at as i32 - r.focus_at;
+                Some(if r.tool_offset >= 0 && stop >= r.tool_offset {
+                    Target::Tool(i as usize, (stop - r.tool_offset) as usize)
+                } else {
+                    Target::Row(i as usize, r.kind)
+                })
+            }));
         }
         ScreenKind::Select => out.extend((0..s.get_picks().row_count()).map(Target::Pick)),
         ScreenKind::Number => out.extend([Target::NumberMinus, Target::Number, Target::NumberPlus]),
@@ -200,9 +192,54 @@ fn kind(t: Target) -> Focused {
     }
 }
 
-fn first_index(list: &[Target]) -> i32 {
+fn usable(ui: &AppWindow, t: Target) -> bool {
+    let row = |i: usize| ui.global::<SettingsState>().get_rows().row_data(i);
+    match t {
+        Target::Row(i, _) => row(i).is_some_and(|r| r.enabled),
+        Target::Tool(i, j) => row(i)
+            .and_then(|r| r.tools.row_data(j))
+            .is_some_and(|t| t.enabled),
+        _ => true,
+    }
+}
+
+fn along(ui: &AppWindow, list: &[Target], at: i32, by: i32) -> i32 {
+    let mut next = at + by;
+    while let Some(t) = usize::try_from(next).ok().and_then(|i| list.get(i)) {
+        if usable(ui, *t) {
+            return next;
+        }
+        next += by;
+    }
+    at
+}
+
+fn beside(ui: &AppWindow, at: i32, by: i32) -> i32 {
+    let s = ui.global::<SettingsState>();
+    let base = s.get_focus_base();
+    if ui.get_page() != Page::Settings || s.get_kind() != ScreenKind::List || at < base {
+        return along(ui, &targets(ui), at, by);
+    }
+    let stops: Vec<(i32, bool)> = settings_targets(&s)
+        .into_iter()
+        .skip(base as usize)
+        .map(|t| match t {
+            Target::Row(i, _) | Target::Tool(i, _) => (i as i32, usable(ui, t)),
+            _ => (-1, false),
+        })
+        .collect();
+    match row_step(&stops, (at - base) as usize, by) {
+        Some(next) => base + next as i32,
+        None if by < 0 && base > 0 => base - 1,
+        None => at,
+    }
+}
+
+fn first_index(ui: &AppWindow, list: &[Target]) -> i32 {
     list.iter()
-        .position(|t| !matches!(t, Target::Back | Target::Apply | Target::NumberMinus))
+        .position(|t| {
+            !matches!(t, Target::Back | Target::Apply | Target::NumberMinus) && usable(ui, *t)
+        })
         .or(if list.is_empty() { None } else { Some(0) })
         .map_or(0, |i| i as i32)
 }
@@ -223,7 +260,7 @@ fn enter_main(ui: &AppWindow) {
         return;
     }
     f.set_editing(false);
-    f.set_main_index(first_index(&list));
+    f.set_main_index(first_index(ui, &list));
     f.set_zone(FocusZone::Main);
 }
 
@@ -244,11 +281,11 @@ fn settle_after_settings_move(ui: &AppWindow, opened: bool, from: i32) {
     let list = targets(ui);
     let index = if opened {
         TRAIL.with_borrow_mut(|t| t.push(from));
-        first_index(&list)
+        first_index(ui, &list)
     } else {
         TRAIL
             .with_borrow_mut(|t| t.pop())
-            .unwrap_or_else(|| first_index(&list))
+            .unwrap_or_else(|| first_index(ui, &list))
     };
     f.set_main_index(index.clamp(0, list.len().saturating_sub(1) as i32));
 }
@@ -443,10 +480,15 @@ fn apply(ui: &AppWindow, client: &Client, code: &str, outcome: Outcome) -> bool 
         Outcome::NavOpen { enter_main } => open_tab(ui, enter_main),
         Outcome::EnterMain => enter_main(ui),
         Outcome::ToNav => to_nav(ui),
-        Outcome::MainStep(d) => {
+        Outcome::MainStep(d) | Outcome::RowStep(d) => {
             if !list.is_empty() {
                 f.set_editing(false);
-                f.set_main_index((f.get_main_index() + d).clamp(0, list.len() as i32 - 1));
+                let at = f.get_main_index();
+                let next = match outcome {
+                    Outcome::RowStep(_) => beside(ui, at, d),
+                    _ => along(ui, &list, at, d),
+                };
+                f.set_main_index(next.clamp(0, list.len() as i32 - 1));
             }
         }
         Outcome::Activate => {
@@ -507,7 +549,8 @@ fn context(ui: &AppWindow, repeat: bool) -> Context {
         first: if page == Page::Dashboard {
             ui.global::<DashState>().get_page_index() <= 0
         } else {
-            f.get_main_index() <= 0
+            let at = f.get_main_index();
+            along(ui, &list, at, -1) == at
         },
         repeat,
         keyboard: crate::keyboard_ui::open(),

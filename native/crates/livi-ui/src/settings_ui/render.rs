@@ -37,16 +37,6 @@ pub(super) fn logo(b64: &str) -> Option<Image> {
     })
 }
 
-pub fn focus_stops(r: &Row) -> usize {
-    match r.kind {
-        ModelRowKind::Item => r.tools.len(),
-        ModelRowKind::Device => usize::from(r.enabled) + r.tools.len(),
-        ModelRowKind::Pick => 1 + r.tools.len(),
-        _ if r.focusable() => 1,
-        _ => 0,
-    }
-}
-
 pub(super) fn row_data(r: &Row, focus_at: i32) -> RowData {
     let dev = r.device.as_ref();
     let picture = r.kind == ModelRowKind::Picture;
@@ -93,11 +83,10 @@ pub(super) fn row_data(r: &Row, focus_at: i32) -> RowData {
         tools: ModelRc::from(Rc::new(VecModel::from(tools))),
         mono: r.mono,
         alert: r.alert,
-        tool_offset: match r.kind {
-            ModelRowKind::Item => 0,
-            ModelRowKind::Device => i32::from(r.enabled),
-            ModelRowKind::Pick if !r.tools.is_empty() => 1,
-            _ => -1,
+        tool_offset: if r.tools.is_empty() {
+            -1
+        } else {
+            i32::from(r.focusable())
         },
         icon_active: dev.is_some_and(|d| d.presence == Presence::Active),
         has_transport: transport.is_some(),
@@ -225,7 +214,7 @@ pub(super) fn render_screen(c: &mut Controller, s: &SettingsState, state: &Value
                 .iter()
                 .enumerate()
                 .map(|(i, r)| {
-                    let stops = focus_stops(r);
+                    let stops = r.stops();
                     let at = if stops > 0 {
                         focus_rows.len() as i32
                     } else {

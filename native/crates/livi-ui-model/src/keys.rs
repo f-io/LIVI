@@ -62,6 +62,7 @@ pub enum Outcome {
     EnterMain,
     ToNav,
     MainStep(i32),
+    RowStep(i32),
     Activate,
     StartEditing,
     StopEditing,
@@ -186,7 +187,7 @@ pub fn decide(code: &str, ctx: Context, config: &Value) -> Outcome {
     if let Some(name) = &mapped {
         let navigation = NAVIGATION.contains(&name.as_str());
         if !text_entry && !number_entry && (in_projection || !navigation) {
-            if name == "voiceAssistant" && ctx.repeat {
+            if ctx.repeat && ONCE.contains(&name.as_str()) {
                 return Outcome::Ignore;
             }
             if name == "home" && !ctx.projection {
@@ -303,6 +304,7 @@ pub fn decide(code: &str, ctx: Context, config: &Value) -> Outcome {
                     Outcome::ToNav
                 }
             }
+            _ if up || down => Outcome::RowStep(delta),
             _ => Outcome::MainStep(delta),
         };
     }
@@ -326,6 +328,8 @@ pub fn steers(code: &str, config: &Value) -> bool {
         ),
     }
 }
+
+const ONCE: [&str; 3] = ["voiceAssistant", "navigateHome", "navigateDestination"];
 
 const MEDIA_BINDINGS: [&str; 5] = ["playPause", "play", "pause", "next", "prev"];
 
@@ -434,7 +438,7 @@ mod tests {
     #[test]
     fn arrows_go_to_the_phone_only_on_the_projection() {
         let mut c = ctx(Zone::Main);
-        assert_eq!(decide("ArrowDown", c, &config()), Outcome::MainStep(1));
+        assert_eq!(decide("ArrowDown", c, &config()), Outcome::RowStep(1));
         c.projection = true;
         c.streaming = true;
         assert_eq!(
@@ -530,7 +534,7 @@ mod tests {
     fn wheels_turn_only_while_editing() {
         let mut c = ctx(Zone::Main);
         c.focused = Focused::Wheel;
-        assert_eq!(decide("ArrowDown", c, &config()), Outcome::MainStep(1));
+        assert_eq!(decide("ArrowDown", c, &config()), Outcome::RowStep(1));
         assert_eq!(decide("Enter", c, &config()), Outcome::StartEditing);
         c.editing = true;
         assert_eq!(decide("ArrowUp", c, &config()), Outcome::Adjust(1));
