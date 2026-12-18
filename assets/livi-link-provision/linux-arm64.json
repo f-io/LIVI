@@ -1,7 +1,7 @@
 {
   "version": "11.0.0",
-  "build": "6a6088c",
+  "build": "36d919f",
   "file": "livi-link-provision-linux-arm64",
-  "size": 42904056,
-  "sha256": "02bb6b71b4a407d4f0f2729bdc4141662b8097a31064b8f22d73f96fae2a8964"
+  "size": 42976272,
+  "sha256": "d5a4f891fbe19d5fada0b7ae6a858c8bb7660b6affcf3e5a4f5fb5659d5b2303"
 }
