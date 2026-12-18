@@ -79,9 +79,12 @@ fn refresh(ui: &AppWindow) {
         OPEN.set(None);
         COUNTDOWN.set(None);
         if ui.get_page() == Page::Interaction {
-            let back = RETURN_TO.take().unwrap_or(Page::Media);
-            crate::choose(ui, back);
-            if back != Page::Projection {
+            let back = RETURN_TO.take();
+            match back {
+                Some(page) => crate::choose(ui, page),
+                None => crate::open_landing(ui),
+            }
+            if back != Some(Page::Projection) {
                 ui.global::<Focus>().set_zone(FocusZone::None);
             }
         }

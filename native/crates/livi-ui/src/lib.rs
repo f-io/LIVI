@@ -53,7 +53,7 @@ pub use livi_core_proto::state::Protocol;
 use livi_core_proto::state::{Front, Screen, State};
 use serde_json::Value;
 use slint::platform::WindowEvent;
-use slint::{Color, ModelRc, Timer, TimerMode, VecModel, Weak};
+use slint::{Color, Model, ModelRc, Timer, TimerMode, VecModel, Weak};
 
 use crate::follow::{Follow, Update};
 use livi_ui_model::shell::{Look, Tab, dpi_scale, ui_scale, whole_scale};
@@ -184,8 +184,8 @@ fn rgb(c: Option<[u8; 3]>) -> Color {
 fn tab(t: Tab) -> TabData {
     let (page, name) = match t {
         Tab::Projection => (Page::Projection, "CropPortraitOutlined"),
-        Tab::Dashboard => (Page::Dashboard, "SpeedOutlined"),
         Tab::Media => (Page::Media, "PlayCircleOutlined"),
+        Tab::Dashboard => (Page::Dashboard, "SpeedOutlined"),
         Tab::Camera => (Page::Camera, "CameraOutlined"),
         Tab::Settings => (Page::Settings, "SettingsOutlined"),
     };
@@ -205,11 +205,13 @@ fn apply_look(ui: &AppWindow, look: Look) {
     ui.set_right_hand(look.right_hand);
     ui.set_stream_width(look.stream.0);
     ui.set_stream_height(look.stream.1);
+    let page = ui.get_page();
+    let shown_before = ui.get_tabs().row_count() == 0 || has_tab(ui, page);
     let tabs: Vec<TabData> = look.tabs.iter().copied().map(tab).collect();
-    if ui.get_page() != Page::Interaction && !tabs.iter().any(|t| t.page == ui.get_page()) {
-        choose(ui, Page::Media);
-    }
     ui.set_tabs(ModelRc::from(Rc::new(VecModel::from(tabs))));
+    if page != Page::Interaction && shown_before && !has_tab(ui, page) {
+        open_landing(ui);
+    }
     ui.set_projection_icon(tab(Tab::Projection).icon);
     secondary::theme(ui);
     apply_language(ui, &look.language);
@@ -269,7 +271,7 @@ fn apply(ui: &AppWindow, update: Update) {
             (Front::Projection, Page::Projection) => {}
             (Front::Projection, _) => choose(ui, Page::Projection),
             (Front::Livi, Page::Projection) if ui.get_phone() != PhoneState::Streaming => {}
-            (_, Page::Projection) => choose(ui, Page::Media),
+            (_, Page::Projection) => open_landing(ui),
             _ => {}
         },
         Update::Phone(phone) => {
@@ -353,8 +355,8 @@ fn open_path(ui: &AppWindow, path: &str) {
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     let page = match parts.first().copied() {
         None | Some("projection") => Page::Projection,
-        Some("dashboard") => Page::Dashboard,
         Some("media") => Page::Media,
+        Some("dashboard") => Page::Dashboard,
         Some("camera") => Page::Camera,
         Some("settings") => Page::Settings,
         Some(other) => {
@@ -370,6 +372,29 @@ fn open_path(ui: &AppWindow, path: &str) {
         CLIENT.with_borrow(|c| {
             if let Some(c) = c {
                 settings_ui::open_path(ui, c, &parts[1..].join("/"));
+            }
+        });
+    }
+}
+
+fn has_tab(ui: &AppWindow, page: Page) -> bool {
+    ui.get_tabs().iter().any(|t| t.page == page)
+}
+
+pub(crate) fn open_landing(ui: &AppWindow) {
+    let first = ui.get_tabs().iter().find(|t| t.page != Page::Projection);
+    open_tab(ui, first.map_or(Page::Settings, |t| t.page));
+}
+
+fn open_tab(ui: &AppWindow, page: Page) {
+    if page == Page::Media {
+        media_ui::chosen(ui);
+    }
+    choose(ui, page);
+    if page == Page::Settings {
+        CLIENT.with_borrow(|c| {
+            if let Some(c) = c {
+                settings_ui::reset_to_root(ui, c);
             }
         });
     }
@@ -528,16 +553,9 @@ fn wire(ui: &AppWindow, client: &Client) {
     let weak = ui.as_weak();
     ui.on_page_chosen({
         let weak = weak.clone();
-        let c = client.clone();
         move |page| {
             if let Some(ui) = weak.upgrade() {
-                if page == Page::Media {
-                    media_ui::chosen(&ui);
-                }
-                reported(&ui, &c, page);
-                if page == Page::Settings {
-                    settings_ui::reset_to_root(&ui, &c);
-                }
+                open_tab(&ui, page);
             }
         }
     });

@@ -3,7 +3,8 @@
 // Additional terms: see NOTICE
 
 use crate::settings::node::{
-    CustomPage, Label, Node, OptionValue, Shown, UnitSource, choice, number_choice, text_choice,
+    Condition, CustomPage, Label, Node, OptionValue, Shown, UnitSource, choice, number_choice,
+    text_choice,
 };
 
 const CAR_TYPES: [(&str, &str, f64); 13] = [
@@ -46,11 +47,89 @@ fn carplay() -> Node {
     .icon("wirelessCp")
 }
 
+fn address(route: &'static str, label: Label, paths: [&'static str; 4]) -> Node {
+    let labels = [
+        Label::new("settings.addressStreet", "Street and Number"),
+        Label::new("settings.addressPostalCode", "Postal Code"),
+        Label::new("settings.addressCity", "City"),
+        Label::new("settings.addressCountry", "Country"),
+    ];
+    let fields = labels
+        .into_iter()
+        .zip(paths)
+        .map(|(label, path)| Node::text(label, path).display_value().page(label));
+    Node::route(route, label, fields.collect())
+}
+
+fn destinations() -> Node {
+    Node::route(
+        "destinations",
+        Label::new("settings.destinations", "Destinations"),
+        vec![
+            address(
+                "home",
+                Label::new("settings.homeAddress", "Home"),
+                [
+                    "homeAddress.street",
+                    "homeAddress.postalCode",
+                    "homeAddress.city",
+                    "homeAddress.country",
+                ],
+            )
+            .icon("homeAddress"),
+            address(
+                "destination",
+                Label::new("settings.destinationAddress", "Destination"),
+                [
+                    "destinationAddress.street",
+                    "destinationAddress.postalCode",
+                    "destinationAddress.city",
+                    "destinationAddress.country",
+                ],
+            )
+            .icon("destinationAddress"),
+            Node::select(
+                Label::new("settings.navApp", "Navigation App"),
+                "navApp",
+                vec![
+                    text_choice("Apple Maps", "appleMaps"),
+                    text_choice("Google Maps", "googleMaps"),
+                    text_choice("Waze", "waze"),
+                    choice(
+                        Label::new("settings.navAppLastUsed", "Last Used App"),
+                        OptionValue::Text("lastUsed"),
+                    ),
+                    choice(
+                        Label::new("settings.navAppCustom", "Custom App"),
+                        OptionValue::Text("custom"),
+                    ),
+                ],
+            )
+            .icon("navApp")
+            .display_value()
+            .page(Label::new("settings.navApp", "Navigation App")),
+            Node::text(
+                Label::new("settings.navAppUrl", "Custom App URL"),
+                "navAppUrl",
+            )
+            .icon("navAppUrl")
+            .display_value()
+            .page(Label::new("settings.navAppUrl", "Custom App URL"))
+            .hidden(Condition::Matches(&[(
+                "navApp",
+                &["appleMaps", "googleMaps", "waze", "lastUsed"],
+            )])),
+        ],
+    )
+    .icon("destinations")
+}
+
 pub fn schema() -> Node {
     Node::route(
         "car",
         Label::new("settings.car", "Car"),
         vec![
+            destinations(),
             Node::select(
                 Label::new("settings.carType", "Fuel Type"),
                 "carType",

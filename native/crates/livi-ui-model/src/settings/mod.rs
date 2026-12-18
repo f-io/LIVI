@@ -14,9 +14,9 @@ pub mod view;
 
 use node::{Label, Node};
 
-pub const STATE_READ: [&str; 14] = [
+pub const STATE_READ: [&str; 15] = [
     "config", "audio", "system", "signals", "gnss", "mfi", "dab", "fm", "update", "sessions",
-    "devices", "cluster", "cameras", "apiToken",
+    "devices", "cluster", "cameras", "library", "apiToken",
 ];
 
 pub fn schema() -> Node {

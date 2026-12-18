@@ -8,10 +8,44 @@ use livi_core_proto::config::{Config, HandDriveType};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Projection,
-    Dashboard,
     Media,
+    Dashboard,
     Camera,
     Settings,
+}
+
+pub const TABS: [Tab; 5] = [
+    Tab::Projection,
+    Tab::Media,
+    Tab::Dashboard,
+    Tab::Camera,
+    Tab::Settings,
+];
+
+impl Tab {
+    pub fn path(self) -> &'static str {
+        match self {
+            Self::Projection => "/",
+            Self::Media => "/media",
+            Self::Dashboard => "/dashboard",
+            Self::Camera => "/camera",
+            Self::Settings => "/settings",
+        }
+    }
+
+    pub fn shown(self, config: &Config) -> bool {
+        match self {
+            Self::Projection | Self::Settings => true,
+            Self::Media => config.media.main,
+            Self::Dashboard => config.dashboard.main,
+            Self::Camera => config.camera.main && !config.camera_id.is_empty(),
+        }
+    }
+
+    fn holds(self, path: &str) -> bool {
+        path.strip_prefix(self.path())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,18 +63,15 @@ pub struct Look {
 }
 
 pub fn tabs(config: &Config) -> Vec<Tab> {
-    let mut tabs = vec![Tab::Projection];
-    if config.dashboard.main {
-        tabs.push(Tab::Dashboard);
+    TABS.into_iter().filter(|t| t.shown(config)).collect()
+}
+
+pub fn start_path<'a>(config: &Config, wanted: &'a str) -> &'a str {
+    if tabs(config).iter().any(|t| t.holds(wanted)) {
+        wanted
+    } else {
+        Tab::Projection.path()
     }
-    if config.media.main {
-        tabs.push(Tab::Media);
-    }
-    if config.camera.main && !config.camera_id.is_empty() {
-        tabs.push(Tab::Camera);
-    }
-    tabs.push(Tab::Settings);
-    tabs
 }
 
 pub const MIN_UI_HEIGHT: f32 = 292.0;
@@ -133,12 +164,24 @@ mod tests {
             tabs(&config),
             vec![
                 Tab::Projection,
-                Tab::Dashboard,
                 Tab::Media,
+                Tab::Dashboard,
                 Tab::Camera,
                 Tab::Settings
             ]
         );
+    }
+
+    #[test]
+    fn a_start_page_without_its_tab_falls_back_home() {
+        let mut config = defaults();
+        config.media.main = true;
+        config.dashboard.main = false;
+        assert_eq!(start_path(&config, "/media/cd"), "/media/cd");
+        assert_eq!(start_path(&config, "/"), "/");
+        assert_eq!(start_path(&config, "/dashboard"), "/");
+        config.media.main = false;
+        assert_eq!(start_path(&config, "/media/cd"), "/");
     }
 
     #[test]

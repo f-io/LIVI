@@ -18,15 +18,6 @@ const MAX_MM: f64 = 2000.0;
 const WIFI_PASSWORD_MIN: usize = 8;
 const WIFI_PASSWORD_MAX: usize = 63;
 
-const PAGES: [(&str, &str, &str); 6] = [
-    ("/", "Home", "settings.startPageHome"),
-    ("/dashboard", "Dashboard", "settings.startPageDashboard"),
-    ("/media", "Media", "settings.startPageMedia"),
-    ("/camera", "Camera", "settings.startPageCamera"),
-    ("/settings", "Settings", "settings.startPageSettings"),
-    ("last", "Last used", "settings.startPageLast"),
-];
-
 fn panel_default_option() -> Choice {
     choice(
         Label::new("settings.displayModeDefault", "Panel default"),
@@ -657,6 +648,16 @@ fn tab_settings() -> Node {
         Label::new("settings.tabSettings", "Tab Settings"),
         vec![
             Node::route(
+                "media",
+                Label::new("settings.media", "Media"),
+                [
+                    vec![media_sources()],
+                    screens("media.main", "media.cluster", "media.aux"),
+                ]
+                .concat(),
+            )
+            .icon("media"),
+            Node::route(
                 "dashboard",
                 Label::new("settings.dashboard", "Dashboard"),
                 [
@@ -677,16 +678,6 @@ fn tab_settings() -> Node {
                 .concat(),
             )
             .icon("dashboards"),
-            Node::route(
-                "media",
-                Label::new("settings.media", "Media"),
-                [
-                    vec![media_sources()],
-                    screens("media.main", "media.cluster", "media.aux"),
-                ]
-                .concat(),
-            )
-            .icon("media"),
             Node::route(
                 "camera",
                 Label::new("settings.reverseCamera", "Reverse Camera"),
@@ -746,6 +737,12 @@ fn key_bindings() -> Node {
             binding("settings.knobUp", "Knob Up", "knobUp"),
             binding("settings.knobDown", "Knob Down", "knobDown"),
             binding("settings.home", "Home", "home"),
+            binding("settings.navigateHome", "Navigate Home", "navigateHome"),
+            binding(
+                "settings.navigateDestination",
+                "Navigate to Destination",
+                "navigateDestination",
+            ),
             binding("settings.cycleSession", "Cycle Session", "cycleSession"),
             binding("settings.clusterLayout", "Cluster Layout", "clusterLayout"),
             binding("settings.clusterView", "Cluster View", "clusterContent"),
@@ -885,13 +882,12 @@ pub fn schema() -> Node {
             Node::select(
                 Label::new("settings.startPage", "Start Page"),
                 "startPage",
-                PAGES
-                    .iter()
-                    .map(|&(path, label, key)| {
-                        choice(Label::new(key, label), OptionValue::Text(path))
-                    })
-                    .collect(),
+                vec![choice(
+                    Label::new("settings.startPageLast", "Last used"),
+                    OptionValue::Text("last"),
+                )],
             )
+            .options_from(OptionSource::StartPages)
             .icon("startPage")
             .display_value()
             .page(Label::new("settings.startPage", "Start Page")),

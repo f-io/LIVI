@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use livi_core_proto::config::Config;
 use livi_core_proto::state::{State, VolumeKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +18,42 @@ pub enum Kind {
     Local,
 }
 
+pub const KINDS: [Kind; 7] = [
+    Kind::Phone,
+    Kind::Dab,
+    Kind::Fm,
+    Kind::Line,
+    Kind::Cd,
+    Kind::Usb,
+    Kind::Local,
+];
+
+impl Kind {
+    pub fn enabled(self, c: &Config) -> bool {
+        match self {
+            Self::Phone => c.source_phone,
+            Self::Dab => c.source_dab,
+            Self::Fm => c.source_fm,
+            Self::Line => c.line_in && c.line_in_device.as_ref().is_some_and(|d| !d.is_empty()),
+            Self::Cd => c.source_cd,
+            Self::Usb => c.source_usb,
+            Self::Local => c.source_local,
+        }
+    }
+
+    pub fn name(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Phone => ("media.phoneSource", "Phone"),
+            Self::Dab => ("media.dabSource", "DAB+"),
+            Self::Fm => ("media.fmSource", "FM"),
+            Self::Line => ("media.lineSource", "AUX"),
+            Self::Cd => ("media.cdSource", "CD"),
+            Self::Usb => ("media.usbSource", "USB"),
+            Self::Local => ("media.localMedia", "Local"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
     pub kind: Kind,
@@ -27,7 +64,7 @@ pub struct Source {
 }
 
 impl Source {
-    fn of(kind: Kind) -> Self {
+    pub fn of(kind: Kind) -> Self {
         Self {
             kind,
             name: String::new(),

@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+use livi_core_proto::config::{Config, defaults};
 use livi_core_proto::helper::MODULE;
+use livi_i18n::Strings;
 use serde_json::Value;
 
 use crate::settings::node::{Condition, OptionSource, Radio, Screen, UnitSource};
 use crate::settings::value::{at, get};
+use crate::shell::{TABS, Tab};
+use crate::sources::{KINDS, Kind, PICKER, Source};
 
 pub const KM_PER_MILE: f64 = 1.609344;
 const SPEED_MAX_SECTIONS: f64 = 15.0;
@@ -128,7 +132,7 @@ fn strings(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-pub fn offers(source: OptionSource, state: &Value) -> Vec<Offer> {
+pub fn offers(source: OptionSource, state: &Value, t: &Strings) -> Vec<Offer> {
     let system = &state["system"];
     match source {
         OptionSource::EqProfiles => state["config"]["eqProfiles"]
@@ -268,7 +272,77 @@ pub fn offers(source: OptionSource, state: &Value) -> Vec<Offer> {
             .filter_map(|g| g.as_f64())
             .map(|db| plain(format!("{db:.1} dB"), Value::from(db)))
             .collect(),
+        OptionSource::StartPages => start_pages(state, t),
     }
+}
+
+fn start_pages(state: &Value, t: &Strings) -> Vec<Offer> {
+    let config =
+        serde_json::from_value::<Config>(state["config"].clone()).unwrap_or_else(|_| defaults());
+    let mut out = Vec::new();
+    let mut add = |label: String, path: String, shown: bool| {
+        if shown || path == config.start_page {
+            out.push(Offer {
+                label,
+                value: Value::from(path),
+                offline: !shown,
+            });
+        }
+    };
+    for tab in TABS {
+        let (key, text) = match tab {
+            Tab::Projection => ("settings.startPageHome", "Home"),
+            Tab::Media => ("settings.startPageMedia", "Media"),
+            Tab::Dashboard => ("settings.startPageDashboard", "Dashboard"),
+            Tab::Camera => ("settings.startPageCamera", "Camera"),
+            Tab::Settings => ("settings.startPageSettings", "Settings"),
+        };
+        let name = t.t(key, text);
+        let shown = tab.shown(&config);
+        add(name.clone(), tab.path().to_string(), shown);
+        if tab == Tab::Media {
+            let below = |source: &str| format!("{name} \u{b7} {source}");
+            add(
+                below(&t.t("settings.mediaSources", "Sources")),
+                PICKER.to_string(),
+                shown,
+            );
+            for kind in KINDS {
+                let on = shown && kind.enabled(&config);
+                if kind == Kind::Usb {
+                    for (stick, present) in sticks(state, &config.start_page) {
+                        let path = Source {
+                            name: stick.clone(),
+                            ..Source::of(kind)
+                        }
+                        .path();
+                        add(below(&stick), path, on && present);
+                    }
+                } else {
+                    let (key, text) = kind.name();
+                    add(below(&t.t(key, text)), Source::of(kind).path(), on);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn sticks(state: &Value, chosen: &str) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = state["library"]["volumes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|v| v["kind"] == "removable")
+        .filter_map(|v| v["name"].as_str())
+        .map(|name| (name.to_string(), true))
+        .collect();
+    if let Some(name) = chosen.strip_prefix("/media/usb/")
+        && !out.iter().any(|(n, _)| n == name)
+    {
+        out.push((name.to_string(), false));
+    }
+    out
 }
 
 pub fn radio_key(radio: Radio) -> &'static str {
@@ -297,7 +371,11 @@ mod tests {
                 { "connector": "HDMI-A-2", "screen": null, "modes": ["1920x1080@60"] }
             ] }
         });
-        let modes = offers(OptionSource::DisplayModes(Screen::Main), &state);
+        let modes = offers(
+            OptionSource::DisplayModes(Screen::Main),
+            &state,
+            &Strings::new("en"),
+        );
         assert_eq!(modes.len(), 1);
         assert_eq!(modes[0].label, "1920x1080@60");
     }
@@ -305,7 +383,7 @@ mod tests {
     #[test]
     fn the_dongle_reads_as_livi_link() {
         let state = json!({ "system": { "wifiInterfaces": ["wlan0", "livi-link"], "dongle": { "wifi": false }, "interfaceModels": { "wlan0": "MT7925" } } });
-        let list = offers(OptionSource::WifiInterfaces, &state);
+        let list = offers(OptionSource::WifiInterfaces, &state, &Strings::new("en"));
         assert_eq!(list[0].label, "wlan0 (MT7925)");
         assert_eq!(list[1].label, "LIVI Link");
         assert!(!list[1].offline);
@@ -315,13 +393,16 @@ mod tests {
     fn a_chosen_adapter_that_is_gone_stays_listed_offline() {
         let state =
             json!({ "config": { "btAdapter": "livi-link" }, "system": { "btAdapters": ["hci0"] } });
-        let list = offers(OptionSource::BtAdapters, &state);
+        let list = offers(OptionSource::BtAdapters, &state, &Strings::new("en"));
         assert_eq!(list.len(), 2);
         assert_eq!(list[1].label, "LIVI Link");
         assert!(list[1].offline);
         let state =
             json!({ "config": { "btAdapter": "hci0" }, "system": { "btAdapters": ["hci0"] } });
-        assert_eq!(offers(OptionSource::BtAdapters, &state).len(), 1);
+        assert_eq!(
+            offers(OptionSource::BtAdapters, &state, &Strings::new("en")).len(),
+            1
+        );
     }
 
     #[test]
@@ -332,5 +413,41 @@ mod tests {
         );
         assert_eq!(u.suffix, "mph");
         assert_eq!(u.max, Some(300.0));
+    }
+
+    #[test]
+    fn the_start_pages_follow_the_nav_and_the_sources() {
+        let mut config = defaults();
+        config.media.main = true;
+        config.dashboard.main = false;
+        config.source_fm = false;
+        config.start_page = "/media/usb/OLD".into();
+        let state = json!({
+            "config": config,
+            "library": { "volumes": [
+                { "kind": "removable", "name": "STICK", "path": "/v/STICK" }
+            ] }
+        });
+        let list = offers(OptionSource::StartPages, &state, &Strings::new("en"));
+        let paths: Vec<_> = list
+            .iter()
+            .map(|o| (o.value.as_str().unwrap(), o.offline))
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                ("/", false),
+                ("/media", false),
+                ("/media/sources", false),
+                ("/media/phone", false),
+                ("/media/dabplus", false),
+                ("/media/cd", false),
+                ("/media/usb/STICK", false),
+                ("/media/usb/OLD", true),
+                ("/media/local", false),
+                ("/settings", false),
+            ]
+        );
+        assert_eq!(list[5].label, "Media \u{b7} CD");
     }
 }

@@ -287,7 +287,7 @@ impl Follow {
             && std::env::var_os("LIVI_UI_PAGE").is_none()
         {
             let start = &state.system.start_page;
-            let start = if start.is_empty() { "/" } else { start };
+            let start = livi_ui_model::shell::start_path(&state.config, start);
             out.push(Update::Open(start.to_string()));
         }
         out

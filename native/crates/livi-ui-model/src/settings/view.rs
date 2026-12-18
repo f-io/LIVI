@@ -136,9 +136,32 @@ impl Row {
     pub fn focusable(&self) -> bool {
         !matches!(
             self.kind,
-            RowKind::Info | RowKind::Progress | RowKind::Curve
+            RowKind::Info | RowKind::Progress | RowKind::Curve | RowKind::Item
         )
     }
+
+    pub fn stops(&self) -> usize {
+        usize::from(self.focusable()) + self.tools.len()
+    }
+}
+
+pub fn row_step(stops: &[(i32, bool)], at: usize, by: i32) -> Option<usize> {
+    let row = stops.get(at)?.0;
+    let start = |row: i32| stops.iter().position(|s| s.0 == row);
+    let column = at - start(row)?;
+    let beyond = |r: i32| if by < 0 { r < row } else { r > row };
+    let usable = || {
+        (0..stops.len())
+            .filter(|&i| stops[i].1)
+            .map(|i| (stops[i].0, i))
+            .filter(|&(r, _)| beyond(r))
+    };
+    let next = usable().map(|(r, _)| r).min_by_key(|r| r.abs_diff(row))?;
+    let first = start(next)?;
+    usable()
+        .filter(|&(r, _)| r == next)
+        .map(|(_, i)| i)
+        .min_by_key(|i| (i - first).abs_diff(column))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -313,7 +336,7 @@ fn choices(node: &Node, state: &Value, t: &Strings) -> Vec<Offer> {
     });
     let mut out: Vec<Offer> = fixed.collect();
     if let Some(src) = source {
-        for o in offers(*src, state) {
+        for o in offers(*src, state, t) {
             if !out.iter().any(|x| same(&x.value, &o.value)) {
                 out.push(o);
             }
@@ -786,6 +809,50 @@ mod tests {
 
     use super::*;
     use crate::settings::schema;
+
+    #[test]
+    fn every_tool_of_a_row_is_a_focus_stop() {
+        let state = json!({ "config": livi_core_proto::config::defaults() });
+        for row in list(&["general", "keyBindings"], &state) {
+            assert_eq!(row.stops(), 3, "{}", row.label);
+        }
+    }
+
+    #[test]
+    fn the_custom_app_url_shows_only_for_a_custom_app() {
+        let mut state = json!({ "config": livi_core_proto::config::defaults() });
+        let rows = |state: &Value| list(&["car", "destinations"], state).len();
+        let usual = rows(&state);
+        state["config"]["navApp"] = json!("custom");
+        assert_eq!(rows(&state), usual + 1);
+    }
+
+    #[test]
+    fn up_and_down_keep_the_column_between_rows() {
+        let rows = [0, 0, 0, 2, 2, 2, 3].map(|r| (r, true));
+        assert_eq!(row_step(&rows, 1, 1), Some(4));
+        assert_eq!(row_step(&rows, 5, -1), Some(2));
+        assert_eq!(row_step(&rows, 5, 1), Some(6));
+        assert_eq!(row_step(&rows, 6, 1), None);
+        assert_eq!(row_step(&rows, 2, -1), None);
+        assert_eq!(row_step(&[], 0, 1), None);
+    }
+
+    #[test]
+    fn up_and_down_pass_what_is_disabled() {
+        let on = |on: [bool; 3], row| on.map(|o| (row, o));
+        let rows = [
+            on([true, true, true], 0),
+            on([false, false, false], 1),
+            on([true, true, false], 2),
+            on([true, false, false], 3),
+        ]
+        .concat();
+        assert_eq!(row_step(&rows, 2, 1), Some(7));
+        assert_eq!(row_step(&rows, 7, 1), Some(9));
+        assert_eq!(row_step(&rows, 8, -1), Some(2));
+        assert_eq!(row_step(&rows, 9, 1), None);
+    }
 
     fn list(keys: &[&str], state: &Value) -> Vec<Row> {
         let s = Settings::new(schema());

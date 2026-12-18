@@ -85,6 +85,7 @@ pub enum OptionSource {
     BtAdapters,
     DabGains,
     Cameras,
+    StartPages,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
