@@ -6,9 +6,9 @@
 
 LIVI is an open-source Apple CarPlay and Android Auto head unit built in Rust with a Slint UI.
 
-It runs on Linux, Android, macOS, iOS and embedded boards. A native zero-copy GStreamer pipeline handles hardware-decoded video and low-latency audio. Multitouch, D-Pad and Rotary navigation are built in, and it works even on very small embedded and OEM displays.
+It runs on Linux, Android, macOS, iOS and embedded boards. The video pipeline is zero-copy and hardware-accelerated, combined with low-latency audio processing. Multitouch, D-Pad and Rotary navigation are built in, and it works even on very small embedded and OEM displays.
 
-LIVI also comes as a fully embedded system on mainline Linux: [LIVI OS](LIVI-OS.md)
+LIVI also comes as a fully embedded system on mainline Linux, down to singe core RISC-V boards with 16 MB of flash and 64 MB of RAM: [LIVI OS](LIVI-OS.md)
 
 ## Project Status
 
@@ -23,6 +23,8 @@ LIVI also comes as a fully embedded system on mainline Linux: [LIVI OS](LIVI-OS.
 - **Apple CarPlay** (wired & wireless) on Linux, Android and Mac
 - **Android Auto** (wired & wireless) on Linux, Android and Mac - wireless on Mac requires a LIVI Link
 - **AirPlay 2** audio streaming and Screen Mirroring on Linux, Android and Mac
+- **Vehicle API**: [COVESA VSS 6.1 over VISS 3.3](API.md) via WebSocket and HTTPS, with JWT tokens
+- **Eclipse KUKSA** broker support
 
 ## Media Sources
 
@@ -39,9 +41,9 @@ LIVI implements the CarPlay accessory side natively, wired and wireless, on Linu
 
 - main and instrument cluster video (H.264 and H.265/HEVC, hardware decoded, zero-copy)
 - configurable cluster content: map or maneuver card, compass, ETA, speed limit
-- audio playback, phone calls, microphone uplink, Siri
-- volume in both directions between phone and LIVI
-- now-playing metadata incl. album art
+- media, navigation prompts, phone calls and Siri
+- bidirectional volume control between phone and LIVI
+- now playing in both directions, with metadata and controls
 - turn-by-turn navigation data incl. lane guidance
 - touch, knob/d-pad and hard-key input
 - GPS forwarding and clock synchronization
@@ -104,7 +106,7 @@ Configure under Settings → General → Connections.
 
 ## Multi-Session
 
-Several phones can be connected at the same time. All of them are tracked live: every session keeps its state, its battery and signal readings, its media metadata and its turn-by-turn navigation up to date in the background.
+Several phones can be connected at the same time. All of them are tracked live: every session keeps its state, its media metadata and its turn-by-turn navigation up to date in the background.
 
 Switching is a handover, not a reconnect. The drivers stay armed and the video and audio paths stay open, so bringing another phone forward takes milliseconds instead of multiple seconds.
 
@@ -238,7 +240,7 @@ DAB+ and FM radio via USB RTL-SDR (RTL2832U with R820T2), or DAB+ only via Raont
 ## Multi-Display
 
 LIVI can run as multiple windows at once, each placeable on its own physical display.
-The Cluster and Aux windows are freely assignable and can show the Dashboards, the reverse camera or the media player. Assignment is not exclusive: any feature can be shown on one, several, or all windows at the same time.
+The Cluster and Aux windows can show any combination of features.
 
 Configure each window under Settings → General → Screen Settings
 (Main Screen / Cluster Screen / Aux Screen), and assign features under

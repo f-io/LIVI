@@ -11,7 +11,7 @@
 
     <meta
       name="description"
-      content="Native CarPlay Ultra and Android Auto head unit for Linux, macOS, Android and iOS, built in Rust + Slint. Multi-session wired + wireless, zero-copy hardware video, low-latency audio."
+      content="Native CarPlay Ultra and Android Auto head unit for Linux, Android, macOS and iOS, built in Rust + Slint. Multi-session wired + wireless, zero-copy hardware video, low-latency audio."
     />
     <meta property="og:site_name" content="LIVI" />
     <meta property="og:title" content="LIVI - Linux In-Vehicle Infotainment" />
@@ -19,7 +19,7 @@
     <meta property="og:type" content="website" />
     <meta
       property="og:description"
-      content="Native CarPlay Ultra and Android Auto head unit for Linux, macOS, Android and iOS, built in Rust + Slint. Multi-session wired + wireless, zero-copy hardware video, low-latency audio."
+      content="Native CarPlay Ultra and Android Auto head unit for Linux, Android, macOS and iOS, built in Rust + Slint. Multi-session wired + wireless, zero-copy hardware video, low-latency audio."
     />
     <meta property="og:image" content="https://f-io.github.io/LIVI/media/banner.png" />
     <meta property="og:image:alt" content="LIVI banner" />
@@ -27,7 +27,7 @@
     <meta name="twitter:title" content="LIVI - Linux In-Vehicle Infotainment" />
     <meta
       name="twitter:description"
-      content="Native CarPlay Ultra and Android Auto head unit for Linux, macOS, Android and iOS, built in Rust + Slint. Multi-session wired + wireless, zero-copy hardware video, low-latency audio."
+      content="Native CarPlay Ultra and Android Auto head unit for Linux, Android, macOS and iOS, built in Rust + Slint. Multi-session wired + wireless, zero-copy hardware video, low-latency audio."
     />
     <meta name="twitter:image" content="https://f-io.github.io/LIVI/media/banner.png" />
     <meta name="twitter:image:alt" content="LIVI banner" />
@@ -157,6 +157,13 @@
         color: #9ca3af;
         font-size: 0.85rem;
       }
+
+      pre {
+        overflow-x: auto;
+        padding: 0.75rem 1rem;
+        background-color: #161b22;
+        border-radius: 0.5rem;
+      }
     </style>
   </head>
   <body>
@@ -181,9 +188,9 @@
         </p>
       </header>
 
-      <h1>Apple CarPlay & Android Auto on Linux, macOS, Android and iOS</h1>
+      <h1>Apple CarPlay & Android Auto on Linux, Android, macOS and iOS</h1>
 
-      <p><strong>Standalone Apple CarPlay and Android Auto head unit for Linux, macOS, Android and iOS</strong></p>
+      <p><strong>Standalone Apple CarPlay and Android Auto head unit for Linux, Android, macOS and iOS</strong></p>
 
       <p>
         LIVI is an open-source <strong>Apple CarPlay and Android Auto head unit</strong> built in
@@ -191,34 +198,47 @@
       </p>
 
       <p>
-        It runs on Linux desktops and embedded boards as well as on macOS, Android and iOS. A native
-        zero-copy GStreamer pipeline handles hardware-decoded video and low-latency audio.
-        Multitouch and D-Pad navigation are built in, and it works even on very small embedded and
-        OEM displays.
+        It runs on Linux, Android, macOS, iOS and embedded boards. The video pipeline
+        is zero-copy and hardware-accelerated, combined with low-latency audio processing.
+        Multitouch, D-Pad and Rotary navigation are built in, and it works even on very small embedded
+        and OEM displays.
+      </p>
+
+      <p>
+        LIVI also comes as a fully embedded system on mainline Linux, down to RISC-V boards with 16 MB of flash and 64 MB of RAM:
+        <a href="https://github.com/f-io/LIVI/blob/main/LIVI-OS.md">LIVI OS</a>
       </p>
 
       <h2>Features</h2>
       <ul>
-        <li><strong>Apple CarPlay Ultra</strong> (wired &amp; wireless) on Linux, Mac and Android</li>
-        <li><strong>Android Auto</strong> (wired &amp; wireless) on Linux, Mac and Android, wireless on Mac requires a LIVI Link</li>
-        <li><strong>AirPlay 2</strong> audio streaming and Screen Mirroring on Linux, Mac and Android</li>
+        <li><strong>Apple CarPlay Ultra</strong> (wired &amp; wireless) on Linux, Android and Mac</li>
+        <li><strong>Android Auto</strong> (wired &amp; wireless) on Linux, Android and Mac, wireless on Mac requires a LIVI Link</li>
+        <li><strong>AirPlay 2</strong> audio streaming and Screen Mirroring on Linux, Android and Mac</li>
+        <li><strong>Vehicle API</strong>: <a href="https://github.com/f-io/LIVI/blob/main/API.md">COVESA VSS 6.1 over VISS 3.3</a> via WebSocket and HTTPS, with JWT tokens</li>
+        <li><strong>Eclipse KUKSA</strong> broker support</li>
         <li><strong>Multi-session</strong> with live switching between connected phones</li>
         <li><strong>Video in the car</strong> (AirPlay video while parked, no FairPlay-protected content)</li>
         <li>Native, zero-copy video pipeline via GStreamer (hardware-accelerated decoding)</li>
         <li>Main and instrument cluster video</li>
-        <li>Instrument cluster</li>
-        <li>Turn-by-turn navigation data</li>
+        <li>Configurable cluster content: map or maneuver card, compass, ETA, speed limit</li>
+        <li>Turn-by-turn navigation data incl. lane guidance</li>
         <li>Climate control in the CarPlay dock</li>
         <li>Radio, Climate and Car apps*</li>
         <li>Extended vehicle data*</li>
-        <li>Now-playing metadata incl. album art</li>
+        <li>Now playing in both directions, with metadata and controls</li>
+        <li>Phone calls, Siri and bidirectional volume control between phone and LIVI</li>
+        <li>GPS forwarding and clock synchronization</li>
+        <li>Day/night mode, dock position left, right or bottom, right-hand drive</li>
+        <li>Wireless sessions move to the cable when plugged in</li>
         <li>Advanced audio signal processing with custom EQ filters and channel delay</li>
-        <li>DAB+ radio via USB RTL-SDR</li>
+        <li>DAB+ and FM radio via USB receiver</li>
+        <li>Media from CD, USB drives, local folders and line in</li>
+        <li>GNSS receiver as location and time source</li>
         <li>Unified low-latency audio backend via GStreamer</li>
         <li>Microphone input support for voice assistants and phone calls</li>
         <li>Touchscreen and multi-touch support</li>
         <li>Multi-Display support with flexible routing</li>
-        <li>Full non-touch navigation via D-Pad and button controls</li>
+        <li>Full non-touch navigation via D-Pad, rotary and button controls</li>
         <li>UI optimized for low-resolution OEM in-car displays</li>
         <li>Hardware-accelerated H.264, H.265, VP9 and AV1</li>
         <li>Car maker themes*</li>
@@ -227,6 +247,7 @@
 
       <h2>Wireless</h2>
       <p>Wireless sessions do not need a router. LIVI brings up its own Wi-Fi access point and the phone joins that, with Bluetooth carrying the pairing and the handover. Wireless CarPlay and wireless Android Auto are enabled separately, and a phone that has been paired before is picked up again on its own.</p>
+      <p>With Share Internet, the host's uplink is shared with clients on the access point. On Linux and Android, LIVI can be updated from a phone on its Wi-Fi at http://livi.local.</p>
       <p style="text-align: center;">
         <img src="media/connections.png" alt="Connection settings" width="42%" align="top" />
         <img src="media/wifi.png" alt="Wi-Fi access point settings" width="42%" align="top" />
@@ -269,8 +290,20 @@
         <img src="media/climate/climate_02.png" alt="Climate app" width="42%" align="top" />
       </p>
 
+      <h2>GPS</h2>
+      <p>LIVI reads a GNSS receiver on a serial port and passes the fix on to CarPlay and Android Auto. Any receiver speaking NMEA-0183 works, on u-blox modules LIVI additionally reads the module identity and the RF front end. The receiver also serves as a time source: its satellite clock sets the system time, and the fix position selects the timezone.</p>
+      <p style="text-align: center;">
+        <img src="media/gps/gps.png" alt="GPS data" width="84%" />
+      </p>
+
+      <h2>DAB+ and FM</h2>
+      <p>DAB+ and FM radio via USB RTL-SDR (RTL2832U with R820T2), or DAB+ only via Raontech-based sticks such as the wRadio C100. Station scan, station list with logos and favourites, and radio text in LIVI's media player.</p>
+      <p style="text-align: center;">
+        <img src="media/dabplus.png" alt="DAB+" width="84%" />
+      </p>
+
       <h2>Multi-Display</h2>
-       <p>LIVI can run as multiple windows at once. The Dash and Aux windows are freely assignable and can show the dashes, the reverse camera or the media player. Assignment is not exclusive: any feature can be shown on one, several, or all windows at the same time.</p>
+       <p>LIVI can run as multiple windows at once. The Cluster and Aux windows can show any combination of features.</p>
         <p style="text-align: center;">
         <img src="media/multi-display/cluster.png" alt="Cluster Screen" width="84%" />
         </p>
@@ -283,9 +316,11 @@
       <h2>Supported Hardware</h2>
       <p>LIVI runs on:</p>
       <ul>
-        <li>Linux desktops (Debian, Arch, Fedora, Ubuntu etc.)</li>
-        <li>Raspberry Pi OS Trixie (Pi Zero 2 W, Pi 3, Pi 4, CM4, Pi 5, CM5)</li>
-        <li>Other arm64 and x64 Linux devices (AppImage), including non-Pi SoCs</li>
+        <li>Linux, headless and desktop (Debian, Ubuntu, Fedora, Arch, Raspberry Pi OS etc.)</li>
+        <li>Raspberry Pi Zero 2 W, Pi 3, Pi 4, CM4, Pi 5 and CM5 (Trixie)</li>
+        <li>Other arm64 and x64 Linux devices (AppImage)</li>
+        <li>Embedded devices with <a href="https://github.com/f-io/LIVI/blob/main/LIVI-OS.md">LIVI OS</a> on mainline Linux, including RISC-V</li>
+        <li>Android 10 or newer (arm64)</li>
         <li>Mac (arm and intel)</li>
         <li>iPhone and iPad (iOS and iPadOS, self-signed)</li>
       </ul>
@@ -298,15 +333,21 @@
 
       <p>
         Apple CarPlay and Android Auto are supported natively. Native CarPlay (wired &amp; wireless) runs on
-        Linux, Mac and Android and requires MFi authentication (see below), either from a coprocessor on the board
-        or from a <a href="https://github.com/f-io/LIVI/blob/main/LIVI-LINK.md">LIVI Link</a>. Android Auto (wired &amp; wireless) is native on Linux, Mac and Android, wireless on Mac requires a LIVI Link.
+        Linux, Android and Mac and requires MFi authentication (see below), from a coprocessor on the board,
+        a <a href="https://github.com/f-io/LIVI/blob/main/LIVI-LINK.md">LIVI Link</a> or certificate import. Android Auto (wired &amp; wireless) is native on Linux, Android and Mac, wireless on Mac requires a LIVI Link.
       </p>
 
       <h2>Installation</h2>
       <p>
-        Pre-built binaries for Linux and macOS are available here:
+        Pre-built binaries for Linux, Android, macOS and iOS are available here:
         <a href="https://github.com/f-io/LIVI/releases">https://github.com/f-io/LIVI/releases</a>
       </p>
+      <p>
+        On Linux, one script installs LIVI on desktop and headless hosts:
+      </p>
+      <pre><code>curl -fL -o install.sh https://raw.githubusercontent.com/f-io/LIVI/main/scripts/install/install.sh
+chmod +x install.sh
+./install.sh</code></pre>
       <p>
         Firmware and the provisioning tool for the LIVI Link are on the
         <a href="firmware/">firmware page</a>.
@@ -315,12 +356,12 @@
       <h2>How it works</h2>
       <p>
         LIVI implements the CarPlay and Android Auto accessory side natively, wired and wireless, on Linux,
-        macOS and Android. Wireless sessions run over LIVI's own Wi-Fi access point with Bluetooth pairing, wired
+        Android and macOS. Wireless sessions run over LIVI's own Wi-Fi access point with Bluetooth pairing, wired
         sessions run directly over the USB cable. Video is decoded on the platform's hardware decoder and
         stays on the GPU end to end through the zero-copy GStreamer pipeline.
       </p>
       <p>
-        Native CarPlay authenticates against the phone with an Apple MFi coprocessor (see below). Android
+        Native CarPlay authenticates against the phone via MFi (see below). Android
         Auto needs no extra hardware.
       </p>
 
@@ -340,7 +381,7 @@
         part of LIVI and are neither shipped nor distributed with it.
       </p>
       <p>
-        LIVI does not support Apple's Basic Accessory Authentication on macOS, but may in the future.
+        Due to the lack of an official API LIVI does not support Apple's Basic Accessory Authentication on macOS.
       </p>
 
       <h2>AirPlay 2 Audio</h2>
@@ -417,7 +458,7 @@
     </main>
     <footer>
       <small>
-        <a href="https://f-io.github.io/">f-io.github.io</a>
+        <a href="https://f-io.dev/github/">f-io.dev/github</a>
       </small>
     </footer>
   </body>
