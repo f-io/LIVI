@@ -140,16 +140,23 @@ impl Projection {
     }
 
     fn navigate(&self, place: Place) {
-        let Some(url) = places::route_url(&self.hub.config(), place) else {
-            return;
-        };
-        let target = match self.active().map(|s| s.link) {
-            Some(Link::Cp(_)) => url.as_str(),
-            Some(Link::Aa(_)) => "maps",
-            Some(Link::Ap(_)) | None => return,
-        };
-        let _ = self.pages.send("/projection".into());
-        self.open_app(target);
+        let cfg = self.hub.config();
+        match self.active().map(|s| s.link) {
+            Some(Link::Cp(_)) => {
+                if let Some(url) = places::route_url(&cfg, place) {
+                    let _ = self.pages.send("/projection".into());
+                    self.open_app(&url);
+                }
+            }
+            Some(Link::Aa(id)) => {
+                if let Some(uri) = places::geo_uri(&cfg, place) {
+                    let _ = self.pages.send("/projection".into());
+                    self.open_app("maps");
+                    self.aa.session(id, SessionCmd::Navigate(uri));
+                }
+            }
+            Some(Link::Ap(_)) | None => {}
+        }
     }
 
     pub(super) fn open_app(&self, target: &str) {

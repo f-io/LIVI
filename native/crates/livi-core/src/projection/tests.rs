@@ -943,6 +943,25 @@ async fn the_home_key_opens_the_route_in_front_once_an_address_is_set() {
 }
 
 #[tokio::test]
+async fn the_home_key_hands_android_auto_the_address() {
+    let mut rig = Rig::new();
+    rig.aa_connect(5, true);
+    rig.aa_drain();
+    rig.p.press_named("navigateHome");
+    assert!(rig.aa_drain().is_empty());
+    rig.hub
+        .update(|s| s.config.home_address.street = "Markt 1".into());
+    rig.p.press_named("navigateHome");
+    assert_eq!(
+        rig.aa_drain(),
+        [
+            command(5, Command::OpenNavigation),
+            aa(5, SessionCmd::Navigate("geo:0,0?q=Markt%201".into()))
+        ]
+    );
+}
+
+#[tokio::test]
 async fn next_device_goes_round_the_phones() {
     let mut rig = Rig::new();
     rig.connect(1, false);

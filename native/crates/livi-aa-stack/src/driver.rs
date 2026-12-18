@@ -46,6 +46,7 @@ pub enum SessionCmd {
         ramp_ms: u32,
     },
     Sensor(Sensor),
+    Navigate(String),
     Close,
     PowerDown,
 }
@@ -370,6 +371,7 @@ impl<M: AaMedia> Phone<M> {
                 Vec::new()
             }
             SessionCmd::Sensor(s) => self.session.send_sensor(&s),
+            SessionCmd::Navigate(uri) => self.session.send_navigate(&uri),
             SessionCmd::Close => {
                 self.begin_close(BYEBYE_USER_SELECTION);
                 Vec::new()

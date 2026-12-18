@@ -6,6 +6,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use livi_aa_proto::ServiceDiscoveryRequest;
+use livi_aa_proto::consts::{ch, ctrl_msg};
 use serde_json::{Map, Value as Json, json};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, watch};
@@ -146,7 +147,12 @@ fn ts_config(v: &Json) -> AaConfig {
 }
 
 fn frame_json(f: &Frame) -> Json {
-    json!([f.ch, f.flags, f.msg_id, hex(&f.payload)])
+    let payload = if f.msg_id == ctrl_msg::SERVICE_DISCOVERY_RESPONSE && f.ch == ch::CONTROL {
+        recorded_sdr(&f.payload)
+    } else {
+        hex(&f.payload)
+    };
+    json!([f.ch, f.flags, f.msg_id, payload])
 }
 
 #[test]
@@ -188,12 +194,20 @@ fn wire_helpers_match() {
     }
 }
 
+const CAR_INTENT_SERVICE: &str = "0a050815920100";
+
+fn recorded_sdr(payload: &[u8]) -> String {
+    let now = hex(payload);
+    assert!(now.contains(CAR_INTENT_SERVICE));
+    now.replacen(CAR_INTENT_SERVICE, "", 1)
+}
+
 #[test]
 fn service_discovery_matches() {
     for case in vectors()["sdr"].as_array().unwrap() {
         let d = discovery::build(&ts_config(&case["config"]));
         let name = &case["name"];
-        assert_eq!(hex(&d.buf), case["hex"], "sdr {name}");
+        assert_eq!(recorded_sdr(&d.buf), case["hex"], "sdr {name}");
         let names = |c: &[discovery::VideoCodec]| {
             Json::from(c.iter().map(|c| c.name()).collect::<Vec<_>>())
         };

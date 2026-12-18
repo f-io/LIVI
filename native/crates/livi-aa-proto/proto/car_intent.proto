@@ -5,7 +5,16 @@ syntax = "proto2";
 
 package livi.aa;
 
+enum CarIntentMessageId {
+  CAR_INTENT_MESSAGE_ID_INTENT = 32769;
+}
+
+enum CarIntentType {
+  CAR_INTENT_TYPE_NAVIGATE = 1;
+}
+
 message CarIntentNotification {
+  optional CarIntentType type = 1;
   optional string metadata = 2;
 }
 

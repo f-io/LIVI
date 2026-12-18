@@ -96,6 +96,12 @@ pub mod phone_msg {
     pub const STATUS: u16 = Id::Status as u16;
 }
 
+pub mod car_intent_msg {
+    use crate::CarIntentMessageId as Id;
+
+    pub const INTENT: u16 = Id::Intent as u16;
+}
+
 pub mod bluetooth_msg {
     use crate::BluetoothMessageId as Id;
 
@@ -127,4 +133,5 @@ pub mod ch {
     pub const WIFI: u8 = 18;
     pub const CLUSTER_VIDEO: u8 = 19;
     pub const CLUSTER_INPUT: u8 = 20;
+    pub const CAR_INTENT: u8 = 21;
 }

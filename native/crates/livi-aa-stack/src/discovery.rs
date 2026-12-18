@@ -4,7 +4,7 @@
 
 use livi_aa_proto::{
     AudioConfiguration, AudioStreamType, BluetoothPairingMethod, BluetoothService, CarInfo,
-    DisplayInsets, DisplayType, InputSourceService, Keycode, MediaCodecType,
+    CarIntentService, DisplayInsets, DisplayType, InputSourceService, Keycode, MediaCodecType,
     MediaPlaybackStatusService, MediaSinkService, MediaSourceService, NavigationClusterType,
     NavigationImageOptions, NavigationStatusService, PhoneStatusService, SensorSourceService,
     SensorType, Service, ServiceDiscoveryResponse, SupportedSensor, Touchscreen, UiConfig,
@@ -429,6 +429,11 @@ pub fn build(cfg: &AaConfig) -> Discovery {
         phone_status: Some(PhoneStatusService {}),
         ..Default::default()
     });
+    channels.push(Service {
+        id: i32::from(ch::CAR_INTENT),
+        car_intent: Some(CarIntentService {}),
+        ..Default::default()
+    });
     if let Some(bssid) = cfg.wifi_bssid.as_ref().filter(|b| !b.is_empty()) {
         channels.push(Service {
             id: i32::from(ch::WIFI),
@@ -511,7 +516,7 @@ mod tests {
         assert_eq!(d.video_codecs, [VideoCodec::H264]);
         assert!(d.cluster_codecs.is_empty());
         let sdr = decoded(&AaConfig::default());
-        assert_eq!(ids(&sdr), [3, 4, 5, 6, 9, 1, 8, 10, 12, 13, 14]);
+        assert_eq!(ids(&sdr), [3, 4, 5, 6, 9, 1, 8, 10, 12, 13, 14, 21]);
         assert_eq!(sdr.display_name.as_deref(), Some("LIVI"));
         let bt = sdr.services[7].bluetooth.as_ref().unwrap();
         assert_eq!(bt.car_address, "00:00:00:00:00:00");
@@ -525,7 +530,7 @@ mod tests {
             telephony_audio: true,
             ..Default::default()
         });
-        assert_eq!(ids(&sdr), [3, 4, 5, 7, 6, 9, 1, 8, 10, 12, 13, 14]);
+        assert_eq!(ids(&sdr), [3, 4, 5, 7, 6, 9, 1, 8, 10, 12, 13, 14, 21]);
         let call = sdr.services[3].media_sink.as_ref().unwrap();
         assert_eq!(
             call.audio_stream_type,
@@ -557,7 +562,7 @@ mod tests {
         assert_eq!(d.video_codecs, [VideoCodec::H265]);
         assert_eq!(d.cluster_codecs, [VideoCodec::H265]);
         let sdr = decoded(&cfg);
-        assert_eq!(ids(&sdr), [3, 19, 20, 6, 9, 1, 8, 10, 12, 13, 14, 18]);
+        assert_eq!(ids(&sdr), [3, 19, 20, 6, 9, 1, 8, 10, 12, 13, 14, 21, 18]);
         for display in &sdr.services[..2] {
             let sink = display.media_sink.as_ref().unwrap();
             assert_eq!(sink.codec_type, Some(MediaCodecType::VideoH265 as i32));

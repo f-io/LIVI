@@ -11,10 +11,11 @@ use tokio::time::Instant;
 
 use livi_aa_proto::{
     AuthCompleteNotification, BluetoothPairingRequest, BluetoothPairingResponse,
-    ChannelOpenResponse, KeyBindingResponse, MediaConfigResponse, MediaConfigStatus,
-    MediaSetupRequest, MessageStatus, PhoneStatusNotification, PingRequest, SensorRequest,
-    SensorResponse, SensorType, VideoFocusMode, VideoFocusNotification, WifiAccessPointType,
-    WifiCredentialsResponse, WifiCredentialsSecurityMode,
+    CarIntentNotification, CarIntentType, ChannelOpenResponse, KeyBindingResponse,
+    MediaConfigResponse, MediaConfigStatus, MediaSetupRequest, MessageStatus,
+    PhoneStatusNotification, PingRequest, SensorRequest, SensorResponse, SensorType,
+    VideoFocusMode, VideoFocusNotification, WifiAccessPointType, WifiCredentialsResponse,
+    WifiCredentialsSecurityMode,
 };
 use livi_wifi::Security;
 
@@ -35,7 +36,8 @@ use crate::log::{debug, detail, trace};
 use crate::sensors::{self, Sensor};
 use crate::wire::decode_start;
 use livi_aa_proto::consts::{
-    bluetooth_msg, ch, ctrl_msg, frame_flags, input_msg, media_msg, phone_msg, sensor_msg, wifi_msg,
+    bluetooth_msg, car_intent_msg, ch, ctrl_msg, frame_flags, input_msg, media_msg, phone_msg,
+    sensor_msg, wifi_msg,
 };
 
 const PING_INTERVAL: Duration = Duration::from_millis(1500);
@@ -255,6 +257,7 @@ pub struct Session {
     cluster_stream_wanted: bool,
     shutdowns_waiting: u32,
     latest: HashMap<i32, Vec<u8>>,
+    car_intent_open: bool,
 }
 
 impl Session {
@@ -296,6 +299,7 @@ impl Session {
             cluster_stream_wanted: true,
             shutdowns_waiting: 0,
             latest: HashMap::new(),
+            car_intent_open: false,
         };
         (session, vec![Out::After(WATCHDOG, Timer::Watchdog)])
     }
@@ -481,6 +485,10 @@ impl Session {
             return out;
         }
         if msg_id == ctrl_msg::CHANNEL_OPEN_REQUEST {
+            if c == ch::CAR_INTENT {
+                println!("[Session] the phone opens the car intent channel");
+                self.car_intent_open = true;
+            }
             if debug() {
                 println!("[Session] CHANNEL_OPEN_REQUEST ch={c}, responding OK");
             }
@@ -1151,6 +1159,27 @@ impl Session {
         out
     }
 
+    pub fn send_navigate(&mut self, uri: &str) -> Vec<Out> {
+        let mut out = Vec::new();
+        if self.state != State::Running || !self.car_intent_open {
+            println!("[Session] no car intent channel, the destination stays here");
+            return out;
+        }
+        let intent = encode(&CarIntentNotification {
+            r#type: Some(CarIntentType::Navigate as i32),
+            metadata: Some(uri.to_string()),
+        });
+        self.send_to(
+            &mut out,
+            ch::CAR_INTENT,
+            frame_flags::ENC_SIGNAL,
+            car_intent_msg::INTENT,
+            intent,
+        );
+        println!("[Session] destination sent as a car intent");
+        out
+    }
+
     pub fn send_sensor(&mut self, sensor: &Sensor) -> Vec<Out> {
         let mut out = Vec::new();
         let Some(batch) = sensors::batch(sensor) else {
@@ -1362,6 +1391,24 @@ pub(crate) mod tests {
         s.on_message(ch::VIDEO, media_msg::SETUP, &[0x08, 0x03]);
         assert_eq!(s.state(), State::Running);
         (s, tx)
+    }
+
+    #[test]
+    fn a_destination_goes_out_once_the_phone_opened_the_channel() {
+        let (mut s, _tx) = running(AaConfig::default());
+        assert!(s.send_navigate("geo:0,0?q=A").is_empty());
+        s.on_message(ch::CAR_INTENT, ctrl_msg::CHANNEL_OPEN_REQUEST, &[]);
+        let mut body = vec![0x08, 0x01, 0x12, 0x0b];
+        body.extend(b"geo:0,0?q=A");
+        assert_eq!(
+            frames(&s.send_navigate("geo:0,0?q=A")),
+            [Frame::new(
+                ch::CAR_INTENT,
+                frame_flags::ENC_SIGNAL,
+                car_intent_msg::INTENT,
+                body
+            )]
+        );
     }
 
     #[test]

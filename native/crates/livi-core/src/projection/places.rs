@@ -21,11 +21,7 @@ pub fn key_of(page: &str) -> Option<&'static str> {
 }
 
 pub fn route_url(cfg: &Config, place: Place) -> Option<String> {
-    let address = match place {
-        Place::Home => &cfg.home_address,
-        Place::Destination => &cfg.destination_address,
-    };
-    let to = encoded(&address.line());
+    let to = address(cfg, place);
     let url = match cfg.nav_app {
         NavApp::AppleMaps => "https://maps.apple.com/directions?destination={address}&mode=driving",
         NavApp::GoogleMaps => "comgooglemaps://?daddr={address}",
@@ -34,6 +30,19 @@ pub fn route_url(cfg: &Config, place: Place) -> Option<String> {
         NavApp::Custom => cfg.nav_app_url.trim(),
     };
     (!to.is_empty() && !url.is_empty()).then(|| url.replace("{address}", &to))
+}
+
+pub fn geo_uri(cfg: &Config, place: Place) -> Option<String> {
+    let to = address(cfg, place);
+    (!to.is_empty()).then(|| format!("geo:0,0?q={to}"))
+}
+
+fn address(cfg: &Config, place: Place) -> String {
+    let address = match place {
+        Place::Home => &cfg.home_address,
+        Place::Destination => &cfg.destination_address,
+    };
+    encoded(&address.line())
 }
 
 fn encoded(text: &str) -> String {
@@ -76,5 +85,7 @@ mod tests {
             assert_eq!(route_url(&cfg, Place::Home), Some(url));
         }
         assert_eq!(route_url(&cfg, Place::Destination), None);
+        assert_eq!(geo_uri(&cfg, Place::Home), Some(format!("geo:0,0?q={to}")));
+        assert_eq!(geo_uri(&cfg, Place::Destination), None);
     }
 }
