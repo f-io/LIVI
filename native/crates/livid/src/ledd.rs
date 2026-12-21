@@ -400,18 +400,33 @@ fn check(rc: libc::c_int) -> std::io::Result<()> {
 
 struct Led {
     path: String,
-    on: Option<bool>,
+    max: u32,
+    level: Option<u32>,
 }
 
 impl Led {
     fn open(name: &str) -> Option<Self> {
         let path = format!("{LEDS_DIR}/{name}/brightness");
-        Path::new(&path).exists().then_some(Self { path, on: None })
+        let max = fs::read_to_string(format!("{LEDS_DIR}/{name}/max_brightness"))
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(1u32)
+            .max(1);
+        Path::new(&path).exists().then_some(Self {
+            path,
+            max,
+            level: None,
+        })
     }
 
-    fn set(&mut self, on: bool) {
-        if self.on != Some(on) && fs::write(&self.path, if on { "1" } else { "0" }).is_ok() {
-            self.on = Some(on);
+    fn set(&mut self, on: bool, pct: u8) {
+        let level = if on {
+            (self.max * pct as u32 / 100).max(1)
+        } else {
+            0
+        };
+        if self.level != Some(level) && fs::write(&self.path, level.to_string()).is_ok() {
+            self.level = Some(level);
         }
     }
 }
@@ -425,11 +440,16 @@ impl Leds {
     fn open() -> std::io::Result<Self> {
         match Spi::open() {
             Ok(spi) => Ok(Self::Pixel(spi)),
-            Err(e) => match (Led::open("red"), Led::open("blue")) {
+            Err(e) => match (
+                Led::open("red").or_else(|| Led::open("green")),
+                Led::open("blue"),
+            ) {
                 (Some(status), Some(bt)) => Ok(Self::Pair(status, bt)),
                 _ => Err(std::io::Error::new(
                     e.kind(),
-                    format!("open {SPI_DEV}: {e}, and there is no red and blue LED either"),
+                    format!(
+                        "open {SPI_DEV}: {e}, and there is no red or green and blue LED either"
+                    ),
                 )),
             },
         }
@@ -442,8 +462,8 @@ impl Leds {
             }
             Self::Pair(status, bt) => {
                 let (s, b) = render_pair(state, cfg, tick);
-                status.set(s);
-                bt.set(b);
+                status.set(s, cfg.brightness_pct);
+                bt.set(b, cfg.brightness_pct);
             }
         }
     }
