@@ -1,0 +1,120 @@
+diff --git a/arch/mips/cpu/start.S b/arch/mips/cpu/start.S
+index a95c95bc..26975eda 100644
+--- a/arch/mips/cpu/start.S
++++ b/arch/mips/cpu/start.S
+@@ -124,6 +124,11 @@ ENTRY(_start)
+ #endif
+ 
+ reset:
++#if defined(CONFIG_SOC_X1600) && !defined(CONFIG_XPL_BUILD)
++	la	t9, x1600_rom_save
++	jalr	t8, t9
++	 nop
++#endif
+ 	mtc0	zero, CP0_COUNT	# clear cp0 count for most accurate boot timing
+ #if __mips_isa_rev >= 6
+ 	mfc0	t0, CP0_CONFIG, 5
+diff --git a/arch/mips/dts/Makefile b/arch/mips/dts/Makefile
+index 7c4ee8b6..06683f85 100644
+--- a/arch/mips/dts/Makefile
++++ b/arch/mips/dts/Makefile
+@@ -30,6 +30,7 @@ dtb-$(CONFIG_BOARD_SFR_NB4_SER) += sfr,nb4-ser.dtb
+ dtb-$(CONFIG_BOARD_TPLINK_WDR4300) += tplink_wdr4300.dtb
+ dtb-$(CONFIG_BOARD_VOCORE2) += vocore_vocore2.dtb
+ dtb-$(CONFIG_TARGET_JZ4780_CI20) += ci20.dtb
++dtb-$(CONFIG_TARGET_LIVI_LINK_X1600) += livi-link-x1600.dtb
+ dtb-$(CONFIG_SOC_LUTON) += luton_pcb090.dtb luton_pcb091.dtb
+ dtb-$(CONFIG_SOC_OCELOT) += ocelot_pcb120.dtb ocelot_pcb123.dtb
+ dtb-$(CONFIG_SOC_JR2) += jr2_pcb110.dtb jr2_pcb111.dtb serval2_pcb112.dtb
+diff --git a/arch/mips/mach-jz47xx/Kconfig b/arch/mips/mach-jz47xx/Kconfig
+index 858173e7..50f8ef8d 100644
+--- a/arch/mips/mach-jz47xx/Kconfig
++++ b/arch/mips/mach-jz47xx/Kconfig
+@@ -12,6 +12,13 @@ config SOC_JZ4780
+ 	help
+ 	  Support for Ingenic JZ4780 family SoCs.
+ 
++config SOC_X1600
++	bool
++	select MIPS_L2_CACHE
++	select SUPPORT_LITTLE_ENDIAN
++	select SUPPORTS_CPU_MIPS32_R1
++	select SUPPORTS_CPU_MIPS32_R2
++
+ choice
+ 	prompt "Board select"
+ 
+@@ -19,8 +26,13 @@ config TARGET_JZ4780_CI20
+ 	bool "Creator CI20 Reference Board"
+ 	select SOC_JZ4780
+ 
++config TARGET_LIVI_LINK_X1600
++	bool "LIVI Link X1600"
++	select SOC_X1600
++
+ endchoice
+ 
+ source "board/imgtec/ci20/Kconfig"
++source "board/livi/x1600/Kconfig"
+ 
+ endmenu
+diff --git a/arch/mips/mach-jz47xx/Makefile b/arch/mips/mach-jz47xx/Makefile
+index 5621a09b..27b8ec9a 100644
+--- a/arch/mips/mach-jz47xx/Makefile
++++ b/arch/mips/mach-jz47xx/Makefile
+@@ -3,3 +3,4 @@
+ extra-$(CONFIG_XPL_BUILD)	:= start.o
+ 
+ obj-$(CONFIG_SOC_JZ4780)	+= jz4780/
++obj-$(CONFIG_SOC_X1600)	+= x1600/
+diff --git a/arch/mips/mach-jz47xx/start.S b/arch/mips/mach-jz47xx/start.S
+index 0d40e637..48225d82 100644
+--- a/arch/mips/mach-jz47xx/start.S
++++ b/arch/mips/mach-jz47xx/start.S
+@@ -20,6 +20,38 @@
+ _start:
+ #ifdef CONFIG_XPL_BUILD
+ 
++#ifdef CONFIG_SOC_X1600
++	addiu	sp, sp, -48
++	sw	ra, 0(sp)
++	sw	s0, 4(sp)
++	sw	s1, 8(sp)
++	sw	s2, 12(sp)
++	sw	s3, 16(sp)
++	sw	s4, 20(sp)
++	sw	s5, 24(sp)
++	sw	s6, 28(sp)
++	sw	s7, 32(sp)
++	sw	gp, 36(sp)
++	sw	fp, 40(sp)
++	sw	k0, 44(sp)
++	jal	board_init_f
++	 move	a0, zero
++	lw	ra, 0(sp)
++	lw	s0, 4(sp)
++	lw	s1, 8(sp)
++	lw	s2, 12(sp)
++	lw	s3, 16(sp)
++	lw	s4, 20(sp)
++	lw	s5, 24(sp)
++	lw	s6, 28(sp)
++	lw	s7, 32(sp)
++	lw	gp, 36(sp)
++	lw	fp, 40(sp)
++	lw	k0, 44(sp)
++	jr	ra
++	 addiu	sp, sp, 48
++#else
++
+ 	/* magic value ("MSPL") */
+ 	.word 0x4d53504c
+ 
+@@ -54,6 +86,7 @@ _start:
+ 
+ 	b		board_init_f
+ 	 nop
++#endif
+ 
+ #ifdef CONFIG_SOC_JZ4780
+ 

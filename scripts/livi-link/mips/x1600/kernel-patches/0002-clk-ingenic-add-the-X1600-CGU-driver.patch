@@ -1,0 +1,461 @@
+Subject: [PATCH] clk: ingenic: add the X1600 CGU driver
+
+diff --git a/Documentation/devicetree/bindings/clock/ingenic,cgu.yaml b/Documentation/devicetree/bindings/clock/ingenic,cgu.yaml
+index 509df06b9..c622131c5 100644
+--- a/Documentation/devicetree/bindings/clock/ingenic,cgu.yaml
++++ b/Documentation/devicetree/bindings/clock/ingenic,cgu.yaml
+@@ -28,6 +28,7 @@ select:
+           - ingenic,jz4770-cgu
+           - ingenic,jz4780-cgu
+           - ingenic,x1000-cgu
++          - ingenic,x1600-cgu
+           - ingenic,x1830-cgu
+   required:
+     - compatible
+@@ -58,6 +59,7 @@ properties:
+           - ingenic,jz4770-cgu
+           - ingenic,jz4780-cgu
+           - ingenic,x1000-cgu
++          - ingenic,x1600-cgu
+           - ingenic,x1830-cgu
+       - const: simple-mfd
+     minItems: 1
+diff --git a/drivers/clk/ingenic/Kconfig b/drivers/clk/ingenic/Kconfig
+index f80ac4f29..9b8b00c9e 100644
+--- a/drivers/clk/ingenic/Kconfig
++++ b/drivers/clk/ingenic/Kconfig
+@@ -75,6 +75,16 @@ config INGENIC_CGU_X1000
+ 
+ 	  If building for a X1000 SoC, you want to say Y here.
+ 
++config INGENIC_CGU_X1600
++	bool "Ingenic X1600 CGU driver"
++	default MACH_X1600
++	select INGENIC_CGU_COMMON
++	help
++	  Support the clocks provided by the CGU hardware on Ingenic X1600
++	  and compatible SoCs.
++
++	  If building for a X1600 SoC, you want to say Y here.
++
+ config INGENIC_CGU_X1830
+ 	bool "Ingenic X1830 CGU driver"
+ 	default MACH_X1830
+diff --git a/drivers/clk/ingenic/Makefile b/drivers/clk/ingenic/Makefile
+index 81d8e23c2..7e93e0893 100644
+--- a/drivers/clk/ingenic/Makefile
++++ b/drivers/clk/ingenic/Makefile
+@@ -7,5 +7,6 @@ obj-$(CONFIG_INGENIC_CGU_JZ4760)	+= jz4760-cgu.o
+ obj-$(CONFIG_INGENIC_CGU_JZ4770)	+= jz4770-cgu.o
+ obj-$(CONFIG_INGENIC_CGU_JZ4780)	+= jz4780-cgu.o
+ obj-$(CONFIG_INGENIC_CGU_X1000)		+= x1000-cgu.o
++obj-$(CONFIG_INGENIC_CGU_X1600)		+= x1600-cgu.o
+ obj-$(CONFIG_INGENIC_CGU_X1830)		+= x1830-cgu.o
+ obj-$(CONFIG_INGENIC_TCU_CLK)		+= tcu.o
+diff --git a/drivers/clk/ingenic/x1600-cgu.c b/drivers/clk/ingenic/x1600-cgu.c
+new file mode 100644
+index 000000000..0e6342d03
+--- /dev/null
++++ b/drivers/clk/ingenic/x1600-cgu.c
+@@ -0,0 +1,351 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * X1600 SoC CGU driver
++ * Copyright (c) 2025-2026 Lasse Heitgres
++ */
++
++#include <linux/delay.h>
++#include <linux/clk-provider.h>
++#include <linux/io.h>
++#include <linux/math64.h>
++#include <linux/of.h>
++
++#include <dt-bindings/clock/ingenic,x1600-cgu.h>
++
++#include "cgu.h"
++#include "pm.h"
++
++#define CGU_REG_CPCCR		0x00
++#define CGU_REG_APLL		0x10
++#define CGU_REG_MPLL		0x14
++#define CGU_REG_EPLL		0x18
++#define CGU_REG_CLKGR0		0x20
++#define CGU_REG_OPCR		0x24
++#define CGU_REG_CLKGR1		0x28
++#define CGU_REG_DDRCDR		0x2c
++#define CGU_REG_USBPCR		0x3c
++#define CGU_REG_USBPCR1		0x48
++#define CGU_REG_SSICDR		0x5c
++#define CGU_REG_MSC0CDR		0x68
++#define CGU_REG_SFCCDR		0x74
++#define CGU_REG_MSC1CDR		0xa4
++#define CGU_REG_SRBC		0xc4
++
++#define PLL_EN			BIT(0)
++#define PLL_M_SHIFT		20
++#define PLL_M_MASK		0xfff
++#define PLL_N_SHIFT		14
++#define PLL_N_MASK		0x3f
++#define PLL_OD1_SHIFT		11
++#define PLL_OD0_SHIFT		8
++#define PLL_OD_MASK		0x7
++
++#define OPCR_SPENDN0		BIT(7)
++#define OPCR_GATE_USBPHY	BIT(23)
++#define SRBC_USB_SR		BIT(12)
++
++#define USBPCR_SIDDQ		BIT(21)
++#define USBPCR_OTG_DISABLE	BIT(20)
++
++#define USBPCR1_REFCLKDIV_SHIFT	24
++#define USBPCR1_REFCLKDIV_MASK	(0x3 << USBPCR1_REFCLKDIV_SHIFT)
++#define USBPCR1_REFCLKDIV_48	(0x2 << USBPCR1_REFCLKDIV_SHIFT)
++#define USBPCR1_REFCLKDIV_24	(0x1 << USBPCR1_REFCLKDIV_SHIFT)
++#define USBPCR1_REFCLKDIV_12	(0x0 << USBPCR1_REFCLKDIV_SHIFT)
++
++static struct ingenic_cgu *cgu;
++
++static u32 x1600_pll_read(struct clk_hw *hw)
++{
++	switch (to_ingenic_clk(hw)->idx) {
++	case X1600_CLK_APLL:
++		return readl(cgu->base + CGU_REG_APLL);
++	case X1600_CLK_MPLL:
++		return readl(cgu->base + CGU_REG_MPLL);
++	default:
++		return readl(cgu->base + CGU_REG_EPLL);
++	}
++}
++
++static unsigned long x1600_pll_recalc_rate(struct clk_hw *hw,
++					   unsigned long parent_rate)
++{
++	u32 reg = x1600_pll_read(hw);
++	u32 m = (reg >> PLL_M_SHIFT) & PLL_M_MASK;
++	u32 n = (reg >> PLL_N_SHIFT) & PLL_N_MASK;
++	u32 od1 = (reg >> PLL_OD1_SHIFT) & PLL_OD_MASK;
++	u32 od0 = (reg >> PLL_OD0_SHIFT) & PLL_OD_MASK;
++
++	if (!(reg & PLL_EN) || !m || !n || !od1 || !od0)
++		return 0;
++
++	return div_u64((u64)parent_rate * m, n * od1 * od0);
++}
++
++static int x1600_pll_is_enabled(struct clk_hw *hw)
++{
++	return !!(x1600_pll_read(hw) & PLL_EN);
++}
++
++static const struct clk_ops x1600_pll_ops = {
++	.recalc_rate	= x1600_pll_recalc_rate,
++	.is_enabled	= x1600_pll_is_enabled,
++};
++
++static unsigned long x1600_otg_phy_recalc_rate(struct clk_hw *hw,
++						unsigned long parent_rate)
++{
++	switch (readl(cgu->base + CGU_REG_USBPCR1) & USBPCR1_REFCLKDIV_MASK) {
++	case USBPCR1_REFCLKDIV_12:
++		return 12000000;
++	case USBPCR1_REFCLKDIV_24:
++		return 24000000;
++	case USBPCR1_REFCLKDIV_48:
++		return 48000000;
++	}
++
++	return parent_rate;
++}
++
++static int x1600_otg_phy_determine_rate(struct clk_hw *hw,
++					struct clk_rate_request *req)
++{
++	if (req->rate < 18000000)
++		req->rate = 12000000;
++	else if (req->rate < 36000000)
++		req->rate = 24000000;
++	else
++		req->rate = 48000000;
++
++	return 0;
++}
++
++static int x1600_otg_phy_set_rate(struct clk_hw *hw, unsigned long rate,
++				  unsigned long parent_rate)
++{
++	unsigned long flags;
++	u32 div, reg;
++
++	switch (rate) {
++	case 12000000:
++		div = USBPCR1_REFCLKDIV_12;
++		break;
++	case 24000000:
++		div = USBPCR1_REFCLKDIV_24;
++		break;
++	case 48000000:
++		div = USBPCR1_REFCLKDIV_48;
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	spin_lock_irqsave(&cgu->lock, flags);
++	reg = readl(cgu->base + CGU_REG_USBPCR1) & ~USBPCR1_REFCLKDIV_MASK;
++	writel(reg | div, cgu->base + CGU_REG_USBPCR1);
++	spin_unlock_irqrestore(&cgu->lock, flags);
++
++	return 0;
++}
++
++static int x1600_usb_phy_enable(struct clk_hw *hw)
++{
++	void __iomem *opcr = cgu->base + CGU_REG_OPCR;
++	void __iomem *srbc = cgu->base + CGU_REG_SRBC;
++	void __iomem *usbpcr = cgu->base + CGU_REG_USBPCR;
++
++	writel(readl(opcr) & ~OPCR_GATE_USBPHY, opcr);
++	writel(readl(srbc) | SRBC_USB_SR, srbc);
++	udelay(10);
++	writel(readl(srbc) & ~SRBC_USB_SR, srbc);
++	writel(readl(opcr) | OPCR_SPENDN0, opcr);
++	udelay(10);
++	writel(readl(usbpcr) & ~(USBPCR_OTG_DISABLE | USBPCR_SIDDQ), usbpcr);
++	return 0;
++}
++
++static void x1600_usb_phy_disable(struct clk_hw *hw)
++{
++	void __iomem *opcr = cgu->base + CGU_REG_OPCR;
++	void __iomem *usbpcr = cgu->base + CGU_REG_USBPCR;
++
++	writel(readl(opcr) & ~OPCR_SPENDN0, opcr);
++	writel(readl(usbpcr) | USBPCR_OTG_DISABLE | USBPCR_SIDDQ, usbpcr);
++}
++
++static int x1600_usb_phy_is_enabled(struct clk_hw *hw)
++{
++	u32 opcr = readl(cgu->base + CGU_REG_OPCR);
++	u32 usbpcr = readl(cgu->base + CGU_REG_USBPCR);
++
++	return (opcr & OPCR_SPENDN0) && !(opcr & OPCR_GATE_USBPHY) &&
++		!(usbpcr & (USBPCR_SIDDQ | USBPCR_OTG_DISABLE));
++}
++
++static const struct clk_ops x1600_otg_phy_ops = {
++	.recalc_rate	= x1600_otg_phy_recalc_rate,
++	.determine_rate	= x1600_otg_phy_determine_rate,
++	.set_rate	= x1600_otg_phy_set_rate,
++	.enable		= x1600_usb_phy_enable,
++	.disable	= x1600_usb_phy_disable,
++	.is_enabled	= x1600_usb_phy_is_enabled,
++};
++
++#define X1600_PLL(_name)						\
++	{								\
++		_name, CGU_CLK_CUSTOM,					\
++		.parents = { X1600_CLK_EXCLK, -1, -1, -1 },		\
++		.custom = { &x1600_pll_ops },				\
++	}
++
++#define X1600_CDR(_name, _reg, _mul, _gate)				\
++	{								\
++		_name, CGU_CLK_MUX | CGU_CLK_DIV | CGU_CLK_GATE,	\
++		.parents = { X1600_CLK_SCLKA, X1600_CLK_MPLL,		\
++			     X1600_CLK_EPLL, X1600_CLK_EXCLK },		\
++		.mux = { _reg, 30, 2 },					\
++		.div = { _reg, 0, _mul, 8, 29, 28, 27 },		\
++		.gate = { CGU_REG_CLKGR0, _gate },			\
++	}
++
++#define X1600_GATE(_name, _parent, _reg, _bit)				\
++	{								\
++		_name, CGU_CLK_GATE,					\
++		.parents = { _parent },					\
++		.gate = { _reg, _bit },					\
++	}
++
++static const struct ingenic_cgu_clk_info x1600_cgu_clocks[] = {
++	[X1600_CLK_EXCLK] = { "ext", CGU_CLK_EXT },
++	[X1600_CLK_RTCLK] = { "rtc", CGU_CLK_EXT },
++
++	[X1600_CLK_APLL] = X1600_PLL("apll"),
++	[X1600_CLK_MPLL] = X1600_PLL("mpll"),
++	[X1600_CLK_EPLL] = X1600_PLL("epll"),
++
++	[X1600_CLK_OTGPHY] = {
++		"otg_phy", CGU_CLK_CUSTOM,
++		.parents = { X1600_CLK_EXCLK, -1, -1, -1 },
++		.custom = { &x1600_otg_phy_ops },
++	},
++
++	[X1600_CLK_SCLKA] = {
++		"sclk_a", CGU_CLK_MUX,
++		.parents = { -1, X1600_CLK_EXCLK, X1600_CLK_APLL, -1 },
++		.mux = { CGU_REG_CPCCR, 30, 2 },
++	},
++
++	[X1600_CLK_CPUMUX] = {
++		"cpu_mux", CGU_CLK_MUX,
++		.parents = { -1, X1600_CLK_SCLKA, X1600_CLK_MPLL, -1 },
++		.mux = { CGU_REG_CPCCR, 28, 2 },
++	},
++
++	[X1600_CLK_CPU] = {
++		"cpu", CGU_CLK_DIV,
++		.flags = CLK_IS_CRITICAL,
++		.parents = { X1600_CLK_CPUMUX },
++		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, -1, -1 },
++	},
++
++	[X1600_CLK_L2CACHE] = {
++		"l2cache", CGU_CLK_DIV,
++		.flags = CLK_IS_CRITICAL,
++		.parents = { X1600_CLK_CPUMUX },
++		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, -1, -1 },
++	},
++
++	[X1600_CLK_AHB0] = {
++		"ahb0", CGU_CLK_MUX | CGU_CLK_DIV,
++		.parents = { -1, X1600_CLK_SCLKA, X1600_CLK_MPLL, -1 },
++		.mux = { CGU_REG_CPCCR, 26, 2 },
++		.div = { CGU_REG_CPCCR, 8, 1, 4, 21, -1, -1 },
++	},
++
++	[X1600_CLK_AHB2PMUX] = {
++		"ahb2_apb_mux", CGU_CLK_MUX,
++		.parents = { -1, X1600_CLK_SCLKA, X1600_CLK_MPLL, -1 },
++		.mux = { CGU_REG_CPCCR, 24, 2 },
++	},
++
++	[X1600_CLK_AHB2] = {
++		"ahb2", CGU_CLK_DIV,
++		.parents = { X1600_CLK_AHB2PMUX },
++		.div = { CGU_REG_CPCCR, 12, 1, 4, 20, -1, -1 },
++	},
++
++	[X1600_CLK_PCLK] = {
++		"pclk", CGU_CLK_DIV | CGU_CLK_GATE,
++		.flags = CLK_IS_CRITICAL,
++		.parents = { X1600_CLK_AHB2PMUX },
++		.div = { CGU_REG_CPCCR, 16, 1, 4, 20, -1, -1 },
++		.gate = { CGU_REG_CLKGR0, 28 },
++	},
++
++	[X1600_CLK_DDR] = {
++		"ddr", CGU_CLK_MUX | CGU_CLK_DIV | CGU_CLK_GATE,
++		.flags = CLK_IS_CRITICAL,
++		.parents = { -1, X1600_CLK_APLL, X1600_CLK_MPLL, -1 },
++		.mux = { CGU_REG_DDRCDR, 30, 2 },
++		.div = { CGU_REG_DDRCDR, 0, 1, 4, 29, 28, 27 },
++		.gate = { CGU_REG_CLKGR0, 31 },
++	},
++
++	[X1600_CLK_MSC0] = X1600_CDR("msc0", CGU_REG_MSC0CDR, 2, 4),
++	[X1600_CLK_MSC1] = X1600_CDR("msc1", CGU_REG_MSC1CDR, 2, 5),
++	[X1600_CLK_SFC] = X1600_CDR("sfc", CGU_REG_SFCCDR, 1, 2),
++	[X1600_CLK_SSI] = X1600_CDR("ssi", CGU_REG_SSICDR, 1, 19),
++
++	[X1600_CLK_EXCLK_DIV512] = {
++		"exclk_div512", CGU_CLK_FIXDIV,
++		.parents = { X1600_CLK_EXCLK },
++		.fixdiv = { 512 },
++	},
++
++	[X1600_CLK_RTC] = {
++		"rtc_ercs", CGU_CLK_MUX | CGU_CLK_GATE,
++		.parents = { X1600_CLK_EXCLK_DIV512, X1600_CLK_RTCLK },
++		.mux = { CGU_REG_OPCR, 2, 1 },
++		.gate = { CGU_REG_CLKGR0, 27 },
++	},
++
++	[X1600_CLK_NEMC] = X1600_GATE("nemc", X1600_CLK_AHB2, CGU_REG_CLKGR0, 0),
++	[X1600_CLK_EFUSE] = X1600_GATE("efuse", X1600_CLK_AHB2, CGU_REG_CLKGR0, 1),
++	[X1600_CLK_OTG] = X1600_GATE("otg", X1600_CLK_EXCLK, CGU_REG_CLKGR0, 3),
++	[X1600_CLK_I2C0] = X1600_GATE("i2c0", X1600_CLK_PCLK, CGU_REG_CLKGR0, 7),
++	[X1600_CLK_I2C1] = X1600_GATE("i2c1", X1600_CLK_PCLK, CGU_REG_CLKGR0, 8),
++	[X1600_CLK_AIC] = X1600_GATE("aic", X1600_CLK_EXCLK, CGU_REG_CLKGR0, 11),
++	[X1600_CLK_SADC] = X1600_GATE("sadc", X1600_CLK_EXCLK, CGU_REG_CLKGR0, 13),
++	[X1600_CLK_UART0] = X1600_GATE("uart0", X1600_CLK_EXCLK, CGU_REG_CLKGR0, 14),
++	[X1600_CLK_UART1] = X1600_GATE("uart1", X1600_CLK_EXCLK, CGU_REG_CLKGR0, 15),
++	[X1600_CLK_UART2] = X1600_GATE("uart2", X1600_CLK_EXCLK, CGU_REG_CLKGR0, 16),
++	[X1600_CLK_DTRNG] = X1600_GATE("dtrng", X1600_CLK_PCLK, CGU_REG_CLKGR0, 17),
++	[X1600_CLK_TCU] = X1600_GATE("tcu", X1600_CLK_EXCLK, CGU_REG_CLKGR0, 18),
++	[X1600_CLK_OST] = X1600_GATE("ost", X1600_CLK_EXCLK, CGU_REG_CLKGR0, 20),
++	[X1600_CLK_PDMA] = X1600_GATE("pdma", X1600_CLK_EXCLK, CGU_REG_CLKGR0, 21),
++	[X1600_CLK_UART3] = X1600_GATE("uart3", X1600_CLK_EXCLK, CGU_REG_CLKGR1, 16),
++
++	[X1600_CLK_INTC] = {
++		"intc", CGU_CLK_GATE,
++		.flags = CLK_IS_CRITICAL,
++		.parents = { X1600_CLK_PCLK },
++		.gate = { CGU_REG_CLKGR1, 26 },
++	},
++};
++
++static void __init x1600_cgu_init(struct device_node *np)
++{
++	cgu = ingenic_cgu_new(x1600_cgu_clocks, ARRAY_SIZE(x1600_cgu_clocks), np);
++	if (!cgu) {
++		pr_err("%s: failed to initialise CGU\n", __func__);
++		return;
++	}
++
++	if (ingenic_cgu_register_clocks(cgu)) {
++		pr_err("%s: failed to register CGU clocks\n", __func__);
++		return;
++	}
++
++	ingenic_cgu_register_syscore(cgu);
++}
++CLK_OF_DECLARE_DRIVER(x1600_cgu, "ingenic,x1600-cgu", x1600_cgu_init);
+diff --git a/include/dt-bindings/clock/ingenic,x1600-cgu.h b/include/dt-bindings/clock/ingenic,x1600-cgu.h
+new file mode 100644
+index 000000000..db5f8d237
+--- /dev/null
++++ b/include/dt-bindings/clock/ingenic,x1600-cgu.h
+@@ -0,0 +1,44 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++
++#ifndef __DT_BINDINGS_CLOCK_X1600_CGU_H__
++#define __DT_BINDINGS_CLOCK_X1600_CGU_H__
++
++#define X1600_CLK_EXCLK		0
++#define X1600_CLK_RTCLK		1
++#define X1600_CLK_APLL		2
++#define X1600_CLK_MPLL		3
++#define X1600_CLK_EPLL		4
++#define X1600_CLK_OTGPHY	5
++#define X1600_CLK_SCLKA		6
++#define X1600_CLK_CPUMUX	7
++#define X1600_CLK_CPU		8
++#define X1600_CLK_L2CACHE	9
++#define X1600_CLK_AHB0		10
++#define X1600_CLK_AHB2PMUX	11
++#define X1600_CLK_AHB2		12
++#define X1600_CLK_PCLK		13
++#define X1600_CLK_DDR		14
++#define X1600_CLK_MSC0		15
++#define X1600_CLK_MSC1		16
++#define X1600_CLK_SFC		17
++#define X1600_CLK_SSI		18
++#define X1600_CLK_EXCLK_DIV512	19
++#define X1600_CLK_RTC		20
++#define X1600_CLK_NEMC		21
++#define X1600_CLK_EFUSE		22
++#define X1600_CLK_OTG		23
++#define X1600_CLK_I2C0		24
++#define X1600_CLK_I2C1		25
++#define X1600_CLK_AIC		26
++#define X1600_CLK_SADC		27
++#define X1600_CLK_UART0		28
++#define X1600_CLK_UART1		29
++#define X1600_CLK_UART2		30
++#define X1600_CLK_DTRNG		31
++#define X1600_CLK_TCU		32
++#define X1600_CLK_OST		33
++#define X1600_CLK_PDMA		34
++#define X1600_CLK_UART3		35
++#define X1600_CLK_INTC		36
++
++#endif

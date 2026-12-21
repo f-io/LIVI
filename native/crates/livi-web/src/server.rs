@@ -47,6 +47,7 @@ pub struct WebCaps {
     pub mfi: String,
     pub bt: String,
     pub led: bool,
+    pub led_color: bool,
     pub flash: Flash,
     pub update_conf: String,
 }

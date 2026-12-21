@@ -1,0 +1,227 @@
+Subject: [PATCH] pwm: add the Ingenic X1600 PWM driver
+
+--- a/arch/mips/boot/dts/ingenic/x1600.dtsi
++++ b/arch/mips/boot/dts/ingenic/x1600.dtsi
+@@ -343,4 +343,17 @@
+ 
+ 		status = "disabled";
+ 	};
++
++	pwm: pwm@134c0000 {
++		compatible = "ingenic,x1600-pwm";
++		reg = <0x134c0000 0x1000>;
++		#pwm-cells = <3>;
++
++		clocks = <&cgu X1600_CLK_PWM>;
++		assigned-clocks = <&cgu X1600_CLK_PWM>;
++		assigned-clock-parents = <&cgu X1600_CLK_MPLL>;
++		assigned-clock-rates = <24000000>;
++
++		status = "disabled";
++	};
+ };
+--- a/drivers/clk/ingenic/x1600-cgu.c
++++ b/drivers/clk/ingenic/x1600-cgu.c
+@@ -28,6 +28,7 @@
+ #define CGU_REG_SSICDR		0x5c
+ #define CGU_REG_MSC0CDR		0x68
+ #define CGU_REG_SFCCDR		0x74
++#define CGU_REG_PWMCDR		0x6c
+ #define CGU_REG_MSC1CDR		0xa4
+ #define CGU_REG_SRBC		0xc4
+ 
+@@ -330,6 +331,15 @@
+ 		.flags = CLK_IS_CRITICAL,
+ 		.parents = { X1600_CLK_PCLK },
+ 		.gate = { CGU_REG_CLKGR1, 26 },
++	},
++
++	[X1600_CLK_PWM] = {
++		"pwm", CGU_CLK_MUX | CGU_CLK_DIV | CGU_CLK_GATE,
++		.parents = { X1600_CLK_SCLKA, X1600_CLK_MPLL,
++			     X1600_CLK_EPLL, -1 },
++		.mux = { CGU_REG_PWMCDR, 30, 2 },
++		.div = { CGU_REG_PWMCDR, 0, 1, 4, 29, 28, 27 },
++		.gate = { CGU_REG_CLKGR1, 5 },
+ 	},
+ };
+ 
+--- a/drivers/pwm/Kconfig
++++ b/drivers/pwm/Kconfig
+@@ -381,6 +381,17 @@
+ 	  To compile this driver as a module, choose M here: the module
+ 	  will be called pwm-jz4740.
+ 
++config PWM_X1600
++	tristate "Ingenic X1600 PWM support"
++	depends on MACH_INGENIC || COMPILE_TEST
++	depends on COMMON_CLK && OF && HAS_IOMEM
++	help
++	  Generic PWM framework driver for the PWM controller of the
++	  Ingenic X1600.
++
++	  To compile this driver as a module, choose M here: the module
++	  will be called pwm-x1600.
++
+ config PWM_KEEMBAY
+ 	tristate "Intel Keem Bay PWM driver"
+ 	depends on ARCH_KEEMBAY || COMPILE_TEST
+--- a/drivers/pwm/Makefile
++++ b/drivers/pwm/Makefile
+@@ -32,6 +32,7 @@
+ obj-$(CONFIG_PWM_IPQ)		+= pwm-ipq.o
+ obj-$(CONFIG_PWM_IQS620A)	+= pwm-iqs620a.o
+ obj-$(CONFIG_PWM_JZ4740)	+= pwm-jz4740.o
++obj-$(CONFIG_PWM_X1600)	+= pwm-x1600.o
+ obj-$(CONFIG_PWM_KEEMBAY)	+= pwm-keembay.o
+ obj-$(CONFIG_PWM_LOONGSON)	+= pwm-loongson.o
+ obj-$(CONFIG_PWM_LP3943)	+= pwm-lp3943.o
+--- a/drivers/pwm/pwm-x1600.c
++++ b/drivers/pwm/pwm-x1600.c
+@@ -0,0 +1,137 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include <linux/bits.h>
++#include <linux/clk.h>
++#include <linux/io.h>
++#include <linux/math64.h>
++#include <linux/mod_devicetable.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/pwm.h>
++
++#define X1600_PWM_ENS		0x00
++#define X1600_PWM_ENC		0x04
++#define X1600_PWM_EN		0x08
++#define X1600_PWM_UPT		0x10
++#define X1600_PWM_MS		0x20
++#define X1600_PWM_INL		0x24
++#define X1600_PWM_IDL		0x28
++#define X1600_PWM_CCFG(n)	(0x40 + 4 * (n))
++#define X1600_PWM_WCFG(n)	(0x80 + 4 * (n))
++
++#define X1600_PWM_CHANNELS	8
++#define X1600_PWM_MAX_COUNT	0xffff
++
++struct x1600_pwm {
++	void __iomem *base;
++	unsigned long rate;
++};
++
++static void x1600_pwm_bit(struct x1600_pwm *p, unsigned int reg,
++			  unsigned int ch, bool set)
++{
++	u32 val = readl(p->base + reg);
++
++	writel(set ? val | BIT(ch) : val & ~BIT(ch), p->base + reg);
++}
++
++static void x1600_pwm_hold(struct x1600_pwm *p, unsigned int ch, bool high)
++{
++	x1600_pwm_bit(p, X1600_PWM_IDL, ch, high);
++	writel(BIT(ch), p->base + X1600_PWM_ENC);
++}
++
++static int x1600_pwm_apply(struct pwm_chip *chip, struct pwm_device *pwm,
++			   const struct pwm_state *state)
++{
++	struct x1600_pwm *p = pwmchip_get_drvdata(chip);
++	unsigned int ch = pwm->hwpwm;
++	u64 total, high, low;
++
++	if (state->polarity != PWM_POLARITY_NORMAL)
++		return -EINVAL;
++
++	if (!state->enabled) {
++		x1600_pwm_hold(p, ch, false);
++		return 0;
++	}
++
++	total = mul_u64_u64_div_u64(state->period, p->rate, NSEC_PER_SEC);
++	total = min_t(u64, total, 2 * X1600_PWM_MAX_COUNT);
++	if (total < 2)
++		return -EINVAL;
++
++	high = mul_u64_u64_div_u64(state->duty_cycle, p->rate, NSEC_PER_SEC);
++	high = min(high, total);
++	if (!high || high == total) {
++		x1600_pwm_hold(p, ch, high);
++		return 0;
++	}
++
++	low = total - high;
++	high = min_t(u64, high, X1600_PWM_MAX_COUNT);
++	low = min_t(u64, low, X1600_PWM_MAX_COUNT);
++
++	writel(0, p->base + X1600_PWM_CCFG(ch));
++	x1600_pwm_bit(p, X1600_PWM_MS, ch, false);
++	x1600_pwm_bit(p, X1600_PWM_INL, ch, false);
++	x1600_pwm_bit(p, X1600_PWM_IDL, ch, false);
++	writel(high << 16 | low, p->base + X1600_PWM_WCFG(ch));
++
++	if (readl(p->base + X1600_PWM_EN) & BIT(ch))
++		writel(BIT(ch), p->base + X1600_PWM_UPT);
++	else
++		writel(BIT(ch), p->base + X1600_PWM_ENS);
++
++	return 0;
++}
++
++static const struct pwm_ops x1600_pwm_ops = {
++	.apply = x1600_pwm_apply,
++};
++
++static int x1600_pwm_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct pwm_chip *chip;
++	struct x1600_pwm *p;
++	struct clk *clk;
++
++	chip = devm_pwmchip_alloc(dev, X1600_PWM_CHANNELS, sizeof(*p));
++	if (IS_ERR(chip))
++		return PTR_ERR(chip);
++	p = pwmchip_get_drvdata(chip);
++
++	p->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(p->base))
++		return PTR_ERR(p->base);
++
++	clk = devm_clk_get_enabled(dev, NULL);
++	if (IS_ERR(clk))
++		return dev_err_probe(dev, PTR_ERR(clk), "no clock\n");
++
++	p->rate = clk_get_rate(clk);
++	if (!p->rate)
++		return dev_err_probe(dev, -EINVAL, "clock has no rate\n");
++
++	chip->ops = &x1600_pwm_ops;
++	return devm_pwmchip_add(dev, chip);
++}
++
++static const struct of_device_id x1600_pwm_of_match[] = {
++	{ .compatible = "ingenic,x1600-pwm" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, x1600_pwm_of_match);
++
++static struct platform_driver x1600_pwm_driver = {
++	.driver = {
++		.name = "x1600-pwm",
++		.of_match_table = x1600_pwm_of_match,
++	},
++	.probe = x1600_pwm_probe,
++};
++module_platform_driver(x1600_pwm_driver);
++
++MODULE_DESCRIPTION("Ingenic X1600 PWM driver");
++MODULE_LICENSE("GPL");
+--- a/include/dt-bindings/clock/ingenic,x1600-cgu.h
++++ b/include/dt-bindings/clock/ingenic,x1600-cgu.h
+@@ -40,5 +40,6 @@
+ #define X1600_CLK_PDMA		34
+ #define X1600_CLK_UART3		35
+ #define X1600_CLK_INTC		36
++#define X1600_CLK_PWM		37
+ 
+ #endif

@@ -12,9 +12,10 @@ const WAITING: &str = "off, waiting for LIVI";
 
 pub(crate) fn caps_json() -> String {
     format!(
-        r#"{{"flash":{{"mtd":{}}},"led":{}}}"#,
+        r#"{{"flash":{{"mtd":{}}},"led":{},"led_color":{}}}"#,
         !caps().flash.mtd.is_empty(),
-        caps().led
+        caps().led,
+        caps().led_color
     )
 }
 

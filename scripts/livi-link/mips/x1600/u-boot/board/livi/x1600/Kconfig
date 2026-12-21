@@ -1,0 +1,15 @@
+if TARGET_LIVI_LINK_X1600
+
+config SYS_BOARD
+	default "x1600"
+
+config SYS_VENDOR
+	default "livi"
+
+config SYS_CONFIG_NAME
+	default "livi_link_x1600"
+
+config TEXT_BASE
+	default 0x83800000
+
+endif

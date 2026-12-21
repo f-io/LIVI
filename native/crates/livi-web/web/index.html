@@ -99,8 +99,8 @@
   <h2>LED</h2>
   <div class="card">
     <div class="led-grid">
-      <span class="label">Status color</span>
-      <span><input type="color" id="led-color" value="#4dd0e1"></span>
+      <span class="label led-color-row">Status color</span>
+      <span class="led-color-row"><input type="color" id="led-color" value="#4dd0e1"></span>
       <span class="label">Brightness<span class="val" id="led-brightness-val">20%</span></span>
       <input type="range" id="led-brightness" min="0" max="100" value="20">
     </div>
@@ -204,6 +204,7 @@ let CAPS = { flash: {}, led: false };
     CAPS = await (await fetch('/api/caps')).json();
     if (CAPS.restart) rebootBtn.textContent = 'Restart';
     if (CAPS.led) document.getElementById('sec-led').hidden = false;
+    if (!CAPS.led_color) document.querySelectorAll('.led-color-row').forEach(e => e.hidden = true);
     if (CAPS.flash.image) {
       document.getElementById('sec-flash').hidden = false;
       document.getElementById('flash-slot').textContent = 'file';

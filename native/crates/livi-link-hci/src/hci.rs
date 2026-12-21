@@ -7,9 +7,17 @@ mod imp {
     use std::io;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     const BTPROTO_HCI: libc::c_int = 1;
-    const HCIDEVUP: libc::c_ulong = 0x4004_48c9;
-    const HCIDEVDOWN: libc::c_ulong = 0x4004_48ca;
-    const HCIGETDEVINFO: libc::c_ulong = 0x8004_48d3;
+    #[cfg(not(any(target_arch = "mips", target_arch = "mips64")))]
+    const IOC_W: libc::c_ulong = 0x4000_0000;
+    #[cfg(not(any(target_arch = "mips", target_arch = "mips64")))]
+    const IOC_R: libc::c_ulong = 0x8000_0000;
+    #[cfg(any(target_arch = "mips", target_arch = "mips64"))]
+    const IOC_W: libc::c_ulong = 0x8000_0000;
+    #[cfg(any(target_arch = "mips", target_arch = "mips64"))]
+    const IOC_R: libc::c_ulong = 0x4000_0000;
+    const HCIDEVUP: libc::c_ulong = IOC_W | 0x0004_48c9;
+    const HCIDEVDOWN: libc::c_ulong = IOC_W | 0x0004_48ca;
+    const HCIGETDEVINFO: libc::c_ulong = IOC_R | 0x0004_48d3;
     const HCI_UP: u32 = 1 << 0;
 
     #[repr(C)]

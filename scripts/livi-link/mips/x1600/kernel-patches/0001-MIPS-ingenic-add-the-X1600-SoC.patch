@@ -1,0 +1,88 @@
+Subject: [PATCH] MIPS: ingenic: add the X1600 SoC
+
+diff --git a/arch/mips/generic/board-ingenic.c b/arch/mips/generic/board-ingenic.c
+index 1f4906875..d6b0e2523 100644
+--- a/arch/mips/generic/board-ingenic.c
++++ b/arch/mips/generic/board-ingenic.c
+@@ -34,6 +34,8 @@ static __init char *ingenic_get_system_type(unsigned long machtype)
+ 		return "X2000";
+ 	case MACH_INGENIC_X1830:
+ 		return "X1830";
++	case MACH_INGENIC_X1600:
++		return "X1600";
+ 	case MACH_INGENIC_X1000E:
+ 		return "X1000E";
+ 	case MACH_INGENIC_X1000:
+@@ -146,6 +148,7 @@ static const struct of_device_id ingenic_of_match[] __initconst = {
+ 	{ .compatible = "ingenic,jz4780", .data = (void *)MACH_INGENIC_JZ4780 },
+ 	{ .compatible = "ingenic,x1000", .data = (void *)MACH_INGENIC_X1000 },
+ 	{ .compatible = "ingenic,x1000e", .data = (void *)MACH_INGENIC_X1000E },
++	{ .compatible = "ingenic,x1600", .data = (void *)MACH_INGENIC_X1600 },
+ 	{ .compatible = "ingenic,x1830", .data = (void *)MACH_INGENIC_X1830 },
+ 	{ .compatible = "ingenic,x2000", .data = (void *)MACH_INGENIC_X2000 },
+ 	{ .compatible = "ingenic,x2000e", .data = (void *)MACH_INGENIC_X2000E },
+diff --git a/arch/mips/include/asm/bootinfo.h b/arch/mips/include/asm/bootinfo.h
+index 2128ba903..2e562aa1b 100644
+--- a/arch/mips/include/asm/bootinfo.h
++++ b/arch/mips/include/asm/bootinfo.h
+@@ -81,6 +81,7 @@ enum ingenic_machine_type {
+ 	MACH_INGENIC_JZ4780,
+ 	MACH_INGENIC_X1000,
+ 	MACH_INGENIC_X1000E,
++	MACH_INGENIC_X1600,
+ 	MACH_INGENIC_X1830,
+ 	MACH_INGENIC_X2000,
+ 	MACH_INGENIC_X2000E,
+diff --git a/arch/mips/include/asm/cpu.h b/arch/mips/include/asm/cpu.h
+index 0fd9f9bbd..d80aaea6d 100644
+--- a/arch/mips/include/asm/cpu.h
++++ b/arch/mips/include/asm/cpu.h
+@@ -186,6 +186,7 @@
+  * These are the PRID's for when 23:16 == PRID_COMP_INGENIC_*
+  */
+ 
++#define PRID_IMP_XBURST_BASE	0x0000
+ #define PRID_IMP_XBURST_REV1	0x0200	/* XBurst®1 with MXU1.0/MXU1.1 SIMD ISA	*/
+ #define PRID_IMP_XBURST_REV2	0x0100	/* XBurst®1 with MXU2.0 SIMD ISA		*/
+ #define PRID_IMP_XBURST2		0x2000	/* XBurst®2 with MXU2.1 SIMD ISA		*/
+diff --git a/arch/mips/ingenic/Kconfig b/arch/mips/ingenic/Kconfig
+index f595b339a..f8ec3bc26 100644
+--- a/arch/mips/ingenic/Kconfig
++++ b/arch/mips/ingenic/Kconfig
+@@ -8,6 +8,7 @@ config MACH_INGENIC_GENERIC
+ 	select MACH_JZ4770
+ 	select MACH_JZ4780
+ 	select MACH_X1000
++	select MACH_X1600
+ 	select MACH_X1830
+ 
+ choice
+@@ -71,6 +72,12 @@ config MACH_X1000
+ 	select SYS_HAS_CPU_MIPS32_R2
+ 	select SYS_SUPPORTS_HIGHMEM
+ 
++config MACH_X1600
++	bool
++	select MIPS_CPU_SCACHE
++	select SYS_HAS_CPU_MIPS32_R2
++	select SYS_SUPPORTS_HIGHMEM
++
+ config MACH_X1830
+ 	bool
+ 	select MIPS_CPU_SCACHE
+diff --git a/arch/mips/kernel/cpu-probe.c b/arch/mips/kernel/cpu-probe.c
+index 489612ed9..ca05ed641 100644
+--- a/arch/mips/kernel/cpu-probe.c
++++ b/arch/mips/kernel/cpu-probe.c
+@@ -1768,6 +1768,11 @@ static inline void cpu_probe_ingenic(struct cpuinfo_mips *c, unsigned int cpu)
+ 
+ 	switch (c->processor_id & PRID_IMP_MASK) {
+ 
++	case PRID_IMP_XBURST_BASE:
++		c->cputype = CPU_XBURST;
++		__cpu_name[cpu] = "Ingenic XBurst";
++		break;
++
+ 	/* XBurst®1 with MXU1.0/MXU1.1 SIMD ISA */
+ 	case PRID_IMP_XBURST_REV1:
+ 

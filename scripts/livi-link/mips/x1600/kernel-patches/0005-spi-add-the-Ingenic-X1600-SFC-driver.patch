@@ -1,0 +1,430 @@
+Subject: [PATCH] spi: add the Ingenic X1600 SFC driver
+
+diff --git a/Documentation/devicetree/bindings/spi/ingenic,sfc.yaml b/Documentation/devicetree/bindings/spi/ingenic,sfc.yaml
+new file mode 100644
+index 000000000..cb98c6b66
+--- /dev/null
++++ b/Documentation/devicetree/bindings/spi/ingenic,sfc.yaml
+@@ -0,0 +1,51 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/spi/ingenic,sfc.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Ingenic SPI flash controller (SFC)
++
++maintainers:
++  - Lasse Heitgres <hello@f-io.dev>
++
++allOf:
++  - $ref: /schemas/spi/spi-controller.yaml#
++
++properties:
++  compatible:
++    const: ingenic,x1600-sfc
++
++  reg:
++    maxItems: 1
++
++  interrupts:
++    maxItems: 1
++
++  clocks:
++    maxItems: 1
++
++  clock-names:
++    const: sfc
++
++required:
++  - compatible
++  - reg
++  - clocks
++  - clock-names
++
++unevaluatedProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/clock/ingenic,x1600-cgu.h>
++
++    spi@13440000 {
++        compatible = "ingenic,x1600-sfc";
++        reg = <0x13440000 0x2000>;
++        interrupts = <7>;
++        clocks = <&cgu X1600_CLK_SFC>;
++        clock-names = "sfc";
++        #address-cells = <1>;
++        #size-cells = <0>;
++    };
+diff --git a/drivers/spi/Kconfig b/drivers/spi/Kconfig
+index 49088e588..4afd77dc3 100644
+--- a/drivers/spi/Kconfig
++++ b/drivers/spi/Kconfig
+@@ -544,6 +544,17 @@ config SPI_INGENIC
+ 	  To compile this driver as a module, choose M here: the module
+ 	  will be called spi-ingenic.
+ 
++config SPI_INGENIC_SFC
++	tristate "Ingenic SoCs SPI flash controller"
++	depends on MACH_INGENIC || COMPILE_TEST
++	depends on SPI_MEM
++	help
++	  This enables support for the SPI flash controller (SFC) of the
++	  Ingenic X1600.
++
++	  To compile this driver as a module, choose M here: the module
++	  will be called spi-ingenic-sfc.
++
+ config SPI_INTEL
+ 	tristate
+ 
+diff --git a/drivers/spi/Makefile b/drivers/spi/Makefile
+index b493f50b9..8b01da6e8 100644
+--- a/drivers/spi/Makefile
++++ b/drivers/spi/Makefile
+@@ -74,6 +74,7 @@ obj-$(CONFIG_SPI_HISI_SFC_V3XX)		+= spi-hisi-sfc-v3xx.o
+ obj-$(CONFIG_SPI_IMG_SPFI)		+= spi-img-spfi.o
+ obj-$(CONFIG_SPI_IMX)			+= spi-imx.o
+ obj-$(CONFIG_SPI_INGENIC)		+= spi-ingenic.o
++obj-$(CONFIG_SPI_INGENIC_SFC)		+= spi-ingenic-sfc.o
+ obj-$(CONFIG_SPI_INTEL)			+= spi-intel.o
+ obj-$(CONFIG_SPI_INTEL_PCI)		+= spi-intel-pci.o
+ obj-$(CONFIG_SPI_INTEL_PLATFORM)	+= spi-intel-platform.o
+diff --git a/drivers/spi/spi-ingenic-sfc.c b/drivers/spi/spi-ingenic-sfc.c
+new file mode 100644
+index 000000000..80ce30329
+--- /dev/null
++++ b/drivers/spi/spi-ingenic-sfc.c
+@@ -0,0 +1,331 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Ingenic X1600 SPI flash controller (SFC) driver
++ * Copyright (c) 2026 Lasse Heitgres
++ */
++
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/spi/spi.h>
++#include <linux/spi/spi-mem.h>
++#include <linux/unaligned.h>
++
++#define SFC_REG_GLB		0x0000
++#define SFC_REG_DEV_CONF	0x0004
++#define SFC_REG_TRAN_CONF0	0x0014
++#define SFC_REG_TRAN_LEN	0x002c
++#define SFC_REG_DEV_ADDR	0x0030
++#define SFC_REG_DEV_ADDR_PLUS	0x0048
++#define SFC_REG_MEM_ADDR	0x0060
++#define SFC_REG_TRIG		0x0064
++#define SFC_REG_SR		0x0068
++#define SFC_REG_SCR		0x006c
++#define SFC_REG_INTC		0x0070
++#define SFC_REG_CGE		0x0078
++#define SFC_REG_TRAN_CONF1	0x009c
++#define SFC_REG_DR		0x1000
++
++#define GLB_TRAN_DIR_WRITE	BIT(13)
++#define GLB_THRESHOLD		GENMASK(12, 7)
++#define GLB_PHASE_NUM		GENMASK(5, 3)
++#define GLB_BURST_MD		GENMASK(1, 0)
++
++#define DEV_CONF_THOLD		GENMASK(12, 11)
++#define DEV_CONF_TSETUP		GENMASK(10, 9)
++#define DEV_CONF_TSH		GENMASK(8, 5)
++#define DEV_CONF_CEDL		BIT(2)
++#define DEV_CONF_HOLDDL		BIT(1)
++#define DEV_CONF_WPDL		BIT(0)
++
++#define TRAN_CONF0_ADDR_WIDTH	GENMASK(28, 26)
++#define TRAN_CONF0_CMD_EN	BIT(24)
++#define TRAN_CONF0_DUMMY	GENMASK(22, 17)
++#define TRAN_CONF0_DATA_EN	BIT(16)
++#define TRAN_CONF0_CMD		GENMASK(15, 0)
++
++#define TRAN_CONF1_MODE		GENMASK(7, 4)
++#define TRAN_MODE_STD		0
++#define TRAN_MODE_DUAL		1
++#define TRAN_MODE_QUAD		5
++
++#define TRIG_FLUSH		BIT(2)
++#define TRIG_STOP		BIT(1)
++#define TRIG_START		BIT(0)
++
++#define SR_FIFO_NUM		GENMASK(22, 16)
++#define SR_END			BIT(4)
++#define SR_TREQ			BIT(3)
++#define SR_RREQ			BIT(2)
++#define SR_OVER			BIT(1)
++#define SR_UNDER		BIT(0)
++#define SR_ALL			GENMASK(4, 0)
++
++#define SFC_THRESHOLD		31
++#define SFC_MAX_LEN		SZ_64K
++#define SFC_TIMEOUT_US		1000000
++
++struct ingenic_sfc {
++	void __iomem *base;
++	struct clk *clk;
++	unsigned long rate;
++};
++
++static void ingenic_sfc_reset(struct ingenic_sfc *sfc)
++{
++	writel(SR_ALL, sfc->base + SFC_REG_INTC);
++	writel(TRIG_STOP, sfc->base + SFC_REG_TRIG);
++	writel(TRIG_FLUSH, sfc->base + SFC_REG_TRIG);
++	writel(SR_ALL, sfc->base + SFC_REG_SCR);
++}
++
++static int ingenic_sfc_set_speed(struct ingenic_sfc *sfc, u32 hz)
++{
++	unsigned long rate = 2UL * hz;
++	int err;
++
++	if (rate == sfc->rate)
++		return 0;
++
++	err = clk_set_rate(sfc->clk, rate);
++	if (err)
++		return err;
++
++	sfc->rate = rate;
++	return 0;
++}
++
++static unsigned int ingenic_sfc_mode(const struct spi_mem_op *op)
++{
++	switch (op->data.buswidth) {
++	case 2:
++		return TRAN_MODE_DUAL;
++	case 4:
++		return TRAN_MODE_QUAD;
++	default:
++		return TRAN_MODE_STD;
++	}
++}
++
++static unsigned int ingenic_sfc_dummy_cycles(const struct spi_mem_op *op)
++{
++	if (!op->dummy.nbytes)
++		return 0;
++
++	return op->dummy.nbytes * 8 / op->dummy.buswidth;
++}
++
++static bool ingenic_sfc_supports_op(struct spi_mem *mem,
++				    const struct spi_mem_op *op)
++{
++	if (op->cmd.buswidth != 1 || op->cmd.nbytes != 1)
++		return false;
++	if (op->addr.nbytes > 4 || (op->addr.nbytes && op->addr.buswidth != 1))
++		return false;
++	if (ingenic_sfc_dummy_cycles(op) > FIELD_MAX(TRAN_CONF0_DUMMY))
++		return false;
++	if (op->data.dir == SPI_MEM_DATA_OUT && op->data.buswidth > 1)
++		return false;
++
++	return spi_mem_default_supports_op(mem, op);
++}
++
++static int ingenic_sfc_adjust_op_size(struct spi_mem *mem,
++				      struct spi_mem_op *op)
++{
++	op->data.nbytes = min_t(unsigned int, op->data.nbytes, SFC_MAX_LEN);
++	return 0;
++}
++
++static void ingenic_sfc_read_fifo(struct ingenic_sfc *sfc, u8 *buf,
++				  unsigned int *pos, unsigned int len)
++{
++	unsigned int words = FIELD_GET(SR_FIFO_NUM,
++				       readl(sfc->base + SFC_REG_SR));
++	u32 word;
++
++	while (words-- && *pos < len) {
++		word = readl(sfc->base + SFC_REG_DR);
++		if (len - *pos >= 4) {
++			put_unaligned_le32(word, buf + *pos);
++			*pos += 4;
++		} else {
++			while (*pos < len) {
++				buf[(*pos)++] = word;
++				word >>= 8;
++			}
++		}
++	}
++}
++
++static void ingenic_sfc_write_fifo(struct ingenic_sfc *sfc, const u8 *buf,
++				   unsigned int *pos, unsigned int len)
++{
++	unsigned int words = SFC_THRESHOLD;
++	unsigned int i;
++	u32 word;
++
++	while (words-- && *pos < len) {
++		if (len - *pos >= 4) {
++			word = get_unaligned_le32(buf + *pos);
++			*pos += 4;
++		} else {
++			word = 0;
++			for (i = 0; *pos < len; i++)
++				word |= (u32)buf[(*pos)++] << (8 * i);
++		}
++		writel(word, sfc->base + SFC_REG_DR);
++	}
++}
++
++static int ingenic_sfc_exec_op(struct spi_mem *mem, const struct spi_mem_op *op)
++{
++	struct ingenic_sfc *sfc = spi_controller_get_devdata(mem->spi->controller);
++	bool write = op->data.dir == SPI_MEM_DATA_OUT;
++	unsigned int len = op->data.nbytes;
++	unsigned int pos = 0;
++	u32 conf, sr;
++	ktime_t deadline;
++	int err;
++
++	err = ingenic_sfc_set_speed(sfc, op->max_freq ?: mem->spi->max_speed_hz);
++	if (err)
++		return err;
++
++	ingenic_sfc_reset(sfc);
++
++	writel(FIELD_PREP(GLB_THRESHOLD, SFC_THRESHOLD) |
++	       FIELD_PREP(GLB_PHASE_NUM, 1) |
++	       FIELD_PREP(GLB_BURST_MD, 2) |
++	       (write ? GLB_TRAN_DIR_WRITE : 0),
++	       sfc->base + SFC_REG_GLB);
++
++	conf = TRAN_CONF0_CMD_EN |
++	       FIELD_PREP(TRAN_CONF0_CMD, op->cmd.opcode) |
++	       FIELD_PREP(TRAN_CONF0_ADDR_WIDTH, op->addr.nbytes) |
++	       FIELD_PREP(TRAN_CONF0_DUMMY, ingenic_sfc_dummy_cycles(op));
++	if (len)
++		conf |= TRAN_CONF0_DATA_EN;
++	writel(conf, sfc->base + SFC_REG_TRAN_CONF0);
++	writel(FIELD_PREP(TRAN_CONF1_MODE, ingenic_sfc_mode(op)),
++	       sfc->base + SFC_REG_TRAN_CONF1);
++
++	writel(op->addr.val, sfc->base + SFC_REG_DEV_ADDR);
++	writel(0, sfc->base + SFC_REG_DEV_ADDR_PLUS);
++	writel(len, sfc->base + SFC_REG_TRAN_LEN);
++	writel(0, sfc->base + SFC_REG_MEM_ADDR);
++
++	writel(TRIG_START, sfc->base + SFC_REG_TRIG);
++
++	deadline = ktime_add_us(ktime_get(), SFC_TIMEOUT_US);
++	for (;;) {
++		sr = readl(sfc->base + SFC_REG_SR);
++
++		if (sr & (SR_OVER | SR_UNDER)) {
++			err = -EIO;
++			break;
++		}
++
++		if (!write && len)
++			ingenic_sfc_read_fifo(sfc, op->data.buf.in, &pos, len);
++
++		if (write && (sr & SR_TREQ)) {
++			writel(SR_TREQ, sfc->base + SFC_REG_SCR);
++			ingenic_sfc_write_fifo(sfc, op->data.buf.out, &pos, len);
++		}
++
++		if (sr & SR_END) {
++			if (!write && len)
++				ingenic_sfc_read_fifo(sfc, op->data.buf.in,
++						      &pos, len);
++			if (pos != len)
++				err = -EIO;
++			break;
++		}
++
++		if (sr & SR_RREQ)
++			writel(SR_RREQ, sfc->base + SFC_REG_SCR);
++
++		if (ktime_after(ktime_get(), deadline)) {
++			err = -ETIMEDOUT;
++			break;
++		}
++		cpu_relax();
++	}
++
++	if (err)
++		dev_err_ratelimited(&mem->spi->dev, "op %02x %s %u/%u B: sr %08x, %d\n",
++				    op->cmd.opcode, write ? "out" : "in", pos, len, sr, err);
++
++	ingenic_sfc_reset(sfc);
++	return err;
++}
++
++static const struct spi_controller_mem_ops ingenic_sfc_mem_ops = {
++	.adjust_op_size = ingenic_sfc_adjust_op_size,
++	.supports_op = ingenic_sfc_supports_op,
++	.exec_op = ingenic_sfc_exec_op,
++};
++
++static const struct spi_controller_mem_caps ingenic_sfc_mem_caps = {
++	.per_op_freq = true,
++};
++
++static int ingenic_sfc_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct spi_controller *ctlr;
++	struct ingenic_sfc *sfc;
++
++	ctlr = devm_spi_alloc_host(dev, sizeof(*sfc));
++	if (!ctlr)
++		return -ENOMEM;
++
++	sfc = spi_controller_get_devdata(ctlr);
++
++	sfc->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(sfc->base))
++		return PTR_ERR(sfc->base);
++
++	sfc->clk = devm_clk_get_enabled(dev, "sfc");
++	if (IS_ERR(sfc->clk))
++		return dev_err_probe(dev, PTR_ERR(sfc->clk), "no sfc clock\n");
++
++	writel(0, sfc->base + SFC_REG_CGE);
++	writel(DEV_CONF_CEDL | DEV_CONF_HOLDDL | DEV_CONF_WPDL |
++	       FIELD_PREP(DEV_CONF_THOLD, 3) |
++	       FIELD_PREP(DEV_CONF_TSETUP, 3) |
++	       FIELD_PREP(DEV_CONF_TSH, 15),
++	       sfc->base + SFC_REG_DEV_CONF);
++	ingenic_sfc_reset(sfc);
++
++	ctlr->dev.of_node = dev->of_node;
++	ctlr->bus_num = -1;
++	ctlr->num_chipselect = 1;
++	ctlr->mode_bits = SPI_RX_DUAL | SPI_RX_QUAD;
++	ctlr->mem_ops = &ingenic_sfc_mem_ops;
++	ctlr->mem_caps = &ingenic_sfc_mem_caps;
++
++	return devm_spi_register_controller(dev, ctlr);
++}
++
++static const struct of_device_id ingenic_sfc_of_match[] = {
++	{ .compatible = "ingenic,x1600-sfc" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, ingenic_sfc_of_match);
++
++static struct platform_driver ingenic_sfc_driver = {
++	.probe = ingenic_sfc_probe,
++	.driver = {
++		.name = "ingenic-sfc",
++		.of_match_table = ingenic_sfc_of_match,
++	},
++};
++module_platform_driver(ingenic_sfc_driver);
++
++MODULE_DESCRIPTION("Ingenic X1600 SPI flash controller driver");
++MODULE_LICENSE("GPL");

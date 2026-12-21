@@ -1,0 +1,30 @@
+Subject: [PATCH] mmc: jz4740: no sample delay or low power mode on SDIO-only hosts
+
+--- a/drivers/mmc/host/jz4740_mmc.c
++++ b/drivers/mmc/host/jz4740_mmc.c
+@@ -884,6 +884,13 @@
+ 	}
+ 
+ 	return IRQ_HANDLED;
++}
++
++static bool jz4740_mmc_sdio_only(struct jz4740_mmc_host *host)
++{
++	u32 caps2 = host->mmc->caps2;
++
++	return (caps2 & MMC_CAP2_NO_SD) && (caps2 & MMC_CAP2_NO_MMC);
+ }
+ 
+ static int jz4740_mmc_set_clock_rate(struct jz4740_mmc_host *host, int rate)
+@@ -904,7 +911,10 @@
+ 	writew(div, host->base + JZ_REG_MMC_CLKRT);
+ 
+ 	if (real_rate > 25000000) {
+-		if (host->version >= JZ_MMC_JZ4780) {
++		if (host->version >= JZ_MMC_JZ4780 && jz4740_mmc_sdio_only(host)) {
++			writel(JZ_MMC_LPM_DRV_RISING_QTR_PHASE_DLY,
++			       host->base + JZ_REG_MMC_LPM);
++		} else if (host->version >= JZ_MMC_JZ4780) {
+ 			writel(JZ_MMC_LPM_DRV_RISING_QTR_PHASE_DLY |
+ 				   JZ_MMC_LPM_SMP_RISING_QTR_OR_HALF_PHASE_DLY |
+ 				   JZ_MMC_LPM_LOW_POWER_MODE_EN,

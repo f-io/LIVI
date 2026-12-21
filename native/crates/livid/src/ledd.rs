@@ -431,6 +431,10 @@ impl Led {
     }
 }
 
+pub(crate) fn has_pixel() -> bool {
+    std::path::Path::new(SPI_DEV).exists()
+}
+
 enum Leds {
     Pixel(Spi),
     Pair(Led, Led),

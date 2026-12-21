@@ -37,6 +37,9 @@ fn board() -> (&'static str, &'static str) {
     if has(b"livi,f133b-xfh") {
         return ("F133-XFH", "f133b_xfh");
     }
+    if has(b"livi,link-x1600") {
+        return ("X1600 + AIC8800D80", "x1600_aic8800d80");
+    }
     #[cfg(feature = "imx6ul")]
     if has(b"livi,link-imx6ull") {
         return imx6ul::module();
@@ -59,7 +62,7 @@ fn sdio_ids() -> Vec<String> {
 fn wifi_standards(target: &str) -> livi_link_ap::server::Standards {
     use livi_link_ap::server::Standards;
     match target {
-        "v821b_aic8800d80" | "ax520_aic8800d80" | "f133b_xfh" => Standards {
+        "v821b_aic8800d80" | "ax520_aic8800d80" | "x1600_aic8800d80" | "f133b_xfh" => Standards {
             vht: true,
             he: true,
         },
@@ -112,6 +115,17 @@ fn web_caps(args: &[String]) -> livi_web::WebCaps {
                 ..Default::default()
             },
         ),
+        "x1600_aic8800d80" => (
+            true,
+            livi_web::Flash {
+                mtd: vec![
+                    slot(0, "mtdblock0", &[0x06, 0x05, 0x04, 0x03], 0x8_0000),
+                    slot(1, "mtdblock1", &[0xd0, 0x0d, 0xfe, 0xed], 0x40_0000),
+                    slot(2, "mtdblock2", b"hsqs", 0xa0_0000),
+                ],
+                ..Default::default()
+            },
+        ),
         #[cfg(feature = "imx6ul")]
         t if t.starts_with("imx6ul_") => (
             false,
@@ -153,6 +167,7 @@ fn web_caps(args: &[String]) -> livi_web::WebCaps {
         mfi: mfid::STATE.into(),
         bt: "hci0".into(),
         led,
+        led_color: led && ledd::has_pixel(),
         flash,
         update_conf: livi_base::run::UPDATE_CONF.into(),
     }

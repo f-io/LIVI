@@ -4,6 +4,7 @@
 
 mod bootstrap;
 mod wire;
+mod x1600;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -64,6 +65,7 @@ fn run_dongle(args: &[String]) -> Result<bool, String> {
         (Some("arm"), Some("imx6ul")) => run_imx6ul(rest),
         (Some("arm"), Some("ax520")) => run_ax520(rest),
         (Some("riscv"), Some("v821b")) => run_v821b(rest),
+        (Some("mips"), Some("x1600")) => run_x1600(rest),
         (Some("backup"), _) => {
             let dir = args.get(1).map(PathBuf::from).unwrap_or_else(backup_dir);
             raw_backup_cmd(&dir).map(|_| true)
@@ -230,6 +232,54 @@ fn run_v821b(args: &[String]) -> Result<bool, String> {
             Some(path) => v821b_provision(Some(&PathBuf::from(path))),
             None => v821b_provision(None),
         },
+        _ => Err(usage().to_string()),
+    }
+    .map(|_| true)
+}
+
+fn run_x1600(args: &[String]) -> Result<bool, String> {
+    let report = |line: &str| println!("== {line}");
+    match args.first().map(String::as_str) {
+        Some("info") => {
+            let rom = x1600::BootRom::open()?;
+            println!("{}", rom.cpu_info()?);
+            Ok(())
+        }
+        Some("usbboot") => {
+            x1600::enter_usb_boot()?;
+            let rom = x1600::BootRom::wait_present(Duration::from_secs(15))?;
+            println!("BootROM up: {}", rom.cpu_info()?);
+            Ok(())
+        }
+        Some("ramboot") => match (args.get(1), args.get(2), args.get(3)) {
+            (Some(tpl), Some(kernel), Some(proper)) => x1600::ram_boot_recovery(
+                &x1600::read_tpl(Path::new(tpl))?,
+                &x1600::read_fit(Path::new(kernel))?,
+                &x1600::read_proper(Path::new(proper))?,
+                &report,
+            ),
+            _ => Err("usage: dongle mips x1600 ramboot <tpl> <kernel.fit> <uboot-proper>".into()),
+        },
+        Some("write") => match (args.get(1).and_then(|n| n.parse::<u8>().ok()), args.get(2)) {
+            (Some(mtd), Some(p)) => {
+                let data = std::fs::read(p).map_err(|e| format!("read {p}: {e}"))?;
+                x1600::write_partition(mtd, &data, &report)
+            }
+            _ => Err("usage: dongle mips x1600 write <mtd index> <image>".into()),
+        },
+        Some("flash") => {
+            let file;
+            let bundle = match args.get(1) {
+                Some(p) => {
+                    file = std::fs::read(p).map_err(|e| format!("read {p}: {e}"))?;
+                    file.as_slice()
+                }
+                None => link::bundle(livi_link_provision::dongle::mips::x1600::TARGET).ok_or(
+                    "no x1600_aic8800d80 firmware baked in, this is a local build without CI assets",
+                )?,
+            };
+            x1600::provision(bundle, &report)
+        }
         _ => Err(usage().to_string()),
     }
     .map(|_| true)
@@ -763,7 +813,8 @@ fn usage() -> &'static str {
   dongle backup [dir]  full raw dump of every mtd partition, for hardware without a target yet
   dongle arm imx6ul  provision [lfwb] | restore [backup dir] | flash <lfwb> [--write] | kernel <zImage> [--write] | backup [dir] | push <local> <remote> | sh 'CMD' | bootstrap | usbscan
   dongle arm ax520   info | install-shell | verify-hw | selftest [N] | backup [dir] | flash <lfwb> | provision [lfwb]
-  dongle riscv v821b info | install-shell | verify-hw | selftest [N] | backup [dir] | flash <lfwb> | provision [lfwb]"
+  dongle riscv v821b info | install-shell | verify-hw | selftest [N] | backup [dir] | flash <lfwb> | provision [lfwb]
+  dongle mips x1600  info | usbboot | ramboot <tpl> <kernel.fit> <uboot-proper> | flash [bundle.lfwb] | write <mtd> <image>"
 }
 
 fn backup_dir() -> PathBuf {

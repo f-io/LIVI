@@ -1,0 +1,63 @@
+Subject: [PATCH] phy: ingenic: usb: add the X1600 USB PHY
+
+diff --git a/Documentation/devicetree/bindings/phy/ingenic,phy-usb.yaml b/Documentation/devicetree/bindings/phy/ingenic,phy-usb.yaml
+index 30b42008d..b002deaa3 100644
+--- a/Documentation/devicetree/bindings/phy/ingenic,phy-usb.yaml
++++ b/Documentation/devicetree/bindings/phy/ingenic,phy-usb.yaml
+@@ -20,6 +20,7 @@ properties:
+       - ingenic,jz4775-phy
+       - ingenic,jz4780-phy
+       - ingenic,x1000-phy
++      - ingenic,x1600-phy
+       - ingenic,x1830-phy
+       - ingenic,x2000-phy
+ 
+diff --git a/drivers/phy/ingenic/phy-ingenic-usb.c b/drivers/phy/ingenic/phy-ingenic-usb.c
+index b11dcdc7c..47f1fa903 100644
+--- a/drivers/phy/ingenic/phy-ingenic-usb.c
++++ b/drivers/phy/ingenic/phy-ingenic-usb.c
+@@ -259,6 +259,25 @@ static void x1000_usb_phy_init(struct phy *phy)
+ 	writel(reg, priv->base + REG_USBPCR_OFFSET);
+ }
+ 
++static void x1600_usb_phy_init(struct phy *phy)
++{
++	struct ingenic_usb_phy *priv = phy_get_drvdata(phy);
++	u32 reg;
++
++	writel(USBRDT_VBFIL_EN | USBRDT_UTMI_RST | USBRDT_IDDIG_EN | USBRDT_IDDIG_REG,
++	       priv->base + REG_USBRDT_OFFSET);
++
++	reg = readl(priv->base + REG_USBPCR1_OFFSET) | USBPCR1_WORD_IF_16BIT;
++	reg &= ~(USBPCR1_DMPD | USBPCR1_DPPD);
++	writel(reg, priv->base + REG_USBPCR1_OFFSET);
++
++	reg = USBPCR_VBUSVLDEXT | USBPCR_VBUSVLDEXTSEL | USBPCR_TXPREEMPHTUNE |
++	      USBPCR_COMMONONN | USBPCR_POR |
++	      FIELD_PREP(USBPCR_IDPULLUP_MASK, USBPCR_IDPULLUP_ALWAYS);
++	writel(reg, priv->base + REG_USBPCR_OFFSET);
++	udelay(500);
++}
++
+ static void x1830_usb_phy_init(struct phy *phy)
+ {
+ 	struct ingenic_usb_phy *priv = phy_get_drvdata(phy);
+@@ -304,6 +323,10 @@ static const struct ingenic_soc_info x1000_soc_info = {
+ 	.usb_phy_init = x1000_usb_phy_init,
+ };
+ 
++static const struct ingenic_soc_info x1600_soc_info = {
++	.usb_phy_init = x1600_usb_phy_init,
++};
++
+ static const struct ingenic_soc_info x1830_soc_info = {
+ 	.usb_phy_init = x1830_usb_phy_init,
+ };
+@@ -363,6 +386,7 @@ static const struct of_device_id ingenic_usb_phy_of_matches[] = {
+ 	{ .compatible = "ingenic,jz4775-phy", .data = &jz4775_soc_info },
+ 	{ .compatible = "ingenic,jz4780-phy", .data = &jz4780_soc_info },
+ 	{ .compatible = "ingenic,x1000-phy", .data = &x1000_soc_info },
++	{ .compatible = "ingenic,x1600-phy", .data = &x1600_soc_info },
+ 	{ .compatible = "ingenic,x1830-phy", .data = &x1830_soc_info },
+ 	{ .compatible = "ingenic,x2000-phy", .data = &x2000_soc_info },
+ 	{ /* sentinel */ }

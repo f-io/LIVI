@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+
+#include "x1600.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	compatible = "livi,link-x1600", "ingenic,x1600";
+	model = "LIVI Link X1600";
+
+	aliases {
+		serial2 = &uart2;
+	};
+
+	chosen {
+		stdout-path = "serial2:115200n8";
+		bootargs = "console=ttyS2,115200n8 earlycon";
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x04000000>;
+	};
+
+	wifi_pwrseq: wifi-pwrseq {
+		compatible = "mmc-pwrseq-simple";
+		reset-gpios = <&gpa 30 GPIO_ACTIVE_LOW>;
+		post-power-on-delay-ms = <100>;
+		power-off-delay-us = <5000000>;
+	};
+
+	reg_vcc_wifi: regulator-vcc-wifi {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_wifi";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&gpa 29 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+
+	leds {
+		compatible = "pwm-leds";
+
+		green {
+			label = "green";
+			pwms = <&pwm 1 50000 0>;
+			active-low;
+			max-brightness = <255>;
+		};
+
+		blue {
+			label = "blue";
+			pwms = <&pwm 2 50000 0>;
+			active-low;
+			max-brightness = <255>;
+			default-state = "on";
+		};
+	};
+};
+
+&exclk {
+	clock-frequency = <24000000>;
+};
+
+&pinctrl {
+	uart2_pb: uart2-pb {
+		function = "uart2";
+		groups = "uart2-data-b";
+		bias-pull-up;
+	};
+
+	sfc_pc: sfc {
+		function = "sfc";
+		groups = "sfc";
+		bias-disable;
+	};
+
+	msc1_4bit: msc1 {
+		function = "mmc1";
+		groups = "mmc1-1bit", "mmc1-4bit";
+		bias-disable;
+	};
+
+	i2c0_pb: i2c0 {
+		function = "i2c0";
+		groups = "i2c0-data-b";
+		bias-pull-up;
+	};
+
+	pwm1_pc: pwm1 {
+		function = "pwm1";
+		groups = "pwm1";
+	};
+
+	pwm2_pc: pwm2 {
+		function = "pwm2";
+		groups = "pwm2";
+	};
+};
+
+&pwm {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm1_pc &pwm2_pc>;
+	status = "okay";
+};
+
+&uart2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart2_pb>;
+	status = "okay";
+};
+
+&sfc {
+	pinctrl-names = "default";
+	pinctrl-0 = <&sfc_pc>;
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <50000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "uboot";
+				reg = <0x000000 0x080000>;
+			};
+
+			partition@80000 {
+				label = "kernel";
+				reg = <0x080000 0x400000>;
+			};
+
+			partition@480000 {
+				label = "rootfs";
+				reg = <0x480000 0xa00000>;
+			};
+
+			partition@e80000 {
+				label = "bootstate";
+				reg = <0xe80000 0x10000>;
+			};
+
+			partition@e90000 {
+				label = "customer";
+				reg = <0xe90000 0x170000>;
+			};
+		};
+	};
+};
+
+&msc1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&msc1_4bit>;
+	bus-width = <4>;
+	non-removable;
+	no-mmc;
+	no-sd;
+	max-frequency = <50000000>;
+	vmmc-supply = <&reg_vcc_wifi>;
+	mmc-pwrseq = <&wifi_pwrseq>;
+	status = "okay";
+};
+
+&i2c0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c0_pb>;
+	clock-frequency = <100000>;
+	status = "okay";
+};
+
+&otg_phy {
+	status = "okay";
+};
+
+&otg {
+	dr_mode = "peripheral";
+	status = "okay";
+};

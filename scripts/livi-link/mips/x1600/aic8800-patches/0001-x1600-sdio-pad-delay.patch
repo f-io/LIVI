@@ -1,0 +1,22 @@
+Subject: [PATCH] aic8800_bsp: X1600 board SDIO pad delay
+
+--- a/aic8800_bsp/aicsdio.c
++++ b/aic8800_bsp/aicsdio.c
+@@ -1920,6 +1920,17 @@
+         sdio_release_host(sdiodev->func);
+         return ret;
+     }
++    sdio_f0_writeb(sdiodev->func, 0x01 | SDIOCLK_FREE_RUNNING_BIT, 0xF0, &ret);
++    if (!ret)
++        sdio_f0_writeb(sdiodev->func, 0x00, 0xF8, &ret);
++    if (!ret)
++        sdio_f0_writeb(sdiodev->func, 0x80, 0xF1, &ret);
++    if (ret) {
++        sdio_err("set iopad fail %d\n", ret);
++        sdio_release_host(sdiodev->func);
++        return ret;
++    }
++    msleep(1);
+ #if 0
+     if (host->ios.timing == MMC_TIMING_UHS_DDR50) {
+         val = 0x21;//0x1D;//0x5;

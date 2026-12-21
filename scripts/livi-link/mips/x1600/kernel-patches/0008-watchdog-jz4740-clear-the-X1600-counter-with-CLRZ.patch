@@ -1,0 +1,55 @@
+Subject: [PATCH] watchdog: jz4740: clear the X1600 counter with CLRZ
+
+--- a/drivers/watchdog/jz4740_wdt.c
++++ b/drivers/watchdog/jz4740_wdt.c
+@@ -24,6 +24,8 @@
+ #define DEFAULT_HEARTBEAT 5
+ #define MAX_HEARTBEAT     2048
+ 
++#define TCU_WDT_TCSR_CLRZ BIT(10)
++
+ static bool nowayout = WATCHDOG_NOWAYOUT;
+ module_param(nowayout, bool, 0);
+ MODULE_PARM_DESC(nowayout,
+@@ -42,13 +44,23 @@
+ 	struct regmap *map;
+ 	struct clk *clk;
+ 	unsigned long clk_rate;
++	bool clrz;
+ };
+ 
++static void jz4740_wdt_clear(struct jz4740_wdt_drvdata *drvdata)
++{
++	if (drvdata->clrz)
++		regmap_write_bits(drvdata->map, TCU_REG_WDT_TCSR, TCU_WDT_TCSR_CLRZ,
++				  TCU_WDT_TCSR_CLRZ);
++	else
++		regmap_write(drvdata->map, TCU_REG_WDT_TCNT, 0);
++}
++
+ static int jz4740_wdt_ping(struct watchdog_device *wdt_dev)
+ {
+ 	struct jz4740_wdt_drvdata *drvdata = watchdog_get_drvdata(wdt_dev);
+ 
+-	regmap_write(drvdata->map, TCU_REG_WDT_TCNT, 0);
++	jz4740_wdt_clear(drvdata);
+ 
+ 	return 0;
+ }
+@@ -64,7 +76,7 @@
+ 	regmap_write(drvdata->map, TCU_REG_WDT_TCER, 0);
+ 
+ 	regmap_write(drvdata->map, TCU_REG_WDT_TDR, timeout_value);
+-	regmap_write(drvdata->map, TCU_REG_WDT_TCNT, 0);
++	jz4740_wdt_clear(drvdata);
+ 
+ 	if (tcer & TCU_WDT_TCER_TCEN)
+ 		regmap_write(drvdata->map, TCU_REG_WDT_TCER, TCU_WDT_TCER_TCEN);
+@@ -163,6 +175,7 @@
+ 		return ret;
+ 
+ 	drvdata->clk_rate = rate;
++	drvdata->clrz = of_device_is_compatible(dev->of_node, "ingenic,x1600-watchdog");
+ 	jz4740_wdt = &drvdata->wdt;
+ 	jz4740_wdt->info = &jz4740_wdt_info;
+ 	jz4740_wdt->ops = &jz4740_wdt_ops;
