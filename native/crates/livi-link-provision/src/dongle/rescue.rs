@@ -22,13 +22,10 @@ pub fn of(sh: &Shell) -> Option<Family> {
     family(&sh.sh("cat /proc/device-tree/compatible 2>/dev/null").ok()?)
 }
 
-fn slots(family: Family) -> [(u8, &'static str, u64); 2] {
+fn slots(family: Family) -> &'static [(u8, &'static str, u64)] {
     match family {
-        Family::V821b => [
-            (1, "boot", v821b::MTD1_SIZE),
-            (3, "rootfs", v821b::MTD3_SIZE),
-        ],
-        Family::Ax520 => [
+        Family::V821b => &v821b::SLOTS,
+        Family::Ax520 => &[
             (ax520::BOOT_MTD, "boot", ax520::BOOT_SIZE),
             (ax520::ROOTFS_MTD, "rootfs", ax520::ROOTFS_SIZE),
         ],

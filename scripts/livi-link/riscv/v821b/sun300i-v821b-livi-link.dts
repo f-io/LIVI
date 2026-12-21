@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * LIVI Link on the V821B dongle board: AIC8800D80 on SDIO, 64 MiB DDR2, 16 MiB SPI NOR.
- * The vendor U-Boot loads this DTB from the boot image next to the kernel.
+ * The SPL loads this DTB from the FIT next to OpenSBI and the kernel.
  */
 /dts-v1/;
 
@@ -14,27 +14,17 @@
 
 	aliases {
 		i2c1 = &i2c1;
+		serial0 = &uart0;
 		spi1 = &spi1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
 	};
 
 	memory@80000000 {
 		device_type = "memory";
 		reg = <0x0 0x80000000 0x0 0x4000000>;
-	};
-
-	reserved-memory {
-		#address-cells = <2>;
-		#size-cells = <2>;
-		ranges;
-
-		/*
-		 * The vendor OpenSBI runs here and guards it with PMP, a store from Linux faults. The efuse
-		 * copy boot0 leaves for the kernel sits at its end.
-		 */
-		opensbi@80fc0000 {
-			reg = <0x0 0x80fc0000 0x0 0x40000>;
-			no-map;
-		};
 	};
 
 	/* Module enable, high before the SDIO slot is scanned. */
@@ -78,7 +68,7 @@
 		spi-rx-bus-width = <4>;
 		spi-tx-bus-width = <4>;
 
-		/* The offsets the vendor U-Boot and the web updater use, mtd0 to mtd9. */
+		/* The vendor offsets, mtd0 to mtd9. The FIT the SPL loads runs across mtd1 and mtd2. */
 		partitions {
 			compatible = "fixed-partitions";
 			#address-cells = <1>;
@@ -87,7 +77,6 @@
 			partition@0 {
 				label = "uboot";
 				reg = <0x000000 0x060000>;
-				read-only;
 			};
 
 			partition@60000 {

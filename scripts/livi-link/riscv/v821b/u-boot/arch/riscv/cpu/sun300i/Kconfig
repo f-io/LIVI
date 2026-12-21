@@ -1,0 +1,15 @@
+config MACH_SUN300I
+	bool
+	select DRAM_SUN20I_D1
+
+if MACH_SUN300I
+
+config DRAM_CLK
+	int "DRAM clock in MHz"
+	default 520
+
+config DRAM_ZQ
+	int "DRAM ZQ value"
+	default 8092665
+
+endif

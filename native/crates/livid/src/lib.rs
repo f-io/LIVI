@@ -77,6 +77,16 @@ fn wifi_standards(target: &str) -> livi_link_ap::server::Standards {
 }
 
 #[cfg(target_os = "linux")]
+fn v821b_boot(image: &[u8], _now: &[u8]) -> Result<Vec<u8>, String> {
+    let fit = [0xd0, 0x0d, 0xfe, 0xed];
+    if image.starts_with(&fit) || image.starts_with(b"ANDROID!") {
+        Ok(image.to_vec())
+    } else {
+        Err("neither a LIVI Link nor a vendor boot image".into())
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn web_caps(args: &[String]) -> livi_web::WebCaps {
     let (model, target) = board();
     let slot = |typ, node: &str, magic: &[u8], size| livi_web::MtdSlot {
@@ -145,9 +155,15 @@ fn web_caps(args: &[String]) -> livi_web::WebCaps {
             true,
             livi_web::Flash {
                 mtd: vec![
-                    slot(1, "mtdblock1", b"ANDROID!", 0x31_0000),
+                    slot(0, "mtdblock0", &[0x6f, 0x00], 0x6_0000),
+                    livi_web::MtdSlot {
+                        stage: Some(v821b_boot),
+                        ..slot(1, "mtdblock1", b"", 0x31_0000)
+                    },
+                    slot(2, "mtdblock2", b"", 0x31_0000),
                     slot(3, "mtdblock3", b"hsqs", 0x48_0000),
                 ],
+                required: vec![0, 1, 2],
                 ..Default::default()
             },
         ),

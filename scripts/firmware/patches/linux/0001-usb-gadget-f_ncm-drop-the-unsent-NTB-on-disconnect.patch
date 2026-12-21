@@ -1,0 +1,43 @@
+Subject: [PATCH] usb: gadget: f_ncm: drop the unsent NTB on disconnect
+
+A host that sets up CDC NCM selects data altsetting 1, 0 and 1 again. A
+packet queued during the first 1 leaves an NTB behind whose flush timer
+finds no netdev and is not armed again, as that only happens for a new NTB.
+After the second 1 every packet joins that NTB, and nothing leaves until 31
+of them fill it, which takes over a minute on a quiet link. The data
+interface now drops the NTB when it goes down.
+---
+--- a/drivers/usb/gadget/function/f_ncm.c
++++ b/drivers/usb/gadget/function/f_ncm.c
+@@ -856,6 +856,15 @@
+ }
+ 
+ 
++static void ncm_drop_ntb(struct f_ncm *ncm)
++{
++	hrtimer_try_to_cancel(&ncm->task_timer);
++	dev_kfree_skb_any(ncm->skb_tx_data);
++	ncm->skb_tx_data = NULL;
++	dev_kfree_skb_any(ncm->skb_tx_ndp);
++	ncm->skb_tx_ndp = NULL;
++}
++
+ static int ncm_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
+ {
+ 	struct f_ncm		*ncm = func_to_ncm(f);
+@@ -885,6 +894,7 @@
+ 			DBG(cdev, "reset ncm\n");
+ 			ncm->netdev = NULL;
+ 			gether_disconnect(&ncm->port);
++			ncm_drop_ntb(ncm);
+ 			ncm_reset_values(ncm);
+ 		}
+ 
+@@ -1412,6 +1422,7 @@
+ 	if (ncm->netdev) {
+ 		ncm->netdev = NULL;
+ 		gether_disconnect(&ncm->port);
++		ncm_drop_ntb(ncm);
+ 	}
+ 
+ 	if (ncm->notify->enabled) {

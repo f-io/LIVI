@@ -14,6 +14,7 @@ use crate::update::{set_update, update_json};
 #[derive(Default)]
 pub struct Flash {
     pub mtd: Vec<MtdSlot>,
+    pub required: Vec<u8>,
     pub check: Option<String>,
     pub hand_over: Option<HandOver>,
 }

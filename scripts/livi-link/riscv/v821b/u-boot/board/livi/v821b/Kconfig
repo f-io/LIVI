@@ -1,0 +1,20 @@
+if TARGET_LIVI_LINK_V821B
+
+config SYS_BOARD
+	default "v821b"
+
+config SYS_VENDOR
+	default "livi"
+
+config SYS_CPU
+	default "sun300i"
+
+config SYS_CONFIG_NAME
+	default "livi_link_v821b"
+
+config BOARD_SPECIFIC_OPTIONS
+	def_bool y
+	select MACH_SUN300I
+	select SUPPORT_SPL
+
+endif

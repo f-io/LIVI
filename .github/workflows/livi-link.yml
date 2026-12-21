@@ -97,11 +97,14 @@ jobs:
         with:
           ref: ${{ inputs.branch }}
 
-      - name: Fake mtd1/mtd3 for pack-bundle
+      - name: Fake mtd0 to mtd3 for pack-bundle
         run: |
           mkdir -p "$TOP/out"
-          printf 'ANDROID!' > "$TOP/out/livi-link-v821b-mtd1.bin"
+          printf '\x6f\x00' > "$TOP/out/livi-link-v821b-mtd0.bin"
+          dd if=/dev/zero bs=1 count=1024 >> "$TOP/out/livi-link-v821b-mtd0.bin"
+          printf '\xd0\x0d\xfe\xed' > "$TOP/out/livi-link-v821b-mtd1.bin"
           dd if=/dev/zero bs=1 count=1024 >> "$TOP/out/livi-link-v821b-mtd1.bin"
+          dd if=/dev/zero bs=1 count=1024 > "$TOP/out/livi-link-v821b-mtd2.bin"
           printf 'hsqs'     > "$TOP/out/livi-link-v821b-mtd3.bin"
           dd if=/dev/zero bs=1 count=1024 >> "$TOP/out/livi-link-v821b-mtd3.bin"
 
@@ -116,7 +119,7 @@ jobs:
           [ "$(head -c 4 "$bundle")" = LFWB ] || { echo "bad magic" >&2; exit 1; }
           read -r version count < <(od -An -tu1 -j4 -N2 "$bundle")
           [ "$version" = 1 ] || { echo "bad version $version" >&2; exit 1; }
-          [ "$count" = 2 ] || { echo "bad count $count" >&2; exit 1; }
+          [ "$count" = 4 ] || { echo "bad count $count" >&2; exit 1; }
           echo "bundle header ok, size $(wc -c < "$bundle")"
 
   targets:
@@ -284,7 +287,7 @@ jobs:
           set -euo pipefail
           apt-get install -y --no-install-recommends \
             gcc-riscv64-linux-gnu bc bison flex libssl-dev libelf-dev bzip2 cmake pkg-config \
-            squashfs-tools
+            squashfs-tools python3
 
       - name: Setup Rust nightly + rust-src (v821b)
         if: matrix.target == 'v821b_aic8800d80'

@@ -3,6 +3,8 @@
 // Additional terms: see NOTICE
 
 mod bootstrap;
+mod usb;
+mod v821b;
 mod wire;
 mod x1600;
 
@@ -228,6 +230,8 @@ fn run_v821b(args: &[String]) -> Result<bool, String> {
             Some(path) => v821b_flash(&PathBuf::from(path)),
             None => Err("usage: dongle riscv v821b flash <path.lfwb>".to_string()),
         },
+        Some("ramboot") => v821b_recovery(args.get(1).map(PathBuf::from).as_ref()),
+        Some("usbflash") => v821b_usbflash(args.get(1).map(PathBuf::from).as_ref()),
         Some("provision") => match args.get(1) {
             Some(path) => v821b_provision(Some(&PathBuf::from(path))),
             None => v821b_provision(None),
@@ -294,6 +298,7 @@ enum Found {
     StockCpc,
     Net(livi_link_provision::detect::Detected),
     LinkOnUsb(bootstrap::LinkOnUsb),
+    Fel(Result<(), String>),
     Nothing,
 }
 
@@ -311,6 +316,10 @@ fn wait_for_dongle() -> Found {
             while !stop.load(Ordering::Relaxed) {
                 if bootstrap::stock_dongle_once() {
                     let _ = tx.send(Found::StockCpc);
+                    return;
+                }
+                if v821b::Fel::present() {
+                    let _ = tx.send(Found::Fel(v821b::Fel::open().map(drop)));
                     return;
                 }
                 std::thread::sleep(Duration::from_millis(250));
@@ -348,7 +357,12 @@ fn menu() -> std::process::ExitCode {
     use livi_link_provision::detect::Detected;
     loop {
         println!("\nsearching for a dongle (USB and network)…");
+        let mut fel = None;
         let (stock_usb, link_usb, detected) = match wait_for_dongle() {
+            Found::Fel(state) => {
+                fel = Some(state);
+                (false, None, Detected::Nothing)
+            }
             Found::StockCpc => (true, None, Detected::Nothing),
             Found::Net(d) => (false, None, d),
             Found::LinkOnUsb(usb) => (false, Some(usb), Detected::Nothing),
@@ -357,7 +371,12 @@ fn menu() -> std::process::ExitCode {
         let wifi_only = link_usb == Some(bootstrap::LinkOnUsb::NoNcm);
         let link_ncm = link_usb == Some(bootstrap::LinkOnUsb::Ncm);
         println!("\nLIVI Link provisioning tool v{VERSION}");
-        if stock_usb {
+        if let Some(state) = &fel {
+            match state {
+                Ok(()) => println!("Detected: V821B dongle in USB boot (FEL)"),
+                Err(e) => println!("Detected: a dongle in USB boot, but it does not open: {e}"),
+            }
+        } else if stock_usb {
             println!("Detected: i.MX6UL dongle in stock firmware, on USB (no shell yet)");
         } else {
             match link_usb {
@@ -395,6 +414,9 @@ fn menu() -> std::process::ExitCode {
                 println!("  2  back to the vendor firmware (from backup)");
             }
             Detected::Rescue { .. } => println!("  1  write LIVI Link again"),
+            Detected::Nothing if matches!(fel, Some(Ok(()))) => {
+                println!("  1  write LIVI Link over USB boot (backup vendor firmware first)");
+            }
             Detected::Nothing if stock_usb => {
                 println!("  1  bootstrap + install LIVI Link (over USB)");
             }
@@ -421,6 +443,10 @@ fn menu() -> std::process::ExitCode {
                 Err(e) => Err(e),
             },
             ("1", Detected::Imx6ul { .. }) => match imx6ul_provision(None) {
+                Ok(()) => return std::process::ExitCode::SUCCESS,
+                Err(e) => Err(e),
+            },
+            ("1", Detected::Nothing) if matches!(fel, Some(Ok(()))) => match v821b_usbflash(None) {
                 Ok(()) => return std::process::ExitCode::SUCCESS,
                 Err(e) => Err(e),
             },
@@ -657,7 +683,14 @@ fn update_livi_link() -> Result<(), String> {
     let done = match link::update(&host, bundle) {
         Ok(done) => done,
         Err(e) => {
-            let typ = link::refused(&e).ok_or(e)?;
+            let refused = link::refused(&e);
+            if before.target == Family::V821b.target() && (refused.is_some() || link::cut_off(&e)) {
+                println!(
+                    "== the firmware on the dongle cannot replace its boot loader, installing over USB boot"
+                );
+                return v821b_usbflash(None);
+            }
+            let typ = refused.ok_or(e)?;
             if before.target.starts_with("imx6ul_") {
                 println!(
                     "== the firmware on the dongle does not take this bundle yet, installing it from the rescue system"
@@ -813,7 +846,7 @@ fn usage() -> &'static str {
   dongle backup [dir]  full raw dump of every mtd partition, for hardware without a target yet
   dongle arm imx6ul  provision [lfwb] | restore [backup dir] | flash <lfwb> [--write] | kernel <zImage> [--write] | backup [dir] | push <local> <remote> | sh 'CMD' | bootstrap | usbscan
   dongle arm ax520   info | install-shell | verify-hw | selftest [N] | backup [dir] | flash <lfwb> | provision [lfwb]
-  dongle riscv v821b info | install-shell | verify-hw | selftest [N] | backup [dir] | flash <lfwb> | provision [lfwb]
+  dongle riscv v821b info | install-shell | verify-hw | selftest [N] | backup [dir] | flash <lfwb> | provision [lfwb] | ramboot [lfwb] | usbflash [lfwb]
   dongle mips x1600  info | usbboot | ramboot <tpl> <kernel.fit> <uboot-proper> | flash [bundle.lfwb] | write <mtd> <image>"
 }
 
@@ -975,6 +1008,59 @@ fn v821b_flash(lfwb: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn v821b_bundle(lfwb: Option<&PathBuf>) -> Result<std::borrow::Cow<'static, [u8]>, String> {
+    match lfwb {
+        Some(path) => std::fs::read(path)
+            .map(Into::into)
+            .map_err(|e| format!("read {path:?}: {e}")),
+        None => link::bundle(Family::V821b.target())
+            .map(Into::into)
+            .ok_or_else(|| {
+                "no V821B firmware baked in, this is a local build without CI assets".into()
+            }),
+    }
+}
+
+fn v821b_recovery(lfwb: Option<&PathBuf>) -> Result<(), String> {
+    v821b::recovery(&v821b_bundle(lfwb)?, &report)?;
+    println!("== the recovery runs from RAM at {DEFAULT_HOST}, nothing was written");
+    Ok(())
+}
+
+fn v821b_usbflash(lfwb: Option<&PathBuf>) -> Result<(), String> {
+    if let Some(dir) = v821b::provision(&v821b_bundle(lfwb)?, &backup_dir(), &report)? {
+        println!(
+            "== vendor firmware saved in {}",
+            livi_link_provision::tilde(&dir)
+        );
+    }
+    let now = wait_for_livi_link(DEFAULT_HOST)?;
+    println!(
+        "\n== done, the dongle runs LIVI Link {} ({})",
+        now.version, now.build
+    );
+    Ok(())
+}
+
+fn v821b_stock_to_fel(sh: &mut livi_link_provision::dongle::shell::BindShell) -> bool {
+    use livi_link_provision::dongle::riscv::v821b::ENTER_FEL;
+    if sh.run(ENTER_FEL).is_err()
+        || sh
+            .run("(sleep 1; sync; reboot -f) >/dev/null 2>&1 &")
+            .is_err()
+    {
+        return false;
+    }
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(20) {
+        if v821b::Fel::present() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    false
+}
+
 fn v821b_provision(lfwb: Option<&PathBuf>) -> Result<(), String> {
     hook::install_bindshell(&ota_cache_dir())?;
     let mut sh = livi_link_provision::dongle::shell::BindShell::connect(300)?;
@@ -985,6 +1071,11 @@ fn v821b_provision(lfwb: Option<&PathBuf>) -> Result<(), String> {
         );
     }
     println!("hw: V821B+AIC8800D80 ✓  → backup + flash");
+    if v821b_stock_to_fel(&mut sh) {
+        return v821b_usbflash(lfwb);
+    }
+    println!("== this firmware does not switch to FEL, writing from its own system");
+    let mut sh = livi_link_provision::dongle::shell::BindShell::connect(300)?;
     let dir = backup_dir();
     livi_link_provision::dongle::riscv::v821b::backup_stock(&mut sh, &dir)?;
     match lfwb {

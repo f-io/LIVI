@@ -5,15 +5,14 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use nusb::descriptors::TransferType;
-use nusb::transfer::{
-    Buffer, Bulk, ControlIn, ControlOut, ControlType, Direction, In, Out, Recipient,
-};
-use nusb::{DeviceInfo, Endpoint, Interface, MaybeFuture};
+use nusb::MaybeFuture;
+use nusb::transfer::{ControlIn, ControlOut, ControlType, Recipient};
 
 use livi_link_provision::dongle::arm::imx6ul::shell::{DEFAULT_HOST, Shell};
 use livi_link_provision::dongle::lfwb;
 use livi_link_provision::dongle::mips::x1600;
+
+use crate::usb::{self, BulkDevice, ignoring_disconnect};
 
 pub const BOOTROM_VID: u16 = 0xa108;
 pub const BOOTROM_PID: u16 = 0xeaef;
@@ -53,9 +52,6 @@ const FIT_MAGIC: [u8; 4] = [0xd0, 0x0d, 0xfe, 0xed];
 const UIMAGE_MAGIC: [u8; 4] = [0x27, 0x05, 0x19, 0x56];
 
 const CTRL_TIMEOUT: Duration = Duration::from_secs(5);
-const BULK_TIMEOUT: Duration = Duration::from_secs(10);
-const PACKET: usize = 512;
-const CHUNK: usize = 64 * 1024;
 
 const ICACHE_STUB: [u32; 11] = [
     0x3c08_8000,
@@ -146,54 +142,18 @@ pub fn enter_usb_boot() -> Result<(), String> {
 }
 
 pub struct BootRom {
-    dev: nusb::Device,
-    _iface: Interface,
-    ep_in: Endpoint<Bulk, In>,
-    ep_out: Endpoint<Bulk, Out>,
+    usb: BulkDevice,
 }
 
 impl BootRom {
     pub fn present() -> bool {
-        nusb::list_devices()
-            .wait()
-            .map(|mut it| it.any(|d| d.vendor_id() == BOOTROM_VID && d.product_id() == BOOTROM_PID))
-            .unwrap_or(false)
-    }
-
-    fn info() -> Result<DeviceInfo, String> {
-        nusb::list_devices()
-            .wait()
-            .map_err(|e| format!("list usb: {e}"))?
-            .find(|d| d.vendor_id() == BOOTROM_VID && d.product_id() == BOOTROM_PID)
-            .ok_or_else(|| {
-                format!("no X1600 BootROM device {BOOTROM_VID:04x}:{BOOTROM_PID:04x} on the bus")
-            })
+        usb::present(BOOTROM_VID, BOOTROM_PID)
     }
 
     pub fn open() -> Result<Self, String> {
-        let info = Self::info()?;
-        let dev = info
-            .open()
-            .wait()
-            .map_err(|e| format!("open bootrom: {e}"))?;
-        let (in_addr, out_addr) = bulk_pair(&dev)?;
-        let iface = dev
-            .detach_and_claim_interface(0)
-            .wait()
-            .or_else(|_| dev.claim_interface(0).wait())
-            .map_err(|e| format!("claim bootrom interface: {e}"))?;
-        let ep_in = iface
-            .endpoint::<Bulk, In>(in_addr)
-            .map_err(|e| format!("bootrom bulk in: {e}"))?;
-        let ep_out = iface
-            .endpoint::<Bulk, Out>(out_addr)
-            .map_err(|e| format!("bootrom bulk out: {e}"))?;
-        Ok(Self {
-            dev,
-            _iface: iface,
-            ep_in,
-            ep_out,
-        })
+        let usb = BulkDevice::open(BOOTROM_VID, BOOTROM_PID)
+            .map_err(|e| format!("X1600 BootROM: {e}"))?;
+        Ok(Self { usb })
     }
 
     pub fn wait_present(timeout: Duration) -> Result<Self, String> {
@@ -213,7 +173,8 @@ impl BootRom {
     }
 
     fn vr_out(&self, request: u8, value: u16, index: u16) -> Result<(), String> {
-        self.dev
+        self.usb
+            .dev
             .control_out(
                 ControlOut {
                     control_type: ControlType::Vendor,
@@ -237,6 +198,7 @@ impl BootRom {
 
     pub fn cpu_info(&self) -> Result<String, String> {
         let data = self
+            .usb
             .dev
             .control_in(
                 ControlIn {
@@ -256,46 +218,14 @@ impl BootRom {
             .to_string())
     }
 
-    fn bulk_write(&mut self, data: &[u8]) -> Result<(), String> {
-        for chunk in data.chunks(CHUNK) {
-            self.ep_out.submit(Buffer::from(chunk.to_vec()));
-            let done = self
-                .ep_out
-                .wait_next_complete(BULK_TIMEOUT)
-                .ok_or("bulk write timed out")?;
-            done.into_result().map_err(|e| format!("bulk write: {e}"))?;
-        }
-        Ok(())
-    }
-
-    fn bulk_read(&mut self, len: usize) -> Result<Vec<u8>, String> {
-        let mut out = Vec::with_capacity(len);
-        while out.len() < len {
-            let want = (len - out.len()).min(CHUNK);
-            let buf = self.ep_in.allocate(want.div_ceil(PACKET) * PACKET);
-            self.ep_in.submit(buf);
-            let done = self
-                .ep_in
-                .wait_next_complete(BULK_TIMEOUT)
-                .ok_or("bulk read timed out")?;
-            let buf = done.into_result().map_err(|e| format!("bulk read: {e}"))?;
-            if buf.is_empty() {
-                break;
-            }
-            let take = buf.len().min(len - out.len());
-            out.extend_from_slice(&buf[..take]);
-        }
-        Ok(out)
-    }
-
     pub fn download(&mut self, address: u32, blob: &[u8], verify: bool) -> Result<(), String> {
         self.set_u32(VR_SET_DATA_ADDRESS, address)?;
         self.set_u32(VR_SET_DATA_LENGTH, blob.len() as u32)?;
-        self.bulk_write(blob)?;
+        self.usb.write(blob)?;
         if verify {
             self.set_u32(VR_SET_DATA_ADDRESS, address)?;
             self.set_u32(VR_SET_DATA_LENGTH, blob.len() as u32)?;
-            if self.bulk_read(blob.len())? != blob {
+            if self.usb.read(blob.len())? != blob {
                 return Err(format!("verify failed at {address:#010x}"));
             }
         }
@@ -305,7 +235,7 @@ impl BootRom {
     fn read_mem(&mut self, addr: u32, len: usize) -> Result<Vec<u8>, String> {
         self.set_u32(VR_SET_DATA_ADDRESS, addr)?;
         self.set_u32(VR_SET_DATA_LENGTH, len as u32)?;
-        let raw = self.bulk_read(len)?;
+        let raw = self.usb.read(len)?;
         if raw.len() < len {
             return Err("short memory read".into());
         }
@@ -330,45 +260,12 @@ impl BootRom {
     }
 }
 
-fn bulk_pair(dev: &nusb::Device) -> Result<(u8, u8), String> {
-    let cfg = dev
-        .active_configuration()
-        .map_err(|e| format!("active configuration: {e}"))?;
-    for intf in cfg.interfaces() {
-        let Some(alt) = intf.alt_settings().next() else {
-            continue;
-        };
-        let (mut i, mut o) = (None, None);
-        for ep in alt.endpoints() {
-            if ep.transfer_type() != TransferType::Bulk {
-                continue;
-            }
-            match ep.direction() {
-                Direction::In => i = Some(ep.address()),
-                Direction::Out => o = Some(ep.address()),
-            }
-        }
-        if let (Some(i), Some(o)) = (i, o) {
-            return Ok((i, o));
-        }
-    }
-    Err("BootROM has no bulk in/out endpoint pair".into())
-}
-
 fn status_line(s: &[u32; SPL_STATUS_WORDS]) -> String {
     format!(
         "stage {} apll {:08x} mpll {:08x} cpccr {:08x} ddrcdr {:08x} trim1 {:08x} calib {:x}/{:02x}/{:02x} \
          ddrc {:x} timeouts {:x} mem errors {} at {:08x} = {:08x}",
         s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14]
     )
-}
-
-fn ignoring_disconnect(r: Result<(), String>) -> Result<(), String> {
-    match r {
-        Ok(()) => Ok(()),
-        Err(e) if e.contains("disconnected") || e.contains("Disconnected") => Ok(()),
-        Err(e) => Err(e),
-    }
 }
 
 pub fn ram_boot_recovery(

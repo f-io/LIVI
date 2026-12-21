@@ -92,6 +92,15 @@
 			#reset-cells = <1>;
 		};
 
+		uart0: serial@42500000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x0 0x42500000 0x0 0x400>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clock-frequency = <192000000>;
+			current-speed = <115200>;
+		};
+
 		i2c1: i2c@42502400 {
 			compatible = "allwinner,sun6i-a31-i2c";
 			reg = <0x0 0x42502400 0x0 0x400>;
@@ -182,6 +191,21 @@
 			riscv,ndev = <187>;
 		};
 
+		plmt: timer@48400000 {
+			compatible = "allwinner,sun300i-v821-plmt", "andestech,plmt0";
+			reg = <0x0 0x48400000 0x0 0x100000>;
+			interrupts-extended = <&cpu0_intc 7>;
+		};
+
+		plicsw: interrupt-controller@48800000 {
+			compatible = "allwinner,sun300i-v821-plicsw", "andestech,plicsw";
+			reg = <0x0 0x48800000 0x0 0x400000>;
+			interrupts-extended = <&cpu0_intc 3>;
+			interrupt-controller;
+			#address-cells = <0>;
+			#interrupt-cells = <2>;
+		};
+
 		l2_cache: cache-controller@49000000 {
 			compatible = "andestech,llcache", "cache";
 			reg = <0x0 0x49000000 0x0 0x300>;
@@ -189,6 +213,11 @@
 			cache-level = <2>;
 			cache-size = <0x20000>;
 			cache-unified;
+		};
+
+		wdt: watchdog@4a001000 {
+			compatible = "allwinner,sun300i-v821-wdt-reset", "allwinner,sun20i-d1-wdt-reset";
+			reg = <0x0 0x4a001000 0x0 0x20>;
 		};
 
 		aon_ccu: clock-controller@4a010000 {

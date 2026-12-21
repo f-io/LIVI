@@ -136,6 +136,20 @@ pub(crate) fn flash_bundle(
         );
     }
 
+    if let Some(typ) = f
+        .required
+        .iter()
+        .find(|typ| !images.iter().any(|(t, _)| t == *typ))
+    {
+        return (
+            S_400,
+            T_JSON,
+            err_json(&format!(
+                "no image type {typ} in the bundle, nothing written"
+            )),
+        );
+    }
+
     let mut staged: Vec<(&MtdSlot, Option<Vec<u8>>)> = Vec::with_capacity(images.len());
     for &(typ, slice) in &images {
         let Some(slot) = f.mtd.iter().find(|s| s.typ == typ) else {

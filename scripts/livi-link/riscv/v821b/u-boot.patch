@@ -1,0 +1,1012 @@
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index c1b2890f..f874402f 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -67,6 +67,9 @@ config TARGET_XILINX_MBV
+ config TARGET_ASPEED_AST2700_IBEX
+ 	bool "Support Ibex RISC-V cores on Aspeed AST2700 SoC"
+ 
++config TARGET_LIVI_LINK_V821B
++	bool "Support the LIVI Link V821B dongle"
++
+ endchoice
+ 
+ config SYS_ICACHE_OFF
+@@ -114,6 +117,7 @@ source "board/andestech/voyager/Kconfig"
+ source "board/aspeed/ibex_ast2700/Kconfig"
+ source "board/beagle/beaglev_fire/Kconfig"
+ source "board/canaan/k230_canmv/Kconfig"
++source "board/livi/v821b/Kconfig"
+ source "board/emulation/qemu-riscv/Kconfig"
+ source "board/microchip/mpfs_generic/Kconfig"
+ source "board/openpiton/riscv64/Kconfig"
+@@ -135,6 +139,7 @@ source "arch/riscv/cpu/fu540/Kconfig"
+ source "arch/riscv/cpu/fu740/Kconfig"
+ source "arch/riscv/cpu/ast2700/Kconfig"
+ source "arch/riscv/cpu/mpfs/Kconfig"
++source "arch/riscv/cpu/sun300i/Kconfig"
+ source "arch/riscv/cpu/generic/Kconfig"
+ source "arch/riscv/cpu/jh7110/Kconfig"
+ source "arch/riscv/cpu/k1/Kconfig"
+diff --git a/arch/riscv/cpu/start.S b/arch/riscv/cpu/start.S
+index 7bafdfd3..f2bc1340 100644
+--- a/arch/riscv/cpu/start.S
++++ b/arch/riscv/cpu/start.S
+@@ -39,6 +39,9 @@ secondary_harts_relocation_error:
+ .section .text
+ .globl _start
+ _start:
++#if defined(CONFIG_XPL_BUILD) && defined(CONFIG_MACH_SUN300I)
++	jal	t6, save_boot_params
++#endif
+ #if CONFIG_IS_ENABLED(RISCV_MMODE)
+ 	csrr	a0, CSR_MHARTID
+ #endif
+@@ -149,10 +152,14 @@ call_harts_early_init:
+ 	 * Pick hart to initialize global data and run U-Boot. The other harts
+ 	 * wait for initialization to complete.
+ 	 */
++#ifdef CONFIG_RISCV_ISA_ZAAMO
+ 	la	t0, hart_lottery
+ 	li	t1, 1
+ 	amoswap.w s2, t1, 0(t0)
+ 	bnez	s2, wait_for_gd_init
++#else
++	mv	s2, zero
++#endif
+ #else
+ 	/*
+ 	 * FIXME: gp is set before it is initialized. If an XIP U-Boot ever
+diff --git a/arch/riscv/dts/Makefile b/arch/riscv/dts/Makefile
+index 8ba75fdb..fce1a503 100644
+--- a/arch/riscv/dts/Makefile
++++ b/arch/riscv/dts/Makefile
+@@ -14,6 +14,7 @@ dtb-$(CONFIG_TARGET_XILINX_MBV) += xilinx-mbv32.dtb
+ dtb-$(CONFIG_TARGET_XILINX_MBV) += xilinx-mbv64.dtb
+ dtb-$(CONFIG_TARGET_XILINX_MBV) += xilinx-binman.dtb
+ dtb-$(CONFIG_TARGET_ASPEED_AST2700_IBEX) += ast2700-ibex.dtb
++dtb-$(CONFIG_TARGET_LIVI_LINK_V821B) += livi-link-v821b.dtb
+ 
+ include $(srctree)/scripts/Makefile.dts
+ 
+diff --git a/common/spl/spl_opensbi.c b/common/spl/spl_opensbi.c
+index 0ed6afea..711af9ba 100644
+--- a/common/spl/spl_opensbi.c
++++ b/common/spl/spl_opensbi.c
+@@ -21,6 +21,13 @@ DECLARE_GLOBAL_DATA_PTR;
+ 
+ struct fw_dynamic_info opensbi_info;
+ 
++__weak void __noreturn spl_opensbi_jump(ulong entry, ulong hartid, ulong fdt, ulong info)
++{
++	typedef void __noreturn (*opensbi_entry_t)(ulong hartid, ulong dtb, ulong info);
++
++	((opensbi_entry_t)entry)(hartid, fdt, info);
++}
++
+ static int spl_opensbi_find_os_node(void *blob, int *uboot_node, int os_type)
+ {
+ 	int fit_images_node, node;
+@@ -126,6 +133,6 @@ void __noreturn spl_invoke_opensbi(struct spl_image_info *spl_image)
+ 	if (ret)
+ 		hang();
+ #endif
+-	opensbi_entry(gd->arch.boot_hart, (ulong)spl_image->fdt_addr,
+-		      (ulong)&opensbi_info);
++	spl_opensbi_jump((ulong)opensbi_entry, gd->arch.boot_hart,
++			 (ulong)spl_image->fdt_addr, (ulong)&opensbi_info);
+ }
+diff --git a/drivers/ram/sunxi/Kconfig b/drivers/ram/sunxi/Kconfig
+index 1775cb0d..f5e5b287 100644
+--- a/drivers/ram/sunxi/Kconfig
++++ b/drivers/ram/sunxi/Kconfig
+@@ -1,12 +1,48 @@
+ config DRAM_SUN20I_D1
+ 	bool
+-	depends on ARCH_SUNXI
++	depends on ARCH_SUNXI || MACH_SUN300I
+ 	help
+ 	  This enables support for the DRAM controller driver covering
+-	  the Allwinner D1/R528/T113s SoCs.
++	  the Allwinner D1/R528/T113s and V821 SoCs.
+ 
+ if DRAM_SUN20I_D1
+ 
++config DRAM_SUN20I_MR0
++	hex "DRAM MR0 parameter"
++	default 0x1c70
++
++config DRAM_SUN20I_MR1
++	hex "DRAM MR1 parameter"
++	default 0x42
++
++config DRAM_SUN20I_MR2
++	hex "DRAM MR2 parameter"
++	default 0x18
++
++config DRAM_SUN20I_MR3
++	hex "DRAM MR3 parameter"
++	default 0x0
++
++config DRAM_SUN20I_TPR0
++	hex "DRAM TPR0 parameter"
++	default 0x004a2195
++
++config DRAM_SUN20I_TPR1
++	hex "DRAM TPR1 parameter"
++	default 0x02423190
++
++config DRAM_SUN20I_TPR2
++	hex "DRAM TPR2 parameter"
++	default 0x0008b061
++
++config DRAM_SUN20I_PARA1
++	hex "DRAM PARA1 parameter"
++	default 0x000010d2
++
++config DRAM_SUN20I_PARA2
++	hex "DRAM PARA2 parameter"
++	default 0x0
++
+ config DRAM_SUNXI_ODT_EN
+ 	hex "DRAM ODT EN parameter"
+ 	help
+diff --git a/drivers/ram/sunxi/Makefile b/drivers/ram/sunxi/Makefile
+index 86ea0b9a..36400086 100644
+--- a/drivers/ram/sunxi/Makefile
++++ b/drivers/ram/sunxi/Makefile
+@@ -1,3 +1,5 @@
+ # SPDX-License-Identifier: GPL-2.0+
+ 
+ obj-$(CONFIG_DRAM_SUN20I_D1) += dram_sun20i_d1.o
++
++ccflags-$(CONFIG_RISCV) += -Wno-int-conversion
+diff --git a/drivers/ram/sunxi/dram_sun20i_d1.c b/drivers/ram/sunxi/dram_sun20i_d1.c
+index 79cf0a51..202c4da4 100644
+--- a/drivers/ram/sunxi/dram_sun20i_d1.c
++++ b/drivers/ram/sunxi/dram_sun20i_d1.c
+@@ -22,8 +22,35 @@
+ 
+ #include "dram_sun20i_d1.h"
+ 
++#ifdef CONFIG_MACH_SUN300I
++#define DRAM_IO_OFFSET		0x40000000
++#define DRAM_STANDBY		0
++#define VDD_SYS_PWROFF_GATING	0x4a000838
++#define ANALOG_PWROFF_GATING	0x4a00083c
++#define CCU_PLL_DDR		0x4a010080
++#define CCU_DRAM_CLK		0x42001004
++#define CCU_DRAM_GATE		0x42001080
++#define CCU_DRAM_RESET		0x42001090
++#define CCU_BUS_RESET1		0x42001094
++#define HOSC_MHZ		40
++#else
++#define DRAM_IO_OFFSET		0
++#define DRAM_STANDBY		(readl(0x70005d4) & BIT(16))
++#define VDD_SYS_PWROFF_GATING	0x7010250
++#define ANALOG_PWROFF_GATING	0x7010254
++#endif
++#define DRAM_REG(a)		((a) + DRAM_IO_OFFSET)
++
++#ifdef CONFIG_MACH_SUN300I
++#define PGCR2_BIT13_TPR13	BIT(26)
++#define VTFCR_SRC		0x31030b8
++#else
++#define PGCR2_BIT13_TPR13	BIT(16)
++#define VTFCR_SRC		0x3103140
++#endif
++
+ #ifndef SUNXI_SID_BASE
+-#define SUNXI_SID_BASE	0x3006200
++#define SUNXI_SID_BASE	DRAM_REG(0x3006200)
+ #endif
+ 
+ #ifndef SUNXI_CCM_BASE
+@@ -51,7 +78,7 @@ static void sid_read_ldoB_cal(const dram_para_t *para)
+ 		break;
+ 	}
+ 
+-	clrsetbits_le32(0x3000150, 0xff00, reg << 8);
++	clrsetbits_le32(DRAM_REG(0x3000150), 0xff00, reg << 8);
+ }
+ 
+ static uint32_t sid_read_soc_chipid(void)
+@@ -75,7 +102,7 @@ static void dram_voltage_set(const dram_para_t *para)
+ 		break;
+ 	}
+ 
+-	clrsetbits_le32(0x3000150, 0x20ff00, vol << 8);
++	clrsetbits_le32(DRAM_REG(0x3000150), 0x20ff00, vol << 8);
+ 
+ 	udelay(1);
+ 
+@@ -84,17 +111,17 @@ static void dram_voltage_set(const dram_para_t *para)
+ 
+ static void dram_enable_all_master(void)
+ {
+-	writel(~0, 0x3102020);
+-	writel(0xff, 0x3102024);
+-	writel(0xffff, 0x3102028);
++	writel(~0, DRAM_REG(0x3102020));
++	writel(0xff, DRAM_REG(0x3102024));
++	writel(0xffff, DRAM_REG(0x3102028));
+ 	udelay(10);
+ }
+ 
+ static void dram_disable_all_master(void)
+ {
+-	writel(1, 0x3102020);
+-	writel(0, 0x3102024);
+-	writel(0, 0x3102028);
++	writel(1, DRAM_REG(0x3102020));
++	writel(0, DRAM_REG(0x3102024));
++	writel(0, DRAM_REG(0x3102028));
+ 	udelay(10);
+ }
+ 
+@@ -106,48 +133,48 @@ static void eye_delay_compensation(const dram_para_t *para)
+ 	// DATn0IOCR, n =  0...7
+ 	delay = (para->dram_tpr11 & 0xf) << 9;
+ 	delay |= (para->dram_tpr12 & 0xf) << 1;
+-	for (ptr = 0x3103310; ptr < 0x3103334; ptr += 4)
++	for (ptr = DRAM_REG(0x3103310); ptr < DRAM_REG(0x3103334); ptr += 4)
+ 		setbits_le32(ptr, delay);
+ 
+ 	// DATn1IOCR, n =  0...7
+ 	delay = (para->dram_tpr11 & 0xf0) << 5;
+ 	delay |= (para->dram_tpr12 & 0xf0) >> 3;
+-	for (ptr = 0x3103390; ptr != 0x31033b4; ptr += 4)
++	for (ptr = DRAM_REG(0x3103390); ptr != DRAM_REG(0x31033b4); ptr += 4)
+ 		setbits_le32(ptr, delay);
+ 
+ 	// PGCR0: assert AC loopback FIFO reset
+-	clrbits_le32(0x3103100, 0x04000000);
++	clrbits_le32(DRAM_REG(0x3103100), 0x04000000);
+ 
+ 	// ??
+ 
+ 	delay = (para->dram_tpr11 & 0xf0000) >> 7;
+ 	delay |= (para->dram_tpr12 & 0xf0000) >> 15;
+-	setbits_le32(0x3103334, delay);
+-	setbits_le32(0x3103338, delay);
++	setbits_le32(DRAM_REG(0x3103334), delay);
++	setbits_le32(DRAM_REG(0x3103338), delay);
+ 
+ 	delay = (para->dram_tpr11 & 0xf00000) >> 11;
+ 	delay |= (para->dram_tpr12 & 0xf00000) >> 19;
+-	setbits_le32(0x31033b4, delay);
+-	setbits_le32(0x31033b8, delay);
++	setbits_le32(DRAM_REG(0x31033b4), delay);
++	setbits_le32(DRAM_REG(0x31033b8), delay);
+ 
+-	setbits_le32(0x310333c, (para->dram_tpr11 & 0xf0000) << 9);
+-	setbits_le32(0x31033bc, (para->dram_tpr11 & 0xf00000) << 5);
++	setbits_le32(DRAM_REG(0x310333c), (para->dram_tpr11 & 0xf0000) << 9);
++	setbits_le32(DRAM_REG(0x31033bc), (para->dram_tpr11 & 0xf00000) << 5);
+ 
+ 	// PGCR0: release AC loopback FIFO reset
+-	setbits_le32(0x3103100, BIT(26));
++	setbits_le32(DRAM_REG(0x3103100), BIT(26));
+ 
+ 	udelay(1);
+ 
+ 	delay = (para->dram_tpr10 & 0xf0) << 4;
+-	for (ptr = 0x3103240; ptr != 0x310327c; ptr += 4)
++	for (ptr = DRAM_REG(0x3103240); ptr != DRAM_REG(0x310327c); ptr += 4)
+ 		setbits_le32(ptr, delay);
+-	for (ptr = 0x3103228; ptr != 0x3103240; ptr += 4)
++	for (ptr = DRAM_REG(0x3103228); ptr != DRAM_REG(0x3103240); ptr += 4)
+ 		setbits_le32(ptr, delay);
+ 
+-	setbits_le32(0x3103218, (para->dram_tpr10 & 0x0f) << 8);
+-	setbits_le32(0x310321c, (para->dram_tpr10 & 0x0f) << 8);
++	setbits_le32(DRAM_REG(0x3103218), (para->dram_tpr10 & 0x0f) << 8);
++	setbits_le32(DRAM_REG(0x310321c), (para->dram_tpr10 & 0x0f) << 8);
+ 
+-	setbits_le32(0x3103280, (para->dram_tpr10 & 0xf00) >> 4);
++	setbits_le32(DRAM_REG(0x3103280), (para->dram_tpr10 & 0xf00) >> 4);
+ }
+ 
+ /*
+@@ -252,6 +279,13 @@ static void mctl_set_timing_params(const dram_para_t *para,
+ 		tdinit1		= 100 * CONFIG_DRAM_CLK / 1000 + 1;
+ 		tdinit2		= 200 * CONFIG_DRAM_CLK + 1;
+ 		tdinit3		= 1 * CONFIG_DRAM_CLK + 1;
++#ifdef CONFIG_MACH_SUN300I
++		tcwl		= tcl - 1;
++		trtp		= 3;
++		trefi		= DIV_ROUND_UP(ns_to_t(7800), 32);
++		tdinit0		= 400 * CONFIG_DRAM_CLK + 1;
++		tdinit1		= 500 * CONFIG_DRAM_CLK / 1000 + 1;
++#endif
+ 
+ 		break;
+ 	case SUNXI_DRAM_TYPE_DDR3:
+@@ -447,45 +481,99 @@ static void mctl_set_timing_params(const dram_para_t *para,
+ 	}
+ 
+ 	/* Set mode registers */
+-	writel(mr0, 0x3103030);
+-	writel(mr1, 0x3103034);
+-	writel(mr2, 0x3103038);
+-	writel(mr3, 0x310303c);
++	writel(mr0, DRAM_REG(0x3103030));
++	writel(mr1, DRAM_REG(0x3103034));
++	writel(mr2, DRAM_REG(0x3103038));
++	writel(mr3, DRAM_REG(0x310303c));
+ 	/* TODO: dram_odt_en is either 0x0 or 0x1, so right shift looks weird */
+-	writel((para->dram_odt_en >> 4) & 0x3, 0x310302c);
++	writel((para->dram_odt_en >> 4) & 0x3, DRAM_REG(0x310302c));
+ 
+ 	/* Set dram timing DRAMTMG0 - DRAMTMG5 */
+ 	writel((twtp << 24) | (tfaw << 16) | (trasmax << 8) | (tras << 0),
+-		0x3103058);
++		DRAM_REG(0x3103058));
+ 	writel((txp << 16) | (trtp << 8) | (trc << 0),
+-		0x310305c);
++		DRAM_REG(0x310305c));
+ 	writel((tcwl << 24) | (tcl << 16) | (trd2wr << 8) | (twr2rd << 0),
+-		0x3103060);
++		DRAM_REG(0x3103060));
+ 	writel((tmrw << 16) | (tmrd << 12) | (tmod << 0),
+-		0x3103064);
++		DRAM_REG(0x3103064));
+ 	writel((trcd << 24) | (tccd << 16) | (trrd << 8) | (trp << 0),
+-		0x3103068);
++		DRAM_REG(0x3103068));
+ 	writel((tcksrx << 24) | (tcksrx << 16) | (tckesr << 8) | (tcke << 0),
+-		0x310306c);
++		DRAM_REG(0x310306c));
+ 
+ 	/* Set dual rank timing */
+-	clrsetbits_le32(0x3103078, 0xf000ffff,
++	clrsetbits_le32(DRAM_REG(0x3103078), 0xf000ffff,
+ 			(CONFIG_DRAM_CLK < 800) ? 0xf0006610 : 0xf0007610);
+ 
+ 	/* Set phy interface time PITMG0, PTR3, PTR4 */
+ 	writel((0x2 << 24) | (t_rdata_en << 16) | BIT(8) | (wr_latency << 0),
+-		0x3103080);
+-	writel(((tdinit0 << 0) | (tdinit1 << 20)), 0x3103050);
+-	writel(((tdinit2 << 0) | (tdinit3 << 20)), 0x3103054);
++		DRAM_REG(0x3103080));
++	writel(((tdinit0 << 0) | (tdinit1 << 20)), DRAM_REG(0x3103050));
++	writel(((tdinit2 << 0) | (tdinit3 << 20)), DRAM_REG(0x3103054));
+ 
+ 	/* Set refresh timing and mode */
+-	writel((trefi << 16) | (trfc << 0), 0x3103090);
+-	writel((trefi << 15) & 0x0fff0000, 0x3103094);
++	writel((trefi << 16) | (trfc << 0), DRAM_REG(0x3103090));
++	writel((trefi << 15) & 0x0fff0000, DRAM_REG(0x3103094));
+ }
+ 
+ // Purpose of this routine seems to be to initialize the PLL driving
+ // the MBUS and sdram.
+ //
++#ifdef CONFIG_MACH_SUN300I
++static int ccu_set_pll_ddr_clk(int index, const dram_para_t *para,
++			       const dram_config_t *config)
++{
++	unsigned int val, clk, n;
++
++	if (config->dram_tpr13 & BIT(6))
++		clk = para->dram_tpr9;
++	else
++		clk = para->dram_clk;
++
++	n = (clk * 2) / HOSC_MHZ;
++
++	val = readl(CCU_PLL_DDR);
++	val &= ~0x0007ff03;
++	val |= (n - 1) << 8;
++	val |= BIT(31) | BIT(30);
++	writel(val | BIT(29), CCU_PLL_DDR);
++
++	while ((readl(CCU_PLL_DDR) & BIT(28)) == 0)
++		;
++
++	udelay(20);
++
++	setbits_le32(CCU_PLL_DDR, BIT(27));
++	clrsetbits_le32(CCU_DRAM_CLK, 0x03000303, BIT(31) | BIT(24));
++
++	return n * HOSC_MHZ;
++}
++
++static void mctl_sys_init(const dram_para_t *para, const dram_config_t *config)
++{
++	clrbits_le32(CCU_BUS_RESET1, BIT(12));
++	clrbits_le32(CCU_DRAM_RESET, BIT(3));
++	clrbits_le32(CCU_DRAM_GATE, BIT(3));
++	clrsetbits_le32(CCU_DRAM_CLK, BIT(31), BIT(27));
++	udelay(10);
++
++	ccu_set_pll_ddr_clk(0, para, config);
++	udelay(100);
++	dram_disable_all_master();
++
++	setbits_le32(CCU_DRAM_RESET, BIT(3));
++	setbits_le32(CCU_BUS_RESET1, BIT(12));
++	udelay(5);
++
++	setbits_le32(CCU_DRAM_GATE, BIT(3));
++	setbits_le32(CCU_DRAM_CLK, BIT(31) | BIT(27));
++	udelay(5);
++
++	writel(0x8000, DRAM_REG(0x310300c));
++	udelay(10);
++}
++#else
+ static int ccu_set_pll_ddr_clk(int index, const dram_para_t *para,
+ 			       const dram_config_t *config)
+ {
+@@ -556,13 +644,14 @@ static void mctl_sys_init(const dram_para_t *para, const dram_config_t *config)
+ 	udelay(5);
+ 
+ 	// mCTL clock enable
+-	writel(0x8000, 0x310300c);
++	writel(0x8000, DRAM_REG(0x310300c));
+ 	udelay(10);
+ }
++#endif
+ 
+ // The main purpose of this routine seems to be to copy an address configuration
+ // from the dram_para1 and dram_para2 fields to the PHY configuration registers
+-// (0x3102000, 0x3102004).
++// (DRAM_REG(0x3102000), DRAM_REG(0x3102004)).
+ //
+ static void mctl_com_init(const dram_para_t *para, const dram_config_t *config)
+ {
+@@ -571,10 +660,10 @@ static void mctl_com_init(const dram_para_t *para, const dram_config_t *config)
+ 	int i;
+ 
+ 	// purpose ??
+-	clrsetbits_le32(0x3102008, 0x3f00, 0x2000);
++	clrsetbits_le32(DRAM_REG(0x3102008), 0x3f00, 0x2000);
+ 
+ 	// set SDRAM type and word width
+-	val  = readl(0x3102000) & ~0x00fff000;
++	val  = readl(DRAM_REG(0x3102000)) & ~0x00fff000;
+ 	val |= (para->dram_type & 0x7) << 16;		// DRAM type
+ 	val |= (~config->dram_para2 & 0x1) << 12;		// DQ width
+ 	val |= BIT(22);					// ??
+@@ -585,7 +674,7 @@ static void mctl_com_init(const dram_para_t *para, const dram_config_t *config)
+ 		if (config->dram_tpr13 & BIT(5))
+ 			val |= BIT(19);
+ 	}
+-	writel(val, 0x3102000);
++	writel(val, DRAM_REG(0x3102000));
+ 
+ 	// init rank / bank / row for single/dual or two different ranks
+ 	if ((config->dram_para2 & BIT(8)) &&
+@@ -594,7 +683,7 @@ static void mctl_com_init(const dram_para_t *para, const dram_config_t *config)
+ 	else
+ 		width = 16;
+ 
+-	ptr = 0x3102000;
++	ptr = DRAM_REG(0x3102000);
+ 	for (i = 0; i < width; i += 16) {
+ 		val = readl(ptr) & 0xfffff000;
+ 
+@@ -615,17 +704,17 @@ static void mctl_com_init(const dram_para_t *para, const dram_config_t *config)
+ 	}
+ 
+ 	// set ODTMAP based on number of ranks in use
+-	val = (readl(0x3102000) & 0x1) ? 0x303 : 0x201;
+-	writel(val, 0x3103120);
++	val = (readl(DRAM_REG(0x3102000)) & 0x1) ? 0x303 : 0x201;
++	writel(val, DRAM_REG(0x3103120));
+ 
+ 	// set mctl reg 3c4 to zero when using half DQ
+ 	if (config->dram_para2 & BIT(0))
+-		writel(0, 0x31033c4);
++		writel(0, DRAM_REG(0x31033c4));
+ 
+ 	// purpose ??
+ 	if (para->dram_tpr4) {
+-                setbits_le32(0x3102000, (para->dram_tpr4 & 0x3) << 25);
+-                setbits_le32(0x3102004, (para->dram_tpr4 & 0x7fc) << 10);
++                setbits_le32(DRAM_REG(0x3102000), (para->dram_tpr4 & 0x3) << 25);
++                setbits_le32(DRAM_REG(0x3102004), (para->dram_tpr4 & 0x7fc) << 10);
+ 	}
+ }
+ 
+@@ -697,27 +786,27 @@ static void mctl_phy_ac_remapping(const dram_para_t *para,
+ 
+ 	val = (cfg[4] << 25) | (cfg[3] << 20) | (cfg[2] << 15) |
+ 	      (cfg[1] << 10) | (cfg[0] << 5);
+-	writel(val, 0x3102500);
++	writel(val, DRAM_REG(0x3102500));
+ 
+ 	val = (cfg[10] << 25) | (cfg[9] << 20) | (cfg[8] << 15) |
+ 	      (cfg[ 7] << 10) | (cfg[6] <<  5) | cfg[5];
+-	writel(val, 0x3102504);
++	writel(val, DRAM_REG(0x3102504));
+ 
+ 	val = (cfg[15] << 20) | (cfg[14] << 15) | (cfg[13] << 10) |
+ 	      (cfg[12] <<  5) | cfg[11];
+-	writel(val, 0x3102508);
++	writel(val, DRAM_REG(0x3102508));
+ 
+ 	val = (cfg[21] << 25) | (cfg[20] << 20) | (cfg[19] << 15) |
+ 	      (cfg[18] << 10) | (cfg[17] <<  5) | cfg[16];
+-	writel(val, 0x310250c);
++	writel(val, DRAM_REG(0x310250c));
+ 
+ 	val = (cfg[4] << 25) | (cfg[3] << 20) | (cfg[2] << 15) |
+ 	      (cfg[1] << 10) | (cfg[0] <<  5) | 1;
+-	writel(val, 0x3102500);
++	writel(val, DRAM_REG(0x3102500));
+ }
+ 
+ // Init the controller channel. The key part is placing commands in the main
+-// command register (PIR, 0x3103000) and checking command status (PGSR0, 0x3103010).
++// command register (PIR, DRAM_REG(0x3103000)) and checking command status (PGSR0, DRAM_REG(0x3103010)).
+ //
+ static unsigned int mctl_channel_init(unsigned int ch_index,
+ 				      const dram_para_t *para,
+@@ -728,10 +817,10 @@ static unsigned int mctl_channel_init(unsigned int ch_index,
+ 	dqs_gating_mode = (config->dram_tpr13 & 0xc) >> 2;
+ 
+ 	// set DDR clock to half of CPU clock
+-	clrsetbits_le32(0x310200c, 0xfff, (para->dram_clk / 2) - 1);
++	clrsetbits_le32(DRAM_REG(0x310200c), 0xfff, (para->dram_clk / 2) - 1);
+ 
+ 	// MRCTRL0 nibble 3 undocumented
+-	clrsetbits_le32(0x3103108, 0xf00, 0x300);
++	clrsetbits_le32(DRAM_REG(0x3103108), 0xf00, 0x300);
+ 
+ 	if (para->dram_odt_en)
+ 		val = 0;
+@@ -740,144 +829,144 @@ static unsigned int mctl_channel_init(unsigned int ch_index,
+ 
+ 	// DX0GCR0
+ 	if (para->dram_clk > 672)
+-		clrsetbits_le32(0x3103344, 0xf63e, val);
++		clrsetbits_le32(DRAM_REG(0x3103344), 0xf63e, val);
+ 	else
+-		clrsetbits_le32(0x3103344, 0xf03e, val);
++		clrsetbits_le32(DRAM_REG(0x3103344), 0xf03e, val);
+ 
+ 	// DX1GCR0
+ 	if (para->dram_clk > 672) {
+-                setbits_le32(0x3103344, 0x400);
+-		clrsetbits_le32(0x31033c4, 0xf63e, val);
++                setbits_le32(DRAM_REG(0x3103344), 0x400);
++		clrsetbits_le32(DRAM_REG(0x31033c4), 0xf63e, val);
+ 	} else {
+-		clrsetbits_le32(0x31033c4, 0xf03e, val);
++		clrsetbits_le32(DRAM_REG(0x31033c4), 0xf03e, val);
+ 	}
+ 
+-	// 0x3103208 undocumented
+-	setbits_le32(0x3103208, BIT(1));
++	// DRAM_REG(0x3103208) undocumented
++	setbits_le32(DRAM_REG(0x3103208), BIT(1));
+ 
+ 	eye_delay_compensation(para);
+ 
+ 	// set PLL SSCG ?
+-	val = readl(0x3103108);
++	val = readl(DRAM_REG(0x3103108));
+ 	if (dqs_gating_mode == 1) {
+-		clrsetbits_le32(0x3103108, 0xc0, 0);
+-		clrbits_le32(0x31030bc, 0x107);
++		clrsetbits_le32(DRAM_REG(0x3103108), 0xc0, 0);
++		clrbits_le32(DRAM_REG(0x31030bc), 0x107);
+ 	} else if (dqs_gating_mode == 2) {
+-		clrsetbits_le32(0x3103108, 0xc0, 0x80);
++		clrsetbits_le32(DRAM_REG(0x3103108), 0xc0, 0x80);
+ 
+-		clrsetbits_le32(0x31030bc, 0x107,
++		clrsetbits_le32(DRAM_REG(0x31030bc), 0x107,
+ 				(((config->dram_tpr13 >> 16) & 0x1f) - 2) | 0x100);
+-		clrsetbits_le32(0x310311c, BIT(31), BIT(27));
++		clrsetbits_le32(DRAM_REG(0x310311c), BIT(31), BIT(27));
+ 	} else {
+-		clrbits_le32(0x3103108, 0x40);
++		clrbits_le32(DRAM_REG(0x3103108), 0x40);
+ 		udelay(10);
+-		setbits_le32(0x3103108, 0xc0);
++		setbits_le32(DRAM_REG(0x3103108), 0xc0);
+ 	}
+ 
+ 	if (para->dram_type == SUNXI_DRAM_TYPE_LPDDR2 ||
+ 	    para->dram_type == SUNXI_DRAM_TYPE_LPDDR3) {
+ 		if (dqs_gating_mode == 1)
+-			clrsetbits_le32(0x310311c, 0x080000c0, 0x80000000);
++			clrsetbits_le32(DRAM_REG(0x310311c), 0x080000c0, 0x80000000);
+ 		else
+-			clrsetbits_le32(0x310311c, 0x77000000, 0x22000000);
++			clrsetbits_le32(DRAM_REG(0x310311c), 0x77000000, 0x22000000);
+ 	}
+ 
+-	clrsetbits_le32(0x31030c0, 0x0fffffff,
++	clrsetbits_le32(DRAM_REG(0x31030c0), 0x0fffffff,
+ 			(config->dram_para2 & BIT(12)) ? 0x03000001 : 0x01000007);
+ 
+-	if (readl(0x70005d4) & BIT(16)) {
+-		clrbits_le32(0x7010250, 0x2);
++	if (DRAM_STANDBY) {
++		clrbits_le32(VDD_SYS_PWROFF_GATING, 0x2);
+ 		udelay(10);
+ 	}
+ 
+ 	// Set ZQ config
+-	clrsetbits_le32(0x3103140, 0x3ffffff,
++	clrsetbits_le32(DRAM_REG(0x3103140), 0x3ffffff,
+ 			(para->dram_zq & 0x00ffffff) | BIT(25));
+ 
+ 	// Initialise DRAM controller
+ 	if (dqs_gating_mode == 1) {
+-		//writel(0x52, 0x3103000); // prep PHY reset + PLL init + z-cal
+-		writel(0x53, 0x3103000); // Go
++		//writel(0x52, DRAM_REG(0x3103000)); // prep PHY reset + PLL init + z-cal
++		writel(0x53, DRAM_REG(0x3103000)); // Go
+ 
+-		while ((readl(0x3103010) & 0x1) == 0) {
++		while ((readl(DRAM_REG(0x3103010)) & 0x1) == 0) {
+ 		} // wait for IDONE
+ 		udelay(10);
+ 
+ 		// 0x520 = prep DQS gating + DRAM init + d-cal
+ 		if (para->dram_type == SUNXI_DRAM_TYPE_DDR3)
+-			writel(0x5a0, 0x3103000);		// + DRAM reset
++			writel(0x5a0, DRAM_REG(0x3103000));		// + DRAM reset
+ 		else
+-			writel(0x520, 0x3103000);
++			writel(0x520, DRAM_REG(0x3103000));
+ 	} else {
+-		if ((readl(0x70005d4) & (1 << 16)) == 0) {
++		if ((DRAM_STANDBY) == 0) {
+ 			// prep DRAM init + PHY reset + d-cal + PLL init + z-cal
+ 			if (para->dram_type == SUNXI_DRAM_TYPE_DDR3)
+-				writel(0x1f2, 0x3103000);	// + DRAM reset
++				writel(0x1f2, DRAM_REG(0x3103000));	// + DRAM reset
+ 			else
+-				writel(0x172, 0x3103000);
++				writel(0x172, DRAM_REG(0x3103000));
+ 		} else {
+ 			// prep PHY reset + d-cal + z-cal
+-			writel(0x62, 0x3103000);
++			writel(0x62, DRAM_REG(0x3103000));
+ 		}
+ 	}
+ 
+-	setbits_le32(0x3103000, 0x1);		 // GO
++	setbits_le32(DRAM_REG(0x3103000), 0x1);		 // GO
+ 
+ 	udelay(10);
+-	while ((readl(0x3103010) & 0x1) == 0) {
++	while ((readl(DRAM_REG(0x3103010)) & 0x1) == 0) {
+ 	} // wait for IDONE
+ 
+-	if (readl(0x70005d4) & BIT(16)) {
+-		clrsetbits_le32(0x310310c, 0x06000000, 0x04000000);
++	if (DRAM_STANDBY) {
++		clrsetbits_le32(DRAM_REG(0x310310c), 0x06000000, 0x04000000);
+ 		udelay(10);
+ 
+-		setbits_le32(0x3103004, 0x1);
++		setbits_le32(DRAM_REG(0x3103004), 0x1);
+ 
+-		while ((readl(0x3103018) & 0x7) != 0x3) {
++		while ((readl(DRAM_REG(0x3103018)) & 0x7) != 0x3) {
+ 		}
+ 
+-		clrbits_le32(0x7010250, 0x1);
++		clrbits_le32(VDD_SYS_PWROFF_GATING, 0x1);
+ 		udelay(10);
+ 
+-		clrbits_le32(0x3103004, 0x1);
++		clrbits_le32(DRAM_REG(0x3103004), 0x1);
+ 
+-		while ((readl(0x3103018) & 0x7) != 0x1) {
++		while ((readl(DRAM_REG(0x3103018)) & 0x7) != 0x1) {
+ 		}
+ 
+ 		udelay(15);
+ 
+ 		if (dqs_gating_mode == 1) {
+-			clrbits_le32(0x3103108, 0xc0);
+-			clrsetbits_le32(0x310310c, 0x06000000, 0x02000000);
++			clrbits_le32(DRAM_REG(0x3103108), 0xc0);
++			clrsetbits_le32(DRAM_REG(0x310310c), 0x06000000, 0x02000000);
+ 			udelay(1);
+-			writel(0x401, 0x3103000);
++			writel(0x401, DRAM_REG(0x3103000));
+ 
+-			while ((readl(0x3103010) & 0x1) == 0) {
++			while ((readl(DRAM_REG(0x3103010)) & 0x1) == 0) {
+ 			}
+ 		}
+ 	}
+ 
+ 	// Check for training error
+-	if (readl(0x3103010) & BIT(20)) {
++	if (readl(DRAM_REG(0x3103010)) & BIT(20)) {
+ 		printf("ZQ calibration error, check external 240 ohm resistor\n");
+ 		return 0;
+ 	}
+ 
+ 	// STATR = Zynq STAT? Wait for status 'normal'?
+-	while ((readl(0x3103018) & 0x1) == 0) {
++	while ((readl(DRAM_REG(0x3103018)) & 0x1) == 0) {
+ 	}
+ 
+-	setbits_le32(0x310308c, BIT(31));
++	setbits_le32(DRAM_REG(0x310308c), BIT(31));
+ 	udelay(10);
+-	clrbits_le32(0x310308c, BIT(31));
++	clrbits_le32(DRAM_REG(0x310308c), BIT(31));
+ 	udelay(10);
+-	setbits_le32(0x3102014, BIT(31));
++	setbits_le32(DRAM_REG(0x3102014), BIT(31));
+ 	udelay(10);
+ 
+-	clrbits_le32(0x310310c, 0x06000000);
++	clrbits_le32(DRAM_REG(0x310310c), 0x06000000);
+ 
+ 	if (dqs_gating_mode == 1)
+-		clrsetbits_le32(0x310311c, 0xc0, 0x40);
++		clrsetbits_le32(DRAM_REG(0x310311c), 0xc0, 0x40);
+ 
+ 	return 1;
+ }
+@@ -904,12 +993,12 @@ static unsigned int DRAMC_get_dram_size(void)
+ 	uint32_t val;
+ 	unsigned int size;
+ 
+-	val = readl(0x3102000);		/* MC_WORK_MODE0 */
++	val = readl(DRAM_REG(0x3102000));		/* MC_WORK_MODE0 */
+ 	size = calculate_rank_size(val);
+ 	if ((val & 0x3) == 0)		/* single rank? */
+ 		return size;
+ 
+-	val = readl(0x3102004);		/* MC_WORK_MODE1 */
++	val = readl(DRAM_REG(0x3102004));		/* MC_WORK_MODE1 */
+ 	if ((val & 0x3) == 0)		/* two identical ranks? */
+ 		return size * 2;
+ 
+@@ -928,14 +1017,14 @@ static int dqs_gate_detect(dram_config_t *config)
+ {
+ 	uint32_t dx0, dx1;
+ 
+-	if ((readl(0x3103010) & BIT(22)) == 0) {
++	if ((readl(DRAM_REG(0x3103010)) & BIT(22)) == 0) {
+ 		config->dram_para2 = (config->dram_para2 & ~0xf) | BIT(12);
+ 		debug("dual rank and full DQ\n");
+ 
+ 		return 1;
+ 	}
+ 
+-	dx0 = (readl(0x3103348) & 0x3000000) >> 24;
++	dx0 = (readl(DRAM_REG(0x3103348)) & DRAM_REG(0x3000000)) >> 24;
+ 	if (dx0 == 0) {
+ 		config->dram_para2 = (config->dram_para2 & ~0xf) | 0x1001;
+ 		debug("dual rank and half DQ\n");
+@@ -944,7 +1033,7 @@ static int dqs_gate_detect(dram_config_t *config)
+ 	}
+ 
+ 	if (dx0 == 2) {
+-		dx1 = (readl(0x31033c8) & 0x3000000) >> 24;
++		dx1 = (readl(DRAM_REG(0x31033c8)) & DRAM_REG(0x3000000)) >> 24;
+ 		if (dx1 == 2) {
+ 			config->dram_para2 = config->dram_para2 & ~0xf00f;
+ 			debug("single rank and full DQ\n");
+@@ -1007,11 +1096,11 @@ static void mctl_vrefzq_init(const dram_para_t *para, const dram_config_t *confi
+ 	if (config->dram_tpr13 & BIT(17))
+ 		return;
+ 
+-	clrsetbits_le32(0x3103110, 0x7f7f7f7f, para->dram_tpr5);
++	clrsetbits_le32(DRAM_REG(0x3103110), 0x7f7f7f7f, para->dram_tpr5);
+ 
+ 	// IOCVR1
+ 	if ((config->dram_tpr13 & BIT(16)) == 0)
+-		clrsetbits_le32(0x3103114, 0x7f, para->dram_tpr6 & 0x7f);
++		clrsetbits_le32(DRAM_REG(0x3103114), 0x7f, para->dram_tpr6 & 0x7f);
+ }
+ 
+ // Perform an init of the controller. This is actually done 3 times. The first
+@@ -1027,9 +1116,13 @@ static int mctl_core_init(const dram_para_t *para, const dram_config_t *config)
+ 
+ 	mctl_com_init(para, config);
+ 
+-	mctl_phy_ac_remapping(para, config);
++	if (!IS_ENABLED(CONFIG_MACH_SUN300I))
++		mctl_phy_ac_remapping(para, config);
+ 
+ 	mctl_set_timing_params(para, config);
++#ifdef CONFIG_MACH_SUN300I
++	writel(0x3f00005f, DRAM_REG(0x31031d0));
++#endif
+ 
+ 	return mctl_channel_init(0, para, config);
+ }
+@@ -1066,7 +1159,7 @@ static int auto_scan_dram_size(const dram_para_t *para, dram_config_t *config)
+ 	}
+ 
+ 	maxrank	= (config->dram_para2 & 0xf000) ? 2 : 1;
+-	mc_work_mode = 0x3102000;
++	mc_work_mode = DRAM_REG(0x3102000);
+ 	offs = 0;
+ 
+ 	/* write test pattern */
+@@ -1103,7 +1196,7 @@ static int auto_scan_dram_size(const dram_para_t *para, dram_config_t *config)
+ 		config->dram_para1 = rval;
+ 
+ 		if (rank == 1)		/* Set bank mode for rank0 */
+-			clrsetbits_le32(0x3102000, 0xffc, 0x6a4);
++			clrsetbits_le32(DRAM_REG(0x3102000), 0xffc, 0x6a4);
+ 
+ 		/* Set bank mode for current rank */
+ 		clrsetbits_le32(mc_work_mode, 0xffc, 0x6a4);
+@@ -1131,7 +1224,7 @@ static int auto_scan_dram_size(const dram_para_t *para, dram_config_t *config)
+ 		config->dram_para1 = rval;
+ 
+ 		if (rank == 1)		/* Set page mode for rank0 */
+-			clrsetbits_le32(0x3102000, 0xffc, 0xaa0);
++			clrsetbits_le32(DRAM_REG(0x3102000), 0xffc, 0xaa0);
+ 
+ 		/* Set page mode for current rank */
+ 		clrsetbits_le32(mc_work_mode, 0xffc, 0xaa0);
+@@ -1168,10 +1261,10 @@ static int auto_scan_dram_size(const dram_para_t *para, dram_config_t *config)
+ 		if (rank != maxrank) {
+ 			if (rank == 1) {
+ 				/* MC_WORK_MODE */
+-				clrsetbits_le32(0x3202000, 0xffc, 0x6f0);
++				clrsetbits_le32(DRAM_REG(0x3202000), 0xffc, 0x6f0);
+ 
+ 				/* MC_WORK_MODE2 */
+-				clrsetbits_le32(0x3202004, 0xffc, 0x6f0);
++				clrsetbits_le32(DRAM_REG(0x3202004), 0xffc, 0x6f0);
+ 			}
+ 			/* store rank1 config in upper half of para1 */
+ 			offs += 16;
+@@ -1212,7 +1305,7 @@ static int auto_scan_dram_rank_width(const dram_para_t *para,
+ 
+ 	mctl_core_init(para, config);
+ 
+-	if (readl(0x3103010) & BIT(20))
++	if (readl(DRAM_REG(0x3103010)) & BIT(20))
+ 		return 0;
+ 
+ 	if (dqs_gate_detect(config) == 0)
+@@ -1254,8 +1347,8 @@ static int auto_scan_dram_config(const dram_para_t *para,
+ static int init_DRAM(int type, const dram_para_t *para)
+ {
+ 	dram_config_t config = {
+-		.dram_para1	= 0x000010d2,
+-		.dram_para2	= 0,
++		.dram_para1	= CONFIG_DRAM_SUN20I_PARA1,
++		.dram_para2	= CONFIG_DRAM_SUN20I_PARA2,
+ 		.dram_tpr13	= CONFIG_DRAM_SUNXI_TPR13,
+ 	};
+ 	u32 rc, mem_size_mb;
+@@ -1268,24 +1361,29 @@ static int init_DRAM(int type, const dram_para_t *para)
+ 	else
+ 		debug("DRAMC ZQ value: 0x%x\n", para->dram_zq);
+ 
++#ifdef CONFIG_MACH_SUN300I
++	writel(0, VDD_SYS_PWROFF_GATING);
++	writel(0, ANALOG_PWROFF_GATING);
++#endif
+ 	/* Test ZQ status */
+ 	if (config.dram_tpr13 & BIT(16)) {
+ 		debug("DRAM only have internal ZQ\n");
+-		setbits_le32(0x3000160, BIT(8));
+-		writel(0, 0x3000168);
++		setbits_le32(DRAM_REG(0x3000160), BIT(8));
++		writel(0, DRAM_REG(0x3000168));
+ 		udelay(10);
+ 	} else {
+-		clrbits_le32(0x3000160, 0x3);
+-		writel(config.dram_tpr13 & BIT(16), 0x7010254);
++		clrbits_le32(DRAM_REG(0x3000160), 0x3);
++		writel(config.dram_tpr13 & BIT(16), ANALOG_PWROFF_GATING);
+ 		udelay(10);
+-		clrsetbits_le32(0x3000160, 0x108, BIT(1));
++		clrsetbits_le32(DRAM_REG(0x3000160), 0x108, BIT(1));
+ 		udelay(10);
+-		setbits_le32(0x3000160, BIT(0));
++		setbits_le32(DRAM_REG(0x3000160), BIT(0));
+ 		udelay(20);
+-		debug("ZQ value = 0x%x\n", readl(0x300016c));
++		debug("ZQ value = 0x%x\n", readl(DRAM_REG(0x300016c)));
+ 	}
+ 
+-	dram_voltage_set(para);
++	if (!IS_ENABLED(CONFIG_MACH_SUN300I))
++		dram_voltage_set(para);
+ 
+ 	/* Set SDRAM controller auto config */
+ 	if ((config.dram_tpr13 & BIT(0)) == 0) {
+@@ -1325,41 +1423,41 @@ static int init_DRAM(int type, const dram_para_t *para)
+ 		rc = para->dram_tpr8;
+ 		if (rc == 0)
+ 			rc = 0x10000200;
+-		writel(rc, 0x31030a0);
+-		writel(0x40a, 0x310309c);
+-		setbits_le32(0x3103004, BIT(0));
++		writel(rc, DRAM_REG(0x31030a0));
++		writel(0x40a, DRAM_REG(0x310309c));
++		setbits_le32(DRAM_REG(0x3103004), BIT(0));
+ 		debug("Enable Auto SR\n");
+ 	} else {
+-		clrbits_le32(0x31030a0, 0xffff);
+-		clrbits_le32(0x3103004, 0x1);
++		clrbits_le32(DRAM_REG(0x31030a0), 0xffff);
++		clrbits_le32(DRAM_REG(0x3103004), 0x1);
+ 	}
+ 
+ 	/* Purpose ?? */
+ 	if (config.dram_tpr13 & BIT(9)) {
+-		clrsetbits_le32(0x3103100, 0xf000, 0x5000);
++		clrsetbits_le32(DRAM_REG(0x3103100), 0xf000, 0x5000);
+ 	} else {
+ 		if (para->dram_type != SUNXI_DRAM_TYPE_LPDDR2)
+-			clrbits_le32(0x3103100, 0xf000);
++			clrbits_le32(DRAM_REG(0x3103100), 0xf000);
+ 	}
+ 
+-	setbits_le32(0x3103140, BIT(31));
++	setbits_le32(DRAM_REG(0x3103140), BIT(31));
+ 
+ 	/* CHECK: is that really writing to a different register? */
+ 	if (config.dram_tpr13 & BIT(8))
+-		writel(readl(0x3103140) | 0x300, 0x31030b8);
++		writel(readl(DRAM_REG(VTFCR_SRC)) | 0x300, DRAM_REG(0x31030b8));
+ 
+-	if (config.dram_tpr13 & BIT(16))
+-		clrbits_le32(0x3103108, BIT(13));
++	if (config.dram_tpr13 & PGCR2_BIT13_TPR13)
++		clrbits_le32(DRAM_REG(0x3103108), BIT(13));
+ 	else
+-		setbits_le32(0x3103108, BIT(13));
++		setbits_le32(DRAM_REG(0x3103108), BIT(13));
+ 
+ 	/* Purpose ?? */
+ 	if (para->dram_type == SUNXI_DRAM_TYPE_LPDDR3)
+-		clrsetbits_le32(0x310307c, 0xf0000, 0x1000);
++		clrsetbits_le32(DRAM_REG(0x310307c), 0xf0000, 0x1000);
+ 
+ 	dram_enable_all_master();
+ 	if (config.dram_tpr13 & BIT(28)) {
+-		if ((readl(0x70005d4) & BIT(16)) ||
++		if ((DRAM_STANDBY) ||
+ 		    dramc_simple_wr_test(mem_size_mb, 4096))
+ 			return 0;
+ 	}
+@@ -1372,13 +1470,13 @@ static const dram_para_t para = {
+ 	.dram_type	= CONFIG_SUNXI_DRAM_TYPE,
+ 	.dram_zq	= CONFIG_DRAM_ZQ,
+ 	.dram_odt_en	= CONFIG_DRAM_SUNXI_ODT_EN,
+-	.dram_mr0	= 0x1c70,
+-	.dram_mr1	= 0x42,
+-	.dram_mr2	= 0x18,
+-	.dram_mr3	= 0,
+-	.dram_tpr0	= 0x004a2195,
+-	.dram_tpr1	= 0x02423190,
+-	.dram_tpr2	= 0x0008b061,
++	.dram_mr0	= CONFIG_DRAM_SUN20I_MR0,
++	.dram_mr1	= CONFIG_DRAM_SUN20I_MR1,
++	.dram_mr2	= CONFIG_DRAM_SUN20I_MR2,
++	.dram_mr3	= CONFIG_DRAM_SUN20I_MR3,
++	.dram_tpr0	= CONFIG_DRAM_SUN20I_TPR0,
++	.dram_tpr1	= CONFIG_DRAM_SUN20I_TPR1,
++	.dram_tpr2	= CONFIG_DRAM_SUN20I_TPR2,
+ 	.dram_tpr3	= 0xb4787896, // unused
+ 	.dram_tpr4	= 0,
+ 	.dram_tpr5	= 0x48484848,
+diff --git a/include/spl.h b/include/spl.h
+index 5078d752..57d1f4dc 100644
+--- a/include/spl.h
++++ b/include/spl.h
+@@ -1107,6 +1107,8 @@ void __noreturn spl_optee_entry(void *arg0, void *arg1, void *arg2, void *arg3);
+  */
+ void __noreturn spl_invoke_opensbi(struct spl_image_info *spl_image);
+ 
++void __noreturn spl_opensbi_jump(ulong entry, ulong hartid, ulong fdt, ulong info);
++
+ /**
+  * board_return_to_bootrom - allow for boards to continue with the boot ROM
+  *

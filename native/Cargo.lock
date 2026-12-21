@@ -5053,13 +5053,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mkbootimg-v821b"
-version = "11.0.0"
-dependencies = [
- "flate2",
-]
-
-[[package]]
 name = "moxcms"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

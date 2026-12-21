@@ -68,6 +68,10 @@ pub fn refused(error: &str) -> Option<u8> {
         .ok()
 }
 
+pub fn cut_off(error: &str) -> bool {
+    error.starts_with("upload: ")
+}
+
 pub fn without(bundle: &[u8], typ: u8) -> Result<Vec<u8>, String> {
     let images = super::lfwb::unpack(bundle)?;
     let rest: Vec<(u8, &[u8])> = images.into_iter().filter(|(t, _)| *t != typ).collect();
@@ -118,6 +122,15 @@ mod tests {
         );
         assert_eq!(refused("image type 12 is not for this dongle"), Some(12));
         assert_eq!(refused("bundle magic mismatch"), None);
+    }
+
+    #[test]
+    fn an_upload_the_dongle_hangs_up_on_is_told_from_its_answers() {
+        assert!(cut_off("upload: io: Broken pipe (os error 32)"));
+        assert!(!cut_off("bundle magic mismatch"));
+        assert!(!cut_off(
+            "image type 2 is not for this dongle, nothing written"
+        ));
     }
 
     #[test]

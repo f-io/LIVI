@@ -22,6 +22,7 @@ command -v mkimage >/dev/null || {
 fetch_kernel
 
 log "apply the X1600 SoC patches onto $KVER"
+apply_patches "$COMMON/patches/linux" "$KDIR"
 apply_patches "$HERE/kernel-patches" "$KDIR"
 
 log "install the board DTS"
