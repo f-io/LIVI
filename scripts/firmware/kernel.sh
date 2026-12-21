@@ -1,7 +1,7 @@
 # Sourced by arm/common.sh and riscv/common.sh: the pinned kernel.org tree and the helpers every board's
 # kernel build uses. Needs BOARD, TOP and COMMON.
-KVER=7.4-rc7
-KRC_SHA=cd2dcf0b09e287d82d400897db820882f87e7a3b4824d8ea58513e0d41a0f0e4
+KVER=7.4
+#KRC_SHA=cd2dcf0b09e287d82d400897db820882f87e7a3b4824d8ea58513e0d41a0f0e4
 KMAJOR=${KVER%%.*}
 KURL="https://cdn.kernel.org/pub/linux/kernel/v${KMAJOR}.x/linux-${KVER}.tar.xz"
 MIRROR=https://sources.buildroot.net
