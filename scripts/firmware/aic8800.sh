@@ -34,6 +34,7 @@ aic8800_install() {
   log "apply AIC8800 driver patches (BT tweaks, mainline API)"
   apply_patches "$COMMON/patches/aic8800" "$AIC_DRV"
   apply_patches "$COMMON/patches/aic8800-mainline" "$AIC_DRV"
+  [[ -z ${AIC_BOARD_PATCHES:-} ]] || apply_patches "$AIC_BOARD_PATCHES" "$AIC_DRV"
 
   grep -q 'aic8800/Kconfig' "$KDIR/drivers/net/wireless/Kconfig" || \
     sed -i '/^source "drivers\/net\/wireless\/virtual\/Kconfig"/i source "drivers/net/wireless/aic8800/Kconfig"' \

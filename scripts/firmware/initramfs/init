@@ -34,7 +34,7 @@ mkdir -p /mnt/root
 # stays in this initramfs instead.
 # A board with a "bootstate" MTD gets its rootfs boot marked there, and rcS clears the mark once the ways
 # in are up. A mark still there means the last rootfs boot never got that far, so this one stays here.
-if [ -n "$ROOTDEV" ] && mount -t squashfs -o ro "$ROOTDEV" /mnt/root && [ -x /mnt/root/usr/bin/livid ]; then
+if [ -n "$ROOTDEV" ] && ! grep -qw livi.recovery /proc/cmdline && mount -t squashfs -o ro "$ROOTDEV" /mnt/root && [ -x /mnt/root/usr/bin/livid ]; then
     mark=$([ -n "$STATE" ] && hexdump -n 8 -e '8/1 "%02x"' $STATE)
     if [ "$mark" = 4c495649424f4f54 ]; then
         echo "the last boot of rootfs $ROOTDEV did not bring the ways in up, staying here (flash_eraseall $STATE to try it again)" > /dev/console
