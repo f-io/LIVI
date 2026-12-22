@@ -76,10 +76,15 @@ jobs:
           }
           if want "$IN_LINUX_X64"; then add linux ubuntu-24.04 x64 AppImage; fi
           if want "$IN_LINUX_ARM64"; then add linux ubuntu-24.04-arm arm64 AppImage; fi
-          if want "$IN_MACOS_ARM64"; then add macos macos-latest arm64 dmg; fi
-          if want "$IN_MACOS_X64"; then add macos macos-latest x64 dmg; fi
           if want "$IN_ANDROID_ARM64"; then add android ubuntu-24.04 arm64 apk; fi
-          if want "$IN_IOS_ARM64"; then add ios macos-latest arm64 ipa; fi
+
+          apple=()
+          if want "$IN_MACOS_ARM64"; then apple+=(macos-arm64); fi
+          if want "$IN_MACOS_X64"; then apple+=(macos-x64); fi
+          if want "$IN_IOS_ARM64"; then apple+=(ios-arm64); fi
+          if [[ ${#apple[@]} -gt 0 ]]; then
+            add apple macos-latest "$(IFS=+; echo "${apple[*]}")" dmg/ipa
+          fi
 
           matrix="{\"include\":[$(IFS=,; echo "${entries[*]-}")]}"
           is_empty=$([[ ${#entries[@]} -eq 0 ]] && echo true || echo false)
@@ -90,7 +95,7 @@ jobs:
           echo "Empty: $is_empty"
 
   build:
-    name: Build ${{ matrix.artifact_ext }} (${{ matrix.os }}-${{ matrix.arch }}) on ${{ github.event.workflow_run.head_branch || github.ref_name }}
+    name: Build ${{ matrix.artifact_ext }} (${{ matrix.os == 'apple' && matrix.arch || format('{0}-{1}', matrix.os, matrix.arch) }}) on ${{ github.event.workflow_run.head_branch || github.ref_name }}
     needs: plan
     if: ${{ needs.plan.outputs.is_empty != 'true' }}
     runs-on: ${{ matrix.runner }}
@@ -133,8 +138,8 @@ jobs:
               libudev-dev libinput-dev libseat-dev libgbm-dev file desktop-file-utils
           sudo rm -rf /var/lib/apt/lists/*
 
-      - name: Install deps (brew) [macos]
-        if: matrix.os == 'macos' || matrix.os == 'ios'
+      - name: Install deps (brew) [apple]
+        if: matrix.os == 'apple'
         shell: bash
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -144,13 +149,13 @@ jobs:
 
       - name: GStreamer version [macos]
         id: gstver_mac
-        if: matrix.os == 'macos'
+        if: contains(matrix.arch, 'macos')
         shell: bash
         run: echo "version=$(tr -d '[:space:]' < assets/gstreamer/macos-arm64/version.txt)" >> "$GITHUB_OUTPUT"
 
       - name: Cache GStreamer pkgs [macos]
         id: gstcache_mac
-        if: matrix.os == 'macos'
+        if: contains(matrix.arch, 'macos')
         uses: actions/cache@v6
         with:
           path: |
@@ -159,7 +164,7 @@ jobs:
           key: gst-pkg-macos-universal-${{ steps.gstver_mac.outputs.version }}
 
       - name: Download GStreamer pkgs [macos]
-        if: matrix.os == 'macos' && steps.gstcache_mac.outputs.cache-hit != 'true'
+        if: contains(matrix.arch, 'macos') && steps.gstcache_mac.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -172,7 +177,7 @@ jobs:
           printf '%s  gst-runtime.pkg\n%s  gst-devel.pkg\n' "$runtime_sha" "$devel_sha" | shasum -a 256 -c
 
       - name: Install GStreamer (runtime + devel) [macos]
-        if: matrix.os == 'macos'
+        if: contains(matrix.arch, 'macos')
         shell: bash
         run: |
           set -euo pipefail
@@ -185,14 +190,14 @@ jobs:
           set -euo pipefail
           rustup update stable --no-self-update
           rustup toolchain install
-          if [[ "${{ matrix.os }}" == ios ]]; then rustup target add aarch64-apple-ios; fi
+          if [[ "${{ contains(matrix.arch, 'ios') }}" == true ]]; then rustup target add aarch64-apple-ios; fi
           rustc --version
 
       - name: Restore cargo cache
         id: cargo
         uses: ./.github/actions/cargo-cache/restore
         with:
-          name: build-${{ matrix.os }}-${{ matrix.arch }}
+          name: build-${{ matrix.os == 'apple' && 'apple' || format('{0}-{1}', matrix.os, matrix.arch) }}
 
       - name: Set up the Android build [android]
         if: matrix.os == 'android'
@@ -217,15 +222,6 @@ jobs:
           rm -rf ../dist
           cargo xtask package-linux --arch '${{ matrix.arch }}'
 
-      - name: Build and package (arm64 native, x64 cross-compiled) [macos]
-        if: matrix.os == 'macos'
-        working-directory: native
-        shell: bash
-        run: |
-          set -euo pipefail
-          rm -rf ../dist
-          cargo xtask package-mac --arch '${{ matrix.arch }}'
-
       - name: Build and package [android]
         if: matrix.os == 'android'
         working-directory: native
@@ -244,8 +240,45 @@ jobs:
           rm -rf ../dist
           cargo xtask package-android
 
-      - name: Build and package [ios]
-        if: matrix.os == 'ios'
+      - name: Build and package [macos-arm64]
+        id: macos_arm64
+        if: ${{ !cancelled() && steps.cargo.outcome == 'success' && contains(matrix.arch, 'macos-arm64') }}
+        working-directory: native
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf ../dist
+          cargo xtask package-mac --arch arm64
+
+      - name: Upload artifact [macos-arm64]
+        if: ${{ !cancelled() && steps.macos_arm64.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: LIVI-${{ steps.pkg.outputs.version }}-macos-arm64.dmg
+          path: dist/*.dmg
+          retention-days: 7
+
+      - name: Build and package [macos-x64]
+        id: macos_x64
+        if: ${{ !cancelled() && steps.cargo.outcome == 'success' && contains(matrix.arch, 'macos-x64') }}
+        working-directory: native
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf ../dist
+          cargo xtask package-mac --arch x64
+
+      - name: Upload artifact [macos-x64]
+        if: ${{ !cancelled() && steps.macos_x64.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: LIVI-${{ steps.pkg.outputs.version }}-macos-x64.dmg
+          path: dist/*.dmg
+          retention-days: 7
+
+      - name: Build and package [ios-arm64]
+        id: ios_arm64
+        if: ${{ !cancelled() && steps.cargo.outcome == 'success' && contains(matrix.arch, 'ios-arm64') }}
         working-directory: native
         shell: bash
         run: |
@@ -253,7 +286,16 @@ jobs:
           rm -rf ../dist
           cargo xtask package-ios
 
-      - name: Upload artifact
+      - name: Upload artifact [ios-arm64]
+        if: ${{ !cancelled() && steps.ios_arm64.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: LIVI-${{ steps.pkg.outputs.version }}-ios-arm64.ipa
+          path: dist/*.ipa
+          retention-days: 7
+
+      - name: Upload artifact [linux, android]
+        if: matrix.os != 'apple'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ format('LIVI-{0}-{1}-{2}.{3}', steps.pkg.outputs.version, matrix.os, matrix.arch, matrix.artifact_ext) }}
@@ -261,7 +303,7 @@ jobs:
           retention-days: 7
 
       - name: Save cargo cache
-        if: ${{ steps.cargo.outputs.hit != 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') }}
+        if: ${{ steps.cargo.outputs.hit != 'true' && (matrix.os != 'apple' || matrix.arch == 'macos-arm64+macos-x64+ios-arm64') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') }}
         uses: ./.github/actions/cargo-cache/save
         with:
           key: ${{ steps.cargo.outputs.key }}
