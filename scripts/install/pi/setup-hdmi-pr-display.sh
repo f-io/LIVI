@@ -482,8 +482,8 @@ install_edid() {
   local size token
   [[ -f "$EDID_SRC" ]] || { echo "EDID file not found: $EDID_SRC" >&2; exit 1; }
   size="$(wc -c < "$EDID_SRC")"
-  if [[ "$size" != "128" && "$size" != "256" ]]; then
-    echo "EDID must be a raw 128 or 256 byte blob, got ${size} bytes." >&2
+  if (( size == 0 || size % 128 != 0 )); then
+    echo "EDID must be a raw blob of 128 byte blocks, got ${size} bytes." >&2
     echo "Use the binary EDID, not the .h C array." >&2
     exit 1
   fi

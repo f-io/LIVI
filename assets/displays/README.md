@@ -30,8 +30,7 @@ sudo reboot
 | File | Display | Native timing | On the wire | Provided by |
 |------|---------|---------------|-------------|-------------|
 | `AUDI_RNS-E_PU_193_LT065AB3D600_800_470i_60Hz.edid` | Audi RNS-E PU 193 EU, Toshiba LT065AB3D600 | 800x470i 60Hz @ 33.44 MHz | 1x, 33.44 MHz | [@niz93](https://github.com/niz93) |
-| `MERCEDES_COMAND2_LQ5AW136_320_230p_60Hz.edid` | Mercedes COMAND 2, Sharp LQ5AW136 | 320x230p 60Hz @ 6.30 MHz | 4x to 25.2 MHz | [@niz93](https://github.com/niz93) |
-| `MERCEDES_COMAND2_LQ5AW136_640_460i_30Hz.edid` | Mercedes COMAND 2, Sharp LQ5AW136 | 640x460i 30Hz @ 12.71 MHz | 2x to 25.42 MHz | [@niz93](https://github.com/niz93) |
+| `MERCEDES_COMAND2_LQ5AW136_320_234.edid` | Mercedes COMAND 2, Sharp LQ5AW136 | 640x468i (default), 636x460i 30Hz @ 12.20 MHz, 320x234p, 318x230p 60Hz @ 6.10 MHz | 4x to 48.8 MHz (interlaced), 24.4 MHz (progressive) | [@niz93](https://github.com/niz93) |
 | `VOLVO_RTI_LQ065T5GG63_400_234.edid` | Volvo RTI, Sharp LQ065T5GG63 | 400x234 @ 8.14 MHz | 4x to 32.56 MHz | [@f-io](https://github.com/f-io) |
 
 
