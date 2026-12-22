@@ -1198,7 +1198,7 @@ async fn vehicle_state_is_claimed_described_and_answered_on_its_own_stream() {
 }
 
 #[tokio::test]
-async fn vehicle_state_is_always_described_and_enabled_only_when_offered() {
+async fn vehicle_state_is_described_and_enabled_only_when_offered() {
     for (offered, on) in [("hevc", false), (vehicle_state::FEATURE, true)] {
         let mut rig = Rig::new().await;
         let secret = rig.secret;
@@ -1218,8 +1218,8 @@ async fn vehicle_state_is_always_described_and_enabled_only_when_offered() {
             .phone
             .plist("GET", "/info", &Value::Dict(Vec::new()))
             .await;
-        assert!(info.get("vehicleStateProtocolInfo").is_some());
-        assert!(info.get("displayPanels").is_some());
+        assert_eq!(info.get("vehicleStateProtocolInfo").is_some(), on);
+        assert_eq!(info.get("displayPanels").is_some(), on);
     }
 }
 
