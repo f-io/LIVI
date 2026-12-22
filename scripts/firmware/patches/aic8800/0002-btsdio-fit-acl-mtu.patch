@@ -1,14 +1,18 @@
 --- a/aic8800_fdrv/btsdio.c
 +++ b/aic8800_fdrv/btsdio.c
-@@ -30,6 +30,7 @@
+@@ -31,6 +31,11 @@
  #include <linux/sched.h>
  #include <linux/errno.h>
  #include <linux/skbuff.h>
++#if __has_include(<linux/unaligned.h>)
++#include <linux/unaligned.h>
++#else
 +#include <asm/unaligned.h>
++#endif
  
  #include <linux/mmc/host.h>
  #include <linux/mmc/sdio_ids.h>
-@@ -54,6 +55,10 @@
+@@ -55,6 +60,10 @@
  };
  struct hci_dev *ghdev = NULL;
  
@@ -19,7 +23,7 @@
  void bt_data_dump(char* tag, void* data, unsigned long len){
  	unsigned long i = 0;
  	uint8_t* data_ = (uint8_t* )data;
-@@ -92,6 +97,13 @@
+@@ -93,6 +102,13 @@
  	skb_push(skb, 1);
  	skb->data[0] = hci_skb_pkt_type(skb);
  
@@ -33,12 +37,10 @@
  	//bt_data_dump("btwrite", skb->data, skb->len);
  	err = rwnx_sdio_bt_send_req(g_rwnx_plat->sdiodev->rwnx_hw, skb->len, skb);
  	if(err<0){
-@@ -133,6 +145,18 @@
-         return NULL;
- 
+@@ -136,6 +152,18 @@
      return ghdev;
-+}
-+
+ }
+ 
 +static void btsdio_fit_acl_mtu(struct sk_buff *skb)
 +{
 +	u8 *ev = skb->data;
@@ -49,10 +51,12 @@
 +		return;
 +	if (get_unaligned_le16(ev + 6) > BT_ACL_MTU_MAX)
 +		put_unaligned_le16(BT_ACL_MTU_MAX, ev + 6);
- }
- 
++}
++
  int bt_sdio_recv(u8 *data,u32 data_len)
-@@ -155,6 +179,8 @@
+ {
+ 	struct sk_buff *skb;
+@@ -156,6 +184,8 @@
  	memcpy(skb_put(skb,len-1) ,(data+1), len-1);
  	hdev->stat.byte_rx += len;
  	hci_skb_pkt_type(skb) = type;

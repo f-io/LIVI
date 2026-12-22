@@ -1,6 +1,6 @@
 --- a/aic8800_fdrv/btsdio.c
 +++ b/aic8800_fdrv/btsdio.c
-@@ -91,7 +91,6 @@
+@@ -96,7 +96,6 @@
  {
  	int err;
  
@@ -8,7 +8,7 @@
  
  	/* Prepend Type-A header */
  	skb_push(skb, 1);
-@@ -124,7 +123,6 @@
+@@ -129,7 +128,6 @@
  	struct sk_buff *skb;
  	int err;
  
@@ -16,7 +16,7 @@
  
  
  	while ((skb = skb_dequeue(&data->txq))) {
-@@ -185,7 +183,6 @@
+@@ -190,7 +188,6 @@
  		//kfree_skb(skb);
  		///return 0;
  	//}
@@ -24,7 +24,7 @@
  	//bt_data_dump("bt_skb", skb, skb->len);
  	ret = hci_recv_frame(hdev, skb);
  	if(ret < 0){
-@@ -230,7 +227,6 @@
+@@ -235,7 +232,6 @@
  {
  	struct btsdio_data *data = hci_get_drvdata(hdev);
  

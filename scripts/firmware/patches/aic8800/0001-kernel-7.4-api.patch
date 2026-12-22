@@ -1,0 +1,1095 @@
+Builds the driver on kernel 7.4.
+---
+--- a/aic8800_bsp/aic8800d80n_compat.c
++++ b/aic8800_bsp/aic8800d80n_compat.c
+@@ -1,4 +1,5 @@
+ #include "aic8800d80n_compat.h"
++#include <linux/vmalloc.h>
+ #include "aic_bsp_export.h"
+ 
+ #define RWNX_MAC_FW_RF_BASE_NAME_8800D80N   "lmacfw_rf_8800d80n.bin"
+--- a/aic8800_bsp/aic_bsp_driver.c
++++ b/aic8800_bsp/aic_bsp_driver.c
+@@ -476,7 +476,7 @@
+ }
+ 
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
+-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
++MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+ #endif
+ 
+ #define MD5(x) x[0],x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],x[9],x[10],x[11],x[12],x[13],x[14],x[15]
+--- a/aic8800_bsp/aicsdio.c
++++ b/aic8800_bsp/aicsdio.c
+@@ -43,6 +43,8 @@
+ #endif//for AML
+ 
+ 
++
++
+ static int aicbsp_platform_power_on(void);
+ static void aicbsp_platform_power_off(void);
+ 
+@@ -578,6 +580,15 @@
+ 			return ret;
+ 	}
+ 
++	/* LIVI-Link on Allwinner (V821B): chip is powered from userspace, MMC
++	 * controller probes too early, so an explicit rescan is needed. Not
++	 * applicable outside sunxi-mmc (e.g. dw_mmc on AX520) — the generic
++	 * mmc_detect_change() path handles that instead. */
++#ifdef CONFIG_PLATFORM_ALLWINNER
++	sunxi_mmc_rescan_card(1);
++#endif
++
++
+ #ifdef CONFIG_PLATFORM_ALLWINNER
+ 	sunxi_wlan_set_power(0);
+ 	mdelay(50);
+@@ -1461,7 +1472,7 @@
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
+ static void aicwf_sdio_bus_pwrctl(struct timer_list *t)
+ {
+-	struct aic_sdio_dev *sdiodev = from_timer(sdiodev, t, timer);
++	struct aic_sdio_dev *sdiodev = timer_container_of(sdiodev, t, timer);
+ #else
+ static void aicwf_sdio_bus_pwrctl(ulong data)
+ {
+@@ -1666,7 +1677,7 @@
+ 	spin_lock_bh(&sdiodev->pwrctl_lock);
+ 	if (!duration) {
+ 		if (timer_pending(&sdiodev->timer))
+-			del_timer_sync(&sdiodev->timer);
++			timer_delete_sync(&sdiodev->timer);
+ 	} else {
+ 		sdiodev->active_duration = duration;
+ 		timeout = msecs_to_jiffies(sdiodev->active_duration);
+--- a/aic8800_btlpm/aic8800_btlpm.c
++++ b/aic8800_btlpm/aic8800_btlpm.c
+@@ -579,7 +579,7 @@
+ 
+ 	return 0;
+ fail:
+-	del_timer(&rx_timer);
++	timer_delete(&rx_timer);
+ 	atomic_inc(&open_count);
+ 
+ 	return retval;
+@@ -602,7 +602,7 @@
+ 	/* assert BT_WAKE */
+ 	gpio_set_value(bsi->ext_wake, bsi->ext_wake_assert);
+ 
+-	del_timer(&rx_timer);
++	timer_delete(&rx_timer);
+ 	clear_bit(BT_PROTO, &flags);
+ 
+ 	if (test_bit(BT_ASLEEP, &flags)) {
+@@ -949,7 +949,7 @@
+ 		if (disable_irq_wake(bsi->host_wake_irq))
+ 			BT_ERR("Couldn't disable hostwake IRQ wakeup mode\n");
+ 		free_irq(bsi->host_wake_irq, &bsi->pdev->dev);
+-		del_timer(&rx_timer);
++		timer_delete(&rx_timer);
+ 		if (test_bit(BT_ASLEEP, &flags))
+ 			hsuart_power(1);
+ 	}
+--- a/aic8800_btlpm/lpm.c
++++ b/aic8800_btlpm/lpm.c
+@@ -558,7 +558,7 @@
+ 
+ 	return 0;
+ fail:
+-	del_timer(&rx_timer);
++	timer_delete(&rx_timer);
+ 	atomic_inc(&open_count);
+ 
+ 	return retval;
+@@ -581,7 +581,7 @@
+ 	/* assert BT_WAKE */
+ 	gpio_set_value(bsi->ext_wake, bsi->ext_wake_assert);
+ 
+-	del_timer(&rx_timer);
++	timer_delete(&rx_timer);
+ 	clear_bit(BT_PROTO, &flags);
+ 
+ 	if (test_bit(BT_ASLEEP, &flags)) {
+@@ -933,7 +933,7 @@
+ 		if (disable_irq_wake(bsi->host_wake_irq))
+ 			BT_ERR("Couldn't disable hostwake IRQ wakeup mode\n");
+ 		free_irq(bsi->host_wake_irq, &bsi->pdev->dev);
+-		del_timer(&rx_timer);
++		timer_delete(&rx_timer);
+ 		if (test_bit(BT_ASLEEP, &flags))
+ 			hsuart_power(1);
+ 	}
+--- a/aic8800_fdrv/aic_btsdio.c
++++ b/aic8800_fdrv/aic_btsdio.c
+@@ -135,7 +135,7 @@
+ 	struct hci_dev *hdev;
+ 	u32 len = data_len;
+ 	//int ret=0;
+-	hdev = hci_dev_get(0);
++	hdev = aicbt_hci_dev_get(0);
+     if (!hdev) {
+         AICWFDBG(LOGERROR,"%s: Failed to get hci dev[NULL]", __func__);
+         return -ENODEV;
+@@ -445,7 +445,7 @@
+ 
+ /* Get HCI device by index.
+  * Device is held on return. */
+-struct hci_dev *hci_dev_get(int index)
++struct hci_dev *aicbt_hci_dev_get(int index)
+ {
+     if (index != 0)
+         return NULL;
+@@ -461,7 +461,7 @@
+ 
+     AICBT_DBG("%s: dev %d", __func__, dev);
+ 
+-    hdev = hci_dev_get(dev);
++    hdev = aicbt_hci_dev_get(dev);
+     if (!hdev) {
+         AICBT_ERR("%s: Failed to get hci dev[Null]", __func__);
+         return -ENODEV;
+@@ -497,7 +497,7 @@
+ {
+     struct hci_dev *hdev;
+     int err;
+-    hdev = hci_dev_get(dev);
++    hdev = aicbt_hci_dev_get(dev);
+     if (!hdev) {
+         AICBT_ERR("%s: failed to get hci dev[Null]", __func__);
+         return -ENODEV;
+@@ -609,7 +609,7 @@
+     aic_enqueue(aic_skb_copy);
+ 
+     /* Make sure bt char device existing before wakeup read queue */
+-    hdev = hci_dev_get(0);
++    hdev = aicbt_hci_dev_get(0);
+     if (hdev) {
+         //AICBT_DBG("%s: Try to wakeup read queue", __func__);
+         AICBT_DBG("%s", __func__);
+@@ -815,7 +815,7 @@
+     /* Not open unless wanna tracing log */
+     /* trace_printk("%s: open....\n", __func__); */
+ 
+-    hdev = hci_dev_get(0);
++    hdev = aicbt_hci_dev_get(0);
+     if (!hdev) {
+         AICBT_DBG("%s: Failed to get hci dev[NULL]", __func__);
+         return -ENODEV;
+@@ -858,7 +858,7 @@
+     bt_reset = 0;
+ #endif
+ 
+-    hdev = hci_dev_get(0);
++    hdev = aicbt_hci_dev_get(0);
+     if (hdev) {
+         atomic_set(&hdev->promisc, 0);
+         mutex_lock(&btchr_mutex);
+@@ -908,7 +908,7 @@
+ 
+     while (count) {
+ #if 1
+-		hdev = hci_dev_get(0);
++		hdev = aicbt_hci_dev_get(0);
+         if (!hdev) {
+             /*
+              * Note: Only when BT device hotplugged out, we wil get
+@@ -952,7 +952,7 @@
+ 		printk("0x%x ",(u8)buff[i]);
+ 	}
+ 	printk("\r\n");
+-	hdev = hci_dev_get(0);
++	hdev = aicbt_hci_dev_get(0);
+ 	if (!hdev) {
+ 		AICBT_WARN("%s: Failed to get hci dev[Null]", __func__);
+ 		return;
+@@ -993,7 +993,7 @@
+ 
+     AICBT_DBG("%s", __func__);
+ 
+-    hdev = hci_dev_get(0);
++    hdev = aicbt_hci_dev_get(0);
+     if (!hdev) {
+         AICBT_WARN("%s: Failed to get hci dev[Null]", __func__);
+         /*
+@@ -1059,7 +1059,7 @@
+     poll_wait(file_p, &btchr_read_wait, wait);
+ 	//printk("poll out\n");
+ 
+-    hdev = hci_dev_get(0);
++    hdev = aicbt_hci_dev_get(0);
+     if (!hdev) {
+         AICBT_ERR("%s: Failed to get hci dev[Null]", __func__);
+         //mdelay(URB_CANCELING_DELAY_MS);
+@@ -1105,7 +1105,7 @@
+         return 0;
+     }
+ 
+-    hdev = hci_dev_get(0);
++    hdev = aicbt_hci_dev_get(0);
+     if(!hdev) {
+         AICBT_ERR("%s device is NULL!", __func__);
+         set_dlfw_state_value(0);
+--- a/aic8800_fdrv/aic_btsdio.h
++++ b/aic8800_fdrv/aic_btsdio.h
+@@ -356,6 +356,8 @@
+ }
+ #endif
+ 
++#if LINUX_VERSION_CODE <= KERNEL_VERSION(3, 4, 0)
++/* Mainline kernels already provide these in net/bluetooth/hci_core.h. */
+ static inline void *hci_get_drvdata(struct hci_dev *hdev)
+ {
+     return dev_get_drvdata(&hdev->dev);
+@@ -367,6 +369,7 @@
+ }
+ 
+ #define SET_HCIDEV_DEV(hdev, pdev) ((hdev)->parent = (pdev))
++#endif
+ 
+ 
+ /* ---- HCI Packet structures ---- */
+@@ -543,7 +546,9 @@
+ void hdev_exit(void);
+ 
+ 
++#if LINUX_VERSION_CODE <= KERNEL_VERSION(3, 4, 0)
+ struct hci_dev *hci_dev_get(int index);
++#endif
+ int hci_recv_fragment(struct hci_dev *hdev, int type, void *data, int count);
+ #else
+ int btsdio_init(void);
+--- a/aic8800_fdrv/aicwf_sdio.c
++++ b/aic8800_fdrv/aicwf_sdio.c
+@@ -260,7 +260,7 @@
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
+ 		struct aic_sdio_dev *sdiodev = (struct aic_sdio_dev *) data;
+ #else
+-		struct aic_sdio_dev *sdiodev = from_timer(sdiodev, t, netif_timer);
++		struct aic_sdio_dev *sdiodev = timer_container_of(sdiodev, t, netif_timer);
+ #endif
+ 
+ 	if (!work_pending(&sdiodev->netif_work))
+@@ -296,7 +296,7 @@
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
+ 	struct aic_sdio_dev *sdiodev = (struct aic_sdio_dev *) data;
+ #else
+-	struct aic_sdio_dev *sdiodev = from_timer(sdiodev, t, tp_ctrl_timer);
++	struct aic_sdio_dev *sdiodev = timer_container_of(sdiodev, t, tp_ctrl_timer);
+ #endif
+ 
+ 	if (!work_pending(&sdiodev->tp_ctrl_work))
+@@ -1022,12 +1022,12 @@
+ 	}
+ 
+ #ifdef CONFIG_TEMP_CONTROL
+-	del_timer_sync(&sdiodev->tp_ctrl_timer);
++	timer_delete_sync(&sdiodev->tp_ctrl_timer);
+ 	cancel_work_sync(&sdiodev->tp_ctrl_work);
+ 
+ 	mod_timer(&sdiodev->tp_ctrl_timer, jiffies + msecs_to_jiffies(TEMP_GET_INTERVAL));
+ 
+-	del_timer_sync(&sdiodev->netif_timer);
++	timer_delete_sync(&sdiodev->netif_timer);
+ 	cancel_work_sync(&sdiodev->netif_work);
+ #endif
+ 
+@@ -1280,13 +1280,13 @@
+ #ifdef CONFIG_TEMP_CONTROL
+ 		if (timer_pending(&g_rwnx_plat->sdiodev->tp_ctrl_timer)) {
+ 			AICWFDBG(LOGINFO, "%s del tp_ctrl_timer\n", __func__);
+-			del_timer_sync(&g_rwnx_plat->sdiodev->tp_ctrl_timer);
++			timer_delete_sync(&g_rwnx_plat->sdiodev->tp_ctrl_timer);
+ 		}
+ 		cancel_work_sync(&g_rwnx_plat->sdiodev->tp_ctrl_work);
+ 
+ 		if (timer_pending(&g_rwnx_plat->sdiodev->netif_timer)) {
+ 			AICWFDBG(LOGINFO, "%s del netif_timer\n", __func__);
+-			del_timer_sync(&g_rwnx_plat->sdiodev->netif_timer);
++			timer_delete_sync(&g_rwnx_plat->sdiodev->netif_timer);
+ 		}
+ 		cancel_work_sync(&g_rwnx_plat->sdiodev->netif_work);
+ #endif
+@@ -2804,7 +2804,7 @@
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
+ 	struct aic_sdio_dev *sdiodev = (struct aic_sdio_dev *) data;
+ #else
+-	struct aic_sdio_dev *sdiodev = from_timer(sdiodev, t, timer);
++	struct aic_sdio_dev *sdiodev = timer_container_of(sdiodev, t, timer);
+ #endif
+ 
+ 	if (sdiodev->bus_if->state == BUS_DOWN_ST) {
+@@ -3001,7 +3001,7 @@
+ 	spin_lock_bh(&sdiodev->pwrctl_lock);
+ 	if (!duration) {
+ 		if (timer_pending(&sdiodev->timer))
+-			del_timer_sync(&sdiodev->timer);
++			timer_delete_sync(&sdiodev->timer);
+ 	} else {
+ 		sdiodev->active_duration = duration;
+ 		timeout = msecs_to_jiffies(sdiodev->active_duration);
+--- a/aic8800_fdrv/aicwf_tcp_ack.c
++++ b/aic8800_fdrv/aicwf_tcp_ack.c
+@@ -106,7 +106,7 @@
+ 		drop_msg = NULL;
+ 
+ 		write_seqlock_bh(&ack_m->ack_info[i].seqlock);
+-		del_timer(&ack_m->ack_info[i].timer);
++		timer_delete(&ack_m->ack_info[i].timer);
+ 		drop_msg = ack_m->ack_info[i].msgbuf;
+ 		ack_m->ack_info[i].msgbuf = NULL;
+ 		write_sequnlock_bh(&ack_m->ack_info[i].seqlock);
+@@ -375,7 +375,7 @@
+ 				//printk("%lx \n",ack_info->msgbuf);
+ 				drop_msg = ack_info->msgbuf;
+ 				ack_info->msgbuf = NULL;
+-				del_timer(&ack_info->timer);
++				timer_delete(&ack_info->timer);
+ 			}else{
+ 				//printk("msgbuf is NULL \n");
+ 			}
+@@ -409,7 +409,7 @@
+ 				   atomic_read(&ack_m->max_drop_cnt)))) {
+ 			ack_info->drop_cnt = 0;
+ 			ack_info->in_send_msg = new_msgbuf;
+-			del_timer(&ack_info->timer);
++			timer_delete(&ack_info->timer);
+ 		} else {
+ 			ret = 1;
+ 			ack_info->msgbuf = new_msgbuf;
+@@ -472,7 +472,7 @@
+ 			ack_info->drop_cnt = 0;
+ 			//send_msg = new_msgbuf;
+ 			ack_info->in_send_msg = new_msgbuf;
+-			del_timer(&ack_info->timer);
++			timer_delete(&ack_info->timer);
+ 		}else{
+ 			ret = 1;
+ 			ack_info->msgbuf = new_msgbuf;
+--- a/aic8800_fdrv/btsdio.c
++++ b/aic8800_fdrv/btsdio.c
+@@ -23,6 +23,7 @@
+  */
+ 
+ #include <linux/kernel.h>
++#include <linux/version.h>
+ #include <linux/module.h>
+ #include <linux/init.h>
+ #include <linux/slab.h>
+@@ -127,7 +128,7 @@
+ 
+ /* Get HCI device by index.
+  * Device is held on return. */
+-struct hci_dev *hci_dev_get(int index)
++struct hci_dev *aicbt_hci_dev_get(int index)
+ {
+     if (index != 0)
+         return NULL;
+@@ -142,7 +143,7 @@
+ 	struct hci_dev *hdev;
+ 	u32 len = data_len;
+ 	int ret=0;
+-	hdev = hci_dev_get(0);
++	hdev = aicbt_hci_dev_get(0);
+     if (!hdev) {
+         AICWFDBG(LOGERROR,"%s: Failed to get hci dev[NULL]", __func__);
+         return -ENODEV;
+@@ -254,7 +255,9 @@
+ 	hdev->bus = HCI_SDIO;
+ 	hci_set_drvdata(hdev, data);
+ 
++#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 2, 0)
+ 	hdev->dev_type = HCI_PRIMARY;
++#endif
+ 
+ 	data->hdev = hdev;
+ 
+@@ -277,7 +280,7 @@
+ {
+ 	struct btsdio_data *data;
+ 	struct hci_dev *hdev;
+-    hdev = hci_dev_get(0);
++    hdev = aicbt_hci_dev_get(0);
+     if (!hdev) {
+         AICBT_ERR("%s: Failed to get hci dev[Null]", __func__);
+         return;
+--- a/aic8800_fdrv/rwnx_defs.h
++++ b/aic8800_fdrv/rwnx_defs.h
+@@ -584,6 +584,7 @@
+ 	struct wireless_dev *wdev;
+ 	struct ieee80211_channel *chan;
+ 	unsigned int duration;
++	u64 cookie;
+ 	/* Used to avoid call of CFG80211 callback upon expiration of RoC */
+ 	bool mgmt_roc;
+ 	/* Indicate if we have switch on the RoC channel */
+@@ -701,7 +702,6 @@
+ 
+ 	/* RoC Management */
+ 	struct rwnx_roc_elem *roc_elem;             /* Information provided by cfg80211 in its remain on channel request */
+-	u32 roc_cookie_cnt;                         /* Counter used to identify RoC request sent by cfg80211 */
+ 
+ 	struct rwnx_cmd_mgr *cmd_mgr;
+ 
+--- a/aic8800_fdrv/rwnx_main.c
++++ b/aic8800_fdrv/rwnx_main.c
+@@ -1766,7 +1766,7 @@
+ 	rwnx_vif = (struct rwnx_vif *)data;
+ 	rwnx_hw = rwnx_vif->rwnx_hw;
+ 	#else
+-	rwnx_hw = from_timer(rwnx_hw, t, p2p_alive_timer);
++	rwnx_hw = timer_container_of(rwnx_hw, t, p2p_alive_timer);
+ 	rwnx_vif = rwnx_hw->p2p_dev_vif;
+ 	#endif
+ 
+@@ -2203,7 +2203,7 @@
+ 	if (rwnx_vif == rwnx_hw->p2p_dev_vif) {
+ 		rwnx_hw->is_p2p_alive = 0;
+ 		if (timer_pending(&rwnx_hw->p2p_alive_timer)) {
+-			del_timer_sync(&rwnx_hw->p2p_alive_timer);
++			timer_delete_sync(&rwnx_hw->p2p_alive_timer);
+ 		}
+ 
+ 		if (rwnx_vif->up) {
+@@ -2873,7 +2873,7 @@
+ 			#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 0, 0)
+ 			sinfo.filled |= STATION_INFO_ASSOC_REQ_IES;
+ 			#endif
+-			cfg80211_new_sta(rwnx_vif->ndev, sta->mac_addr, &sinfo, GFP_KERNEL);
++			cfg80211_new_sta(&rwnx_vif->wdev, sta->mac_addr, &sinfo, GFP_KERNEL);
+ 		}
+ 
+ #ifdef CONFIG_BAND_STEERING
+@@ -2989,7 +2989,7 @@
+ 				}
+ 			}
+ 			if (rwnx_vif->wdev.iftype == NL80211_IFTYPE_AP || rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_GO) {
+-				cfg80211_del_sta(rwnx_vif->ndev, cur->mac_addr, GFP_KERNEL);
++				cfg80211_del_sta(&rwnx_vif->wdev, cur->mac_addr, GFP_KERNEL);
+ 			}
+ 
+ #ifdef AICWF_RX_REORDER
+@@ -3182,9 +3182,9 @@
+        printk("sta %pM found = %d\n", mac, found);
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0)
+        if(found)
+-               cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, 1, 0, false, GFP_ATOMIC);
++               cfg80211_probe_status(rwnx_vif->ndev, mac, rwnx_vif->sta_probe.probe_id, -1, 1, 0, false, GFP_ATOMIC);
+        else
+-               cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, 0, 0, false, GFP_ATOMIC);
++               cfg80211_probe_status(rwnx_vif->ndev, mac, rwnx_vif->sta_probe.probe_id, -1, 0, 0, false, GFP_ATOMIC);
+ #else
+ 	if(found)
+                 cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, 1, GFP_ATOMIC);
+@@ -3192,7 +3192,6 @@
+                 cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, 0, GFP_ATOMIC);
+ 
+ #endif
+-       rwnx_vif->sta_probe.probe_id ++;
+ }
+ /**
+  * @change_station: Modify a given station. Note that flags changes are not much
+@@ -3559,7 +3558,7 @@
+ 	rwnx_vif->ap.start = false;
+ 	aicwf_nl_hook_deinit(rwnx_vif->ap.band, rwnx_vif->rwnx_hw->iface_idx);
+ 	if (timer_pending(&rwnx_vif->steer_timer))
+-		del_timer_sync(&rwnx_vif->steer_timer);
++		timer_delete_sync(&rwnx_vif->steer_timer);
+ 	cancel_work_sync(&rwnx_vif->steer_work);
+ #if 0
+ 	flush_workqueue(rwnx_vif->rsp_wq);
+@@ -3599,8 +3598,10 @@
+  * configured at firmware level.
+  */
+ static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy,
++											 struct net_device *dev,
+ 											 struct cfg80211_chan_def *chandef)
+ {
++	(void)dev;
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+ 	struct rwnx_vif *rwnx_vif;
+ 	struct me_config_monitor_cfm cfm;
+@@ -3652,17 +3653,18 @@
+ }
+ 
+ int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
++                                             struct net_device *dev,
+                                              struct cfg80211_chan_def *chandef){
+-    return rwnx_cfg80211_set_monitor_channel(wiphy, chandef);
++    return rwnx_cfg80211_set_monitor_channel(wiphy, dev, chandef);
+ }
+ 
+ 
+ /**
+- * @probe_client: probe an associated client, must return a cookie that it
+- *	later passes to cfg80211_probe_status().
++ * @probe_peer: probe an associated client, the cookie from cfg80211 goes
++ *	back with cfg80211_probe_status().
+  */
+-int rwnx_cfg80211_probe_client(struct wiphy *wiphy, struct net_device *dev,
+-			const u8 *peer, u64 *cookie)
++int rwnx_cfg80211_probe_peer(struct wiphy *wiphy, struct net_device *dev,
++			const u8 *peer, u64 cookie)
+ {
+ //       struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+        struct rwnx_vif *vif = netdev_priv(dev);
+@@ -3685,10 +3687,9 @@
+ 
+ 
+        memcpy(vif->sta_probe.sta_mac_addr, peer, 6);
++       vif->sta_probe.probe_id = cookie;
+        queue_work(vif->sta_probe.apmprobesta_wq, &vif->sta_probe.apmprobestaWork);
+ 
+-       *cookie = vif->sta_probe.probe_id;
+-
+        return 0;
+ 
+ }
+@@ -3710,7 +3711,7 @@
+  *	have changed. The actual parameter values are available in
+  *	struct wiphy. If returning an error, no value should be changed.
+  */
+-static int rwnx_cfg80211_set_wiphy_params(struct wiphy *wiphy, u32 changed)
++static int rwnx_cfg80211_set_wiphy_params(struct wiphy *wiphy, int radio_idx, u32 changed)
+ {
+ 	return 0;
+ }
+@@ -3723,7 +3724,7 @@
+  *	always be %NULL unless the driver supports per-vif TX power
+  *	(as advertised by the nl80211 feature flag.)
+  */
+-static int rwnx_cfg80211_set_tx_power(struct wiphy *wiphy, struct wireless_dev *wdev,
++static int rwnx_cfg80211_set_tx_power(struct wiphy *wiphy, struct wireless_dev *wdev, int radio_idx,
+ 									  enum nl80211_tx_power_setting type, int mbm)
+ {
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+@@ -3752,9 +3753,7 @@
+ }
+ 
+ static int rwnx_cfg80211_get_tx_power(struct wiphy *wiphy,
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0)
+- struct wireless_dev *wdev,
+-#endif
++ struct wireless_dev *wdev, int radio_idx, unsigned int link_id,
+ 	int *mbm)
+ {
+     #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
+@@ -3844,7 +3843,7 @@
+ static int
+ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 								struct ieee80211_channel *chan,
+-								unsigned int duration, u64 *cookie, bool mgmt_roc_flag)
++								unsigned int duration, u64 cookie, bool mgmt_roc_flag)
+ {
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+ 	//struct rwnx_vif *rwnx_vif = netdev_priv(wdev->netdev);
+@@ -3917,6 +3916,7 @@
+ 	roc_elem->wdev = wdev;
+ 	roc_elem->chan = chan;
+ 	roc_elem->duration = duration;
++	roc_elem->cookie = cookie;
+ 	roc_elem->mgmt_roc = mgmt_roc_flag;
+ 	roc_elem->on_chan = false;
+ 
+@@ -3929,8 +3929,6 @@
+ 
+ 	/* If no error, keep all the information for handling of end of procedure */
+ 	if (error == 0) {
+-		/* Set the cookie value */
+-		*cookie = (u64)(rwnx_hw->roc_cookie_cnt);
+ 		if (roc_cfm.status) {
+ 			// failed to roc
+ 			rwnx_hw->roc_elem = NULL;
+@@ -3952,7 +3950,7 @@
+ static int
+ rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 								struct ieee80211_channel *chan,
+-								unsigned int duration, u64 *cookie)
++								unsigned int duration, u64 cookie, const u8 *rx_addr)
+ {
+ 	return rwnx_cfg80211_remain_on_channel_(wiphy, wdev, chan, duration, cookie, false);
+ }
+@@ -4072,7 +4070,7 @@
+ 
+ 	if (rwnx_vif->vif_index == rwnx_hw->monitor_vif) {
+ 		//retrieve channel from firmware
+-		rwnx_cfg80211_set_monitor_channel(wiphy, NULL);
++		rwnx_cfg80211_set_monitor_channel(wiphy, NULL, NULL);
+ 	}
+ 
+ 	//Check if channel context is valid
+@@ -4092,7 +4090,7 @@
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
+ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 								 struct cfg80211_mgmt_tx_params *params,
+-								 u64 *cookie)
++								 u64 cookie)
+ #else
+ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 								 struct ieee80211_channel *channel, bool offchan,
+@@ -4179,14 +4177,13 @@
+ 			return -EINVAL;
+ 		}
+ 	} else {
+-		u64 cookie;
+ 		int error;
+ 
+ 		printk("mgmt rx remain on chan\n");
+ 
+ 		/* Start a ROC procedure for 30ms */
+ 		error = rwnx_cfg80211_remain_on_channel_(wiphy, wdev, channel,
+-												30, &cookie, true);
++												30, 0, true);
+ 		if (error) {
+ 			printk("mgmt rx chan err\n");
+ 			return error;
+@@ -5357,6 +5354,65 @@
+ 	return 0;
+ }
+ 
++/* Kernel 7 passes the key and station callbacks the wireless_dev instead of its net_device. */
++static int rwnx_cfg80211_add_key_wdev(struct wiphy *wiphy, struct wireless_dev *wdev, int link_id,
++				      u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr,
++				      struct key_params *params)
++{
++	return rwnx_cfg80211_add_key(wiphy, wdev->netdev, link_id, key_index, key_type == NL80211_KEYTYPE_PAIRWISE, mac_addr,
++				     params);
++}
++
++static int rwnx_cfg80211_get_key_wdev(struct wiphy *wiphy, struct wireless_dev *wdev, int link_id,
++				      u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr, void *cookie,
++				      void (*callback)(void *cookie, struct key_params *))
++{
++	return rwnx_cfg80211_get_key(wiphy, wdev->netdev, link_id, key_index, key_type == NL80211_KEYTYPE_PAIRWISE, mac_addr,
++				     cookie, callback);
++}
++
++static int rwnx_cfg80211_del_key_wdev(struct wiphy *wiphy, struct wireless_dev *wdev, int link_id,
++				      u8 key_index, enum nl80211_key_type key_type, const u8 *mac_addr)
++{
++	return rwnx_cfg80211_del_key(wiphy, wdev->netdev, link_id, key_index, key_type == NL80211_KEYTYPE_PAIRWISE, mac_addr);
++}
++
++static int rwnx_cfg80211_set_default_mgmt_key_wdev(struct wiphy *wiphy, struct wireless_dev *wdev,
++						   int link_id, u8 key_index)
++{
++	return rwnx_cfg80211_set_default_mgmt_key(wiphy, wdev->netdev, link_id, key_index);
++}
++
++static int rwnx_cfg80211_add_station_wdev(struct wiphy *wiphy, struct wireless_dev *wdev,
++					  const u8 *mac, struct station_parameters *params)
++{
++	return rwnx_cfg80211_add_station(wiphy, wdev->netdev, mac, params);
++}
++
++static int rwnx_cfg80211_del_station_wdev(struct wiphy *wiphy, struct wireless_dev *wdev,
++					  struct station_del_parameters *params)
++{
++	return rwnx_cfg80211_del_station_compat(wiphy, wdev->netdev, params);
++}
++
++static int rwnx_cfg80211_change_station_wdev(struct wiphy *wiphy, struct wireless_dev *wdev,
++					     const u8 *mac, struct station_parameters *params)
++{
++	return rwnx_cfg80211_change_station(wiphy, wdev->netdev, mac, params);
++}
++
++static int rwnx_cfg80211_get_station_wdev(struct wiphy *wiphy, struct wireless_dev *wdev,
++					  const u8 *mac, struct station_info *sinfo)
++{
++	return rwnx_cfg80211_get_station(wiphy, wdev->netdev, mac, sinfo);
++}
++
++static int rwnx_cfg80211_dump_station_wdev(struct wiphy *wiphy, struct wireless_dev *wdev, int idx,
++					   u8 *mac, struct station_info *sinfo)
++{
++	return rwnx_cfg80211_dump_station(wiphy, wdev->netdev, idx, mac, sinfo);
++}
++
+ static struct cfg80211_ops rwnx_cfg80211_ops = {
+ 	.add_virtual_intf = rwnx_cfg80211_add_iface,
+ 	.del_virtual_intf = rwnx_cfg80211_del_iface,
+@@ -5366,27 +5422,27 @@
+ 	.scan = rwnx_cfg80211_scan,
+ 	.connect = rwnx_cfg80211_connect,
+ 	.disconnect = rwnx_cfg80211_disconnect,
+-	.add_key = rwnx_cfg80211_add_key,
+-	.get_key = rwnx_cfg80211_get_key,
+-	.del_key = rwnx_cfg80211_del_key,
++	.add_key = rwnx_cfg80211_add_key_wdev,
++	.get_key = rwnx_cfg80211_get_key_wdev,
++	.del_key = rwnx_cfg80211_del_key_wdev,
+ 	.set_default_key = rwnx_cfg80211_set_default_key,
+-	.set_default_mgmt_key = rwnx_cfg80211_set_default_mgmt_key,
+-	.add_station = rwnx_cfg80211_add_station,
+-	.del_station = rwnx_cfg80211_del_station_compat,
+-	.change_station = rwnx_cfg80211_change_station,
++	.set_default_mgmt_key = rwnx_cfg80211_set_default_mgmt_key_wdev,
++	.add_station = rwnx_cfg80211_add_station_wdev,
++	.del_station = rwnx_cfg80211_del_station_wdev,
++	.change_station = rwnx_cfg80211_change_station_wdev,
+ 	.mgmt_tx = rwnx_cfg80211_mgmt_tx,
+ 	.start_ap = rwnx_cfg80211_start_ap,
+ 	.change_beacon = rwnx_cfg80211_change_beacon,
+ 	.stop_ap = rwnx_cfg80211_stop_ap,
+ 	.set_monitor_channel = rwnx_cfg80211_set_monitor_channel,
+-	.probe_client = rwnx_cfg80211_probe_client,
++	.probe_peer = rwnx_cfg80211_probe_peer,
+ //	.mgmt_frame_register = rwnx_cfg80211_mgmt_frame_register,
+ 	.set_wiphy_params = rwnx_cfg80211_set_wiphy_params,
+ 	.set_txq_params = rwnx_cfg80211_set_txq_params,
+ 	.set_tx_power = rwnx_cfg80211_set_tx_power,
+     .get_tx_power = rwnx_cfg80211_get_tx_power,
+ 	.set_power_mgmt = rwnx_cfg80211_set_power_mgmt,
+-	.get_station = rwnx_cfg80211_get_station,
++	.get_station = rwnx_cfg80211_get_station_wdev,
+ 	.remain_on_channel = rwnx_cfg80211_remain_on_channel,
+ 	.cancel_remain_on_channel = rwnx_cfg80211_cancel_remain_on_channel,
+ 	.dump_survey = rwnx_cfg80211_dump_survey,
+@@ -5504,8 +5560,8 @@
+ 	if (!rwnx_mod_params.mesh)
+ 		return;
+ 
+-	rwnx_cfg80211_ops.get_station = rwnx_cfg80211_get_station;
+-	rwnx_cfg80211_ops.dump_station = rwnx_cfg80211_dump_station;
++	rwnx_cfg80211_ops.get_station = rwnx_cfg80211_get_station_wdev;
++	rwnx_cfg80211_ops.dump_station = rwnx_cfg80211_dump_station_wdev;
+ 	rwnx_cfg80211_ops.add_mpath = rwnx_cfg80211_add_mpath;
+ 	rwnx_cfg80211_ops.del_mpath = rwnx_cfg80211_del_mpath;
+ 	rwnx_cfg80211_ops.change_mpath = rwnx_cfg80211_change_mpath;
+@@ -5738,7 +5794,7 @@
+ 	rwnx_vif = (struct rwnx_vif *)data;
+ 	rwnx_hw = rwnx_vif->rwnx_hw;
+ #else
+-	rwnx_hw = from_timer(rwnx_hw, t, pwrloss_timer);
++	rwnx_hw = timer_container_of(rwnx_hw, t, pwrloss_timer);
+ #endif
+ 	if (!work_pending(&rwnx_hw->pwrloss_work))
+ 		schedule_work(&rwnx_hw->pwrloss_work);
+@@ -5930,8 +5986,6 @@
+ 
+ 	/* Initialize RoC element pointer to NULL, indicate that RoC can be started */
+ 	rwnx_hw->roc_elem = NULL;
+-	/* Cookie can not be 0 */
+-	rwnx_hw->roc_cookie_cnt = 1;
+ 
+ 	INIT_LIST_HEAD(&rwnx_hw->vifs);
+ 	INIT_LIST_HEAD(&rwnx_hw->defrag_list);
+@@ -6315,7 +6369,7 @@
+ 
+ #ifdef CONFIG_DYNAMIC_PWR
+ 	if(timer_pending(&rwnx_hw->pwrloss_timer)){
+-		del_timer_sync(&rwnx_hw->pwrloss_timer);}
++		timer_delete_sync(&rwnx_hw->pwrloss_timer);}
+ 	cancel_work_sync(&rwnx_hw->pwrloss_work);
+ #endif
+ 
+@@ -6324,7 +6378,7 @@
+ 		list_for_each_entry(defrag_ctrl, &rwnx_hw->defrag_list, list) {
+ 			list_del_init(&defrag_ctrl->list);
+ 			if (timer_pending(&defrag_ctrl->defrag_timer))
+-				del_timer_sync(&defrag_ctrl->defrag_timer);
++				timer_delete_sync(&defrag_ctrl->defrag_timer);
+ 			dev_kfree_skb(defrag_ctrl->skb);
+ 			kfree(defrag_ctrl);
+ 		}
+@@ -6456,7 +6510,7 @@
+ 
+ 
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
+-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
++MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+ #endif
+ 
+ module_init(rwnx_mod_init);
+--- a/aic8800_fdrv/rwnx_msg_rx.c
++++ b/aic8800_fdrv/rwnx_msg_rx.c
+@@ -121,7 +121,7 @@
+ 			/* If mgmt_roc is true, remain on channel has been started by ourself */
+ 			if (!roc_elem->mgmt_roc) {
+ 				/* Inform the host that we have switch on the indicated off-channel */
+-				cfg80211_ready_on_channel(roc_elem->wdev, (u64)(rwnx_hw->roc_cookie_cnt),
++				cfg80211_ready_on_channel(roc_elem->wdev, roc_elem->cookie,
+ 									  roc_elem->chan, roc_elem->duration, GFP_ATOMIC);
+ 			}
+ 
+@@ -230,20 +230,13 @@
+ 	/* If RoC has been cancelled before we switched on channel, do not call cfg80211 */
+ 	if (!roc_elem->mgmt_roc && roc_elem->on_chan) {
+ 		/* Inform the host that off-channel period has expired */
+-		cfg80211_remain_on_channel_expired(roc_elem->wdev, (u64)(rwnx_hw->roc_cookie_cnt),
++		cfg80211_remain_on_channel_expired(roc_elem->wdev, roc_elem->cookie,
+ 										   roc_elem->chan, GFP_ATOMIC);
+ 	}
+ 
+ 	/* De-init offchannel TX queue */
+ 	rwnx_txq_offchan_deinit(rwnx_vif);
+ 
+-	/* Increase the cookie counter cannot be zero */
+-	rwnx_hw->roc_cookie_cnt++;
+-
+-	if (rwnx_hw->roc_cookie_cnt == 0) {
+-		rwnx_hw->roc_cookie_cnt = 1;
+-	}
+-
+ 	/* Free the allocated RoC element */
+ 	kfree(roc_elem);
+ 	rwnx_hw->roc_elem = NULL;
+--- a/aic8800_fdrv/rwnx_msg_tx.c
++++ b/aic8800_fdrv/rwnx_msg_tx.c
+@@ -308,7 +308,7 @@
+ 
+ 	//RWNX_DBG(RWNX_FN_ENTRY_STR);
+     AICWFDBG(LOGTRACE, "%s (%d)%s reqcfm:%d in_irq:%d in_softirq:%d in_atomic:%d\r\n",
+-    __func__, reqid, RWNX_ID2STR(reqid), reqcfm, (int)in_irq(), (int)in_softirq(), (int)in_atomic());
++    __func__, reqid, RWNX_ID2STR(reqid), reqcfm, (int)in_hardirq(), (int)in_softirq(), (int)in_atomic());
+ 
+ 
+ #ifdef AICWF_USB_SUPPORT
+@@ -416,7 +416,7 @@
+ 
+ //	RWNX_DBG(RWNX_FN_ENTRY_STR);
+     printk("%s (%d)%s reqcfm:%d in_irq:%d in_softirq:%d in_atomic:%d\r\n",
+-    __func__, reqid, RWNX_ID2STR(reqid), reqcfm, (int)in_irq(), (int)in_softirq(), (int)in_atomic());
++    __func__, reqid, RWNX_ID2STR(reqid), reqcfm, (int)in_hardirq(), (int)in_softirq(), (int)in_atomic());
+ 
+ 	rwnx_wakeup_lock(rwnx_hw->ws_tx);
+ 	msg = container_of((void *)msg_params, struct lmac_msg, param);
+@@ -4604,7 +4604,7 @@
+ 		return -ENOMEM;
+ 
+ 	/* Set parameters for the MM_DBG_TRIGGER_REQ message */
+-	strncpy(req->error, msg, sizeof(req->error));
++	strscpy_pad(req->error, msg, sizeof(req->error));
+ 
+ 	/* Send the MM_DBG_TRIGGER_REQ message to LMAC FW */
+ 	return rwnx_send_msg(rwnx_hw, req, 0, -1, NULL);
+--- a/aic8800_fdrv/rwnx_platform.c
++++ b/aic8800_fdrv/rwnx_platform.c
+@@ -548,7 +548,7 @@
+ #endif
+ 
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
+-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
++MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+ #endif
+ 
+ #if 0
+@@ -1228,7 +1228,7 @@
+ 		p--;
+ 
+ 	p++;
+-	strncpy(val, dst, p -dst);
++	memcpy(val, dst, p - dst);
+ 	val[p - dst] = 0;
+ 	return 0;
+ }
+@@ -2839,7 +2839,7 @@
+     if (c == '\0')
+         return 0;
+     j = (*Start) - 2;
+-    strncpy((char *)Out, (const char *)(In + i), j - i + 1);
++    memcpy(Out, In + i, j - i + 1);
+     return 1;
+ }
+ 
+@@ -3052,7 +3052,7 @@
+ 					goto exit;
+ 				}
+ 
+-				strncpy(reg_name[forCnt], szLine + i_cc, i - i_cc);
++				memcpy(reg_name[forCnt], szLine + i_cc, i - i_cc);
+ 				reg_name[forCnt][i - i_cc] = '\0';
+ 				AICWFDBG(LOGINFO, "reg_name: %s\n", reg_name[forCnt]);
+ 
+--- a/aic8800_fdrv/rwnx_rx.c
++++ b/aic8800_fdrv/rwnx_rx.c
+@@ -1659,7 +1659,7 @@
+ 	preorder_ctrl->enable = false;
+ 	spin_unlock_irqrestore(&preorder_ctrl->reord_list_lock, flags);
+ 	if (timer_pending(&preorder_ctrl->reord_timer))
+-		ret = del_timer_sync(&preorder_ctrl->reord_timer);
++		ret = timer_delete_sync(&preorder_ctrl->reord_timer);
+ 	cancel_work_sync(&preorder_ctrl->reord_timer_work);
+ 
+ 	return 0;
+@@ -1684,7 +1684,7 @@
+ 		if(preorder_ctrl->enable){
+ 			preorder_ctrl->enable = false;
+ 			if (timer_pending(&preorder_ctrl->reord_timer)) {
+-				ret = del_timer_sync(&preorder_ctrl->reord_timer);
++				ret = timer_delete_sync(&preorder_ctrl->reord_timer);
+ 			}
+ 			cancel_work_sync(&preorder_ctrl->reord_timer_work);
+ 		}
+@@ -1895,7 +1895,7 @@
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
+ 	struct reord_ctrl *preorder_ctrl = (struct reord_ctrl *)data;
+ #else
+-	struct reord_ctrl *preorder_ctrl = from_timer(preorder_ctrl, t, reord_timer);
++	struct reord_ctrl *preorder_ctrl = timer_container_of(preorder_ctrl, t, reord_timer);
+ #endif
+ 
+ #if 0 //AIDEN
+@@ -2044,7 +2044,7 @@
+ 		}
+ 	} else {
+ 	if (timer_pending(&preorder_ctrl->reord_timer)) {
+-			ret = del_timer(&preorder_ctrl->reord_timer);
++			ret = timer_delete(&preorder_ctrl->reord_timer);
+ 	}
+ 	}
+ 	
+@@ -2146,7 +2146,7 @@
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
+ 	defrag_ctrl = (struct defrag_ctrl_info *)data;
+ #else
+-	defrag_ctrl = from_timer(defrag_ctrl, t, defrag_timer);
++	defrag_ctrl = timer_container_of(defrag_ctrl, t, defrag_timer);
+ #endif
+ 
+ 	printk("%s:%p\r\n", __func__, defrag_ctrl);
+@@ -2376,7 +2376,7 @@
+ #ifdef CONFIG_GKI
+ 			rwnx_cfg80211_rx_spurious_frame(rwnx_vif->ndev, hdr->addr2, GFP_ATOMIC);
+ #else
+-            cfg80211_rx_spurious_frame(rwnx_vif->ndev, hdr->addr2, GFP_ATOMIC);
++            cfg80211_rx_spurious_frame(rwnx_vif->ndev, hdr->addr2, -1, GFP_ATOMIC);
+ #endif
+ 		}
+ 		goto end;
+@@ -2695,7 +2695,7 @@
+ 							skb_tmp = defrag_info->skb;
+ 							list_del_init(&defrag_info->list);
+ 							if (timer_pending(&defrag_info->defrag_timer)) {
+-								ret = del_timer(&defrag_info->defrag_timer);
++								ret = timer_delete(&defrag_info->defrag_timer);
+ 							}
+ 							kfree(defrag_info);
+ 							spin_unlock_bh(&rwnx_hw->defrag_lock);
+@@ -2752,7 +2752,7 @@
+ 													   sta->mac_addr, GFP_ATOMIC);
+ #else
+                     cfg80211_rx_unexpected_4addr_frame(rwnx_vif->ndev,
+-                                                       sta->mac_addr, GFP_ATOMIC);
++                                                       sta->mac_addr, -1, GFP_ATOMIC);
+ #endif
+ 				}
+ 			}
+--- a/aic8800_fdrv/rwnx_tdls.c
++++ b/aic8800_fdrv/rwnx_tdls.c
+@@ -115,11 +115,11 @@
+ 
+ 	switch (action_code) {
+ 	case WLAN_PUB_ACTION_TDLS_DISCOVER_RES:
+-		skb_put(skb, 1 + sizeof(mgmt->u.action.u.tdls_discover_resp));
++		skb_put(skb, IEEE80211_MIN_ACTION_SIZE(tdls_discover_resp) - 24);
+ 		mgmt->u.action.category = WLAN_CATEGORY_PUBLIC;
+-		mgmt->u.action.u.tdls_discover_resp.action_code = WLAN_PUB_ACTION_TDLS_DISCOVER_RES;
+-		mgmt->u.action.u.tdls_discover_resp.dialog_token = dialog_token;
+-		mgmt->u.action.u.tdls_discover_resp.capability =
++		mgmt->u.action.action_code = WLAN_PUB_ACTION_TDLS_DISCOVER_RES;
++		mgmt->u.action.tdls_discover_resp.dialog_token = dialog_token;
++		mgmt->u.action.tdls_discover_resp.capability =
+ 			cpu_to_le16(rwnx_get_tdls_sta_capab(rwnx_vif, status_code));
+ 		break;
+ 	default:
+@@ -749,15 +749,14 @@
+ 					  initiator, extra_ies, extra_ies_len, oper_class, chandef);
+ 
+ 	if (action_code == WLAN_PUB_ACTION_TDLS_DISCOVER_RES) {
+-		u64 cookie;
+ 		#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
+ 		struct cfg80211_mgmt_tx_params params;
+ 
+ 		params.len = skb->len;
+ 		params.buf = skb->data;
+-		ret = rwnx_start_mgmt_xmit(rwnx_vif, NULL, &params, false, &cookie);
++		ret = rwnx_start_mgmt_xmit(rwnx_vif, NULL, &params, false, 0);
+ 		#else
+-		ret = rwnx_start_mgmt_xmit(rwnx_vif, NULL, NULL, false, 0, skb->data, skb->len, false, false, &cookie);
++		ret = rwnx_start_mgmt_xmit(rwnx_vif, NULL, NULL, false, 0, skb->data, skb->len, false, false, 0);
+ 		#endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
+ 
+ 		return ret;
+--- a/aic8800_fdrv/rwnx_tx.c
++++ b/aic8800_fdrv/rwnx_tx.c
+@@ -2118,7 +2118,7 @@
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
+ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
+ 						 struct cfg80211_mgmt_tx_params *params, bool offchan,
+-						 u64 *cookie)
++						 u64 cookie)
+ #else
+ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
+ 						 struct ieee80211_channel *channel, bool offchan,
+@@ -2187,8 +2187,6 @@
+ 		return -ENOMEM;
+ 	}
+ 
+-	*cookie = (unsigned long)skb;
+-
+ 	/*
+ 	 * Move skb->data pointer in order to reserve room for rwnx_txhdr
+ 	 * headroom value will be equal to sizeof(struct rwnx_txhdr)
+@@ -2254,6 +2252,7 @@
+ 	sw_txhdr->rwnx_sta = sta;
+ 	sw_txhdr->rwnx_vif = vif;
+ 	sw_txhdr->skb = skb;
++	sw_txhdr->cookie = cookie;
+ 	sw_txhdr->headroom = headroom;
+ 	sw_txhdr->map_len = skb->len - offsetof(struct rwnx_txhdr, hw_hdr);
+ #ifdef CONFIG_RWNX_AMSDUS_TX
+@@ -2381,7 +2380,7 @@
+ #endif
+ 		/* Confirm transmission to CFG80211 */
+ 		cfg80211_mgmt_tx_status(&sw_txhdr->rwnx_vif->wdev,
+-								(unsigned long)skb,
++								sw_txhdr->cookie,
+ 								(skb->data + sw_txhdr->headroom),
+ 								sw_txhdr->frame_len,
+ 								rwnx_txst.acknowledged,
+--- a/aic8800_fdrv/rwnx_tx.h
++++ b/aic8800_fdrv/rwnx_tx.h
+@@ -125,6 +125,7 @@
+ #endif
+ 	u32 need_cfm;
+ 	struct sk_buff *skb;
++	u64 cookie;
+ 
+ 	size_t map_len;
+ 	dma_addr_t dma_addr;
+@@ -158,7 +159,7 @@
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
+ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
+ 						 struct cfg80211_mgmt_tx_params *params, bool offchan,
+-						 u64 *cookie);
++						 u64 cookie);
+ #else
+ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
+ 						 struct ieee80211_channel *channel, bool offchan,
+--- a/aic8800_fdrv/rwnx_wakelock.c
++++ b/aic8800_fdrv/rwnx_wakelock.c
+@@ -11,18 +11,12 @@
+ 
+ struct wakeup_source *rwnx_wakeup_init(const char *name)
+ {
+-	struct wakeup_source *ws;
+-	ws = wakeup_source_create(name);
+-	wakeup_source_add(ws);
+-	return ws;
++	return rwnx_wakeup_register(NULL, name);
+ }
+ 
+ void rwnx_wakeup_deinit(struct wakeup_source *ws)
+ {
+-	if (ws && ws->active)
+-		__pm_relax(ws);
+-	wakeup_source_remove(ws);
+-	wakeup_source_destroy(ws);
++	rwnx_wakeup_unregister(ws);
+ }
+ 
+ struct wakeup_source *rwnx_wakeup_register(struct device *dev, const char *name)
