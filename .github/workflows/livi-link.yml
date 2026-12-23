@@ -610,22 +610,21 @@ jobs:
       (needs.bindshell.result == 'success' || needs.bindshell.result == 'skipped')
     runs-on: ${{ matrix.runner }}
     env:
-      TARGET: ${{ matrix.target }}
-      TOOL_DIR: native/target/${{ matrix.target && format('{0}/', matrix.target) || '' }}release
+      BUILDS: ${{ matrix.builds }}
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: macos-arm64
+          - name: macos
             runner: macos-latest
-          - name: macos-x64
-            runner: macos-latest
-            target: x86_64-apple-darwin
+            builds: "macos-arm64: macos-x64:x86_64-apple-darwin"
           - name: linux-x64
             runner: ubuntu-24.04
+            builds: "linux-x64:"
           - name: linux-arm64
             runner: ubuntu-24.04-arm
+            builds: "linux-arm64:"
 
     steps:
       - uses: actions/checkout@v7
@@ -714,7 +713,7 @@ jobs:
           set -euo pipefail
           rustup update stable --no-self-update
           rustup toolchain install
-          if [[ -n "$TARGET" ]]; then rustup target add "$TARGET"; fi
+          for b in $BUILDS; do t="${b#*:}"; [ -n "$t" ] && rustup target add "$t"; done
           rustc --version
 
       - name: Restore cargo cache
@@ -725,20 +724,24 @@ jobs:
 
       - name: Build
         working-directory: native
-        run: |
-          LIVI_VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)" \
-            cargo build --release --locked -p livi-link-provision-cli ${TARGET:+--target "$TARGET"}
-
-      - name: Name the binary per platform
-        working-directory: ${{ env.TOOL_DIR }}
         shell: bash
-        run: mv livi-link-provision livi-link-provision-${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          LIVI_VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          export LIVI_VERSION
+          mkdir -p out
+          for b in $BUILDS; do
+            name="${b%%:*}"
+            target="${b#*:}"
+            cargo build --release --locked -p livi-link-provision-cli ${target:+--target "$target"}
+            cp "target/${target:+$target/}release/livi-link-provision" "out/livi-link-provision-$name"
+          done
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: livi-link-provision-${{ matrix.name }}
-          path: ${{ env.TOOL_DIR }}/livi-link-provision-${{ matrix.name }}
+          path: native/out/
           retention-days: 30
 
       - name: Save cargo cache
