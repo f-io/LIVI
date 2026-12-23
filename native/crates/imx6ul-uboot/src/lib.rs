@@ -21,6 +21,34 @@ const ZIMAGE_MAGIC: u32 = 0x016f_2818;
 const LOAD: u32 = 0x8080_0000;
 const MARKER: &[u8; 4] = b"sgub";
 
+pub const TEXT_BASE: u32 = 0x8780_0000;
+pub const UBOOT_FLASH_SIZE: u32 = 0x8_0000;
+
+const UBOOT_REVISIONS: &[(u32, u32)] = &[(0xa5d2_7e59, 0x87fc_90e8), (0x26b2_a736, 0x87fc_90e8)];
+
+fn uboot_crc(uboot: &[u8]) -> Option<u32> {
+    let region = uboot.get(0x400..UPDATE_BLOCK)?;
+    let mut buf = vec![0u8; UPDATE_BLOCK];
+    buf[0x400..UPDATE_BLOCK].copy_from_slice(region);
+    let mut crc = flate2::Crc::new();
+    crc.update(&buf);
+    Some(crc.sum())
+}
+
+pub fn select_printf(uboot: &[u8]) -> Result<u32, String> {
+    let crc = uboot_crc(uboot).ok_or("the uboot partition is smaller than its update block")?;
+    UBOOT_REVISIONS
+        .iter()
+        .find(|(c, _)| *c == crc)
+        .map(|&(_, printf)| printf)
+        .ok_or_else(|| {
+            format!(
+                "this dongle's vendor U-Boot (crc {crc:#010x}) is not a known revision; refusing to \
+                 patch an unverified printf address. Back the dongle up and open an issue with the dump."
+            )
+        })
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Fuses {
     pub cfg0: u32,
@@ -339,6 +367,111 @@ pub fn flashing_block(env: &[u8]) -> Result<Vec<u8>, String> {
     Ok(block)
 }
 
+fn exploit_script(uboot_size: u32, printf_addr: u32) -> String {
+    let mut mw = String::new();
+    let code = [0x00u8, 0x48, 0x00, 0x47];
+    for (i, b) in code
+        .iter()
+        .chain(TEXT_BASE.to_le_bytes().iter())
+        .enumerate()
+    {
+        mw.push_str(&format!(
+            "mw.b {:#010x} {:#04x};",
+            printf_addr + i as u32,
+            b
+        ));
+    }
+    format!(
+        "sf probe 0;sf read {TEXT_BASE:#010x} {:#010x} {uboot_size:#010x};{mw}dcache flush;icache flush;printenv jump2;reset;",
+        KERNEL as u32,
+    )
+}
+
+fn exploit_env(uboot_size: u32, printf_addr: u32) -> Vec<u8> {
+    let script = exploit_script(uboot_size, printf_addr);
+    let vars = format!("bootcmd=run exploit;\0heweiencrypt=run exploit;\0exploit={script}\0");
+    assert!(vars.len() <= ENV_VARS_END - 4);
+    let mut raw = vec![0u8; ENV_SIZE];
+    raw[4..4 + vars.len()].copy_from_slice(vars.as_bytes());
+    let mut env_crc = flate2::Crc::new();
+    env_crc.update(&raw[4..ENV_VARS_END]);
+    raw[..4].copy_from_slice(&env_crc.sum().to_le_bytes());
+    let mut outer = flate2::Crc::new();
+    outer.update(&raw[..ENV_SIZE - 4]);
+    raw[ENV_SIZE - 4..].copy_from_slice(&outer.sum().to_le_bytes());
+    raw
+}
+
+pub fn exploit_block(
+    fuses: Fuses,
+    uboot_len: usize,
+    current: &[u8],
+    printf_addr: u32,
+) -> Result<Vec<u8>, String> {
+    if current.len() != ERASE {
+        return Err(format!(
+            "update block is {} bytes, not {ERASE}",
+            current.len()
+        ));
+    }
+    let uboot_size = uboot_len.div_ceil(0x1000) * 0x1000;
+    if uboot_size == 0 || uboot_size as u32 > UBOOT_FLASH_SIZE {
+        return Err(format!(
+            "u-boot is {uboot_len:#x} bytes, outside the {UBOOT_FLASH_SIZE:#x} boot window"
+        ));
+    }
+    let raw = exploit_env(uboot_size as u32, printf_addr);
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    std::io::Write::write_all(&mut gz, &raw).map_err(|e| e.to_string())?;
+    let mut payload = gz.finish().map_err(|e| e.to_string())?;
+    payload.resize(payload.len().div_ceil(16) * 16, 0);
+    UpgKey::new(fuses).encrypt(&mut payload);
+    payload.extend_from_slice(&[0u8; 12]);
+    let total = (payload.len() + 4) as u32;
+    payload.extend_from_slice(&total.to_le_bytes());
+    if payload.len() > ERASE {
+        return Err("the exploit environment does not fit one block".into());
+    }
+    let mut block = current.to_vec();
+    let at = ERASE - payload.len();
+    block[at..].copy_from_slice(&payload);
+    Ok(block)
+}
+
+pub fn exploit_block_static(
+    uboot_len: usize,
+    current: &[u8],
+    printf_addr: u32,
+) -> Result<Vec<u8>, String> {
+    if current.len() != ERASE {
+        return Err(format!(
+            "update block is {} bytes, not {ERASE}",
+            current.len()
+        ));
+    }
+    let uboot_size = uboot_len.div_ceil(0x1000) * 0x1000;
+    if uboot_size == 0 || uboot_size as u32 > UBOOT_FLASH_SIZE {
+        return Err(format!(
+            "u-boot is {uboot_len:#x} bytes, outside the {UBOOT_FLASH_SIZE:#x} boot window"
+        ));
+    }
+    let raw = exploit_env(uboot_size as u32, printf_addr);
+    let comp = lzokay_native::compress(&raw).map_err(|e| e.to_string())?;
+    let mut payload = Vec::with_capacity(ENV_PAYLOAD);
+    payload.extend_from_slice(&(comp.len() as u32).to_le_bytes());
+    payload.extend_from_slice(&comp);
+    payload.resize(payload.len().div_ceil(16) * 16, 0);
+    if payload.len() > ENV_PAYLOAD {
+        return Err("the exploit environment does not fit the old-format window".into());
+    }
+    UpgKey::vendor_static().encrypt(&mut payload);
+    let mut block = current.to_vec();
+    let start = ERASE - ENV_PAYLOAD;
+    block[start..].fill(0xff);
+    block[start..start + payload.len()].copy_from_slice(&payload);
+    Ok(block)
+}
+
 fn commands(script: &str) -> Vec<Vec<&str>> {
     script
         .split(';')
@@ -628,6 +761,38 @@ mod tests {
         let current = vec![0; 0x340000];
         assert!(kernel_partition(&current, &zimage(0x100001), &layout, &key).is_err());
         assert!(kernel_partition(&current, &vec![0; 0x100000], &layout, &key).is_err());
+    }
+
+    #[test]
+    fn the_exploit_script_loads_our_uboot_and_trampolines_printf() {
+        let s = exploit_script(0x4e000, 0x87fc_90e8);
+        assert!(s.contains("sf read 0x87800000 0x00040000 0x0004e000"));
+        assert!(s.contains(
+            "mw.b 0x87fc90e8 0x00;mw.b 0x87fc90e9 0x48;mw.b 0x87fc90ea 0x00;mw.b 0x87fc90eb 0x47;"
+        ));
+        assert!(s.contains(
+            "mw.b 0x87fc90ec 0x00;mw.b 0x87fc90ed 0x00;mw.b 0x87fc90ee 0x80;mw.b 0x87fc90ef 0x87;"
+        ));
+        assert!(s.ends_with("dcache flush;icache flush;printenv jump2;reset;"));
+    }
+
+    #[test]
+    fn the_exploit_block_unpacks_with_the_fuse_key() {
+        let mut current = vec![0xa5u8; ERASE];
+        current[0x1000..0x1008].copy_from_slice(b"\xd4\0HAB\0\0\0");
+        let block = exploit_block(FUSES, 0x4d123, &current, 0x87fc_90e8).unwrap();
+        assert_eq!(block.len(), ERASE);
+        assert_eq!(&block[..0x2000], &current[..0x2000]);
+        let env = read_env(&block, &UpgKey::new(FUSES)).unwrap();
+        assert_eq!(env_var(&env, "bootcmd"), Some("run exploit;"));
+        assert_eq!(env_var(&env, "heweiencrypt"), Some("run exploit;"));
+        let ex = env_var(&env, "exploit").unwrap();
+        assert!(ex.contains("sf read 0x87800000 0x00040000 0x0004e000"));
+        assert!(ex.contains("mw.b 0x87fc90e8 0x00"));
+        assert!(read_env_auto(FUSES, &block).unwrap().1 == env);
+        assert!(exploit_block(FUSES, 0, &current, 0x87fc_90e8).is_err());
+        assert!(exploit_block(FUSES, 0x80001, &current, 0x87fc_90e8).is_err());
+        assert!(exploit_block(FUSES, 0x4d123, &current[..100], 0x87fc_90e8).is_err());
     }
 
     #[test]

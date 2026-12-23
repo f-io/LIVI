@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # LIVI-Link i.MX6ULL dongle kernel for the module RADIO names (board.sh): zImage with the initramfs
-# built in and our DTB appended, which the provisioner stages for the vendor U-Boot (dongle arm
-# imx6ul kernel <image> --write), and the Bluetooth modules and livid for the rootfs.
+# built in, wrapped with our DTB into a kernel FIT that our U-Boot boots with bootm (the provisioner
+# writes it to the boot partition, dongle arm imx6ul kernel <image> --write), and the Bluetooth
+# modules and livid for the rootfs.
 # Order: ../../../firmware/build-userspace.sh <this dir>, build.sh, ../../../firmware/build-rootfs.sh <this dir>,
 # ../../../firmware/pack-bundle.sh <this dir>.
 set -euo pipefail
@@ -269,10 +270,55 @@ log "  $(wc -l < "$MODOUT/load") modules, $(cat "$MODOUT"/*.ko | wc -c) B"
 ZIMAGE=$KDIR/arch/arm/boot/zImage
 DTB=$DTS_DIR/imx6ull-livi-link.dtb
 [[ -f $ZIMAGE && -f $DTB ]] || { log "build did not produce zImage + DTB"; exit 4; }
-cat "$ZIMAGE" "$DTB" > "$KERNEL_IMG"
+MKIMAGE=$(command -v mkimage || true)
+[[ -x $MKIMAGE ]] || MKIMAGE=$(ls "${XDG_CACHE_HOME:-$HOME/.cache}"/livi/imx6ul-uboot/u-boot-*/tools/mkimage 2>/dev/null | head -1)
+[[ -x $MKIMAGE ]] || { log "no mkimage (run u-boot.sh first, or install u-boot-tools)"; exit 3; }
+
+log "wrap zImage + DTB into the kernel FIT our U-Boot boots with bootm"
+cp "$ZIMAGE" "$OUT/zImage"
+cp "$DTB" "$OUT/imx6ull-livi-link.dtb"
+cat > "$OUT/kernel.its" <<EOF
+/dts-v1/;
+/ {
+	description = "LIVI Link i.MX6ULL";
+	#address-cells = <1>;
+	images {
+		kernel {
+			data = /incbin/("zImage");
+			type = "kernel";
+			arch = "arm";
+			os = "linux";
+			compression = "none";
+			load = <0x81000000>;
+			entry = <0x81000000>;
+			hash { algo = "crc32"; };
+		};
+		fdt {
+			data = /incbin/("imx6ull-livi-link.dtb");
+			type = "flat_dt";
+			arch = "arm";
+			compression = "none";
+			load = <0x83000000>;
+			hash { algo = "crc32"; };
+		};
+	};
+	configurations {
+		default = "conf";
+		conf { kernel = "kernel"; fdt = "fdt"; };
+	};
+};
+EOF
+PATH="$KDIR/scripts/dtc:$PATH" "$MKIMAGE" -f "$OUT/kernel.its" "$KERNEL_IMG" >/dev/null
 SIZE=$(stat -c%s "$KERNEL_IMG")
-log "zImage $(stat -c%s "$ZIMAGE") B + DTB $(stat -c%s "$DTB") B = $SIZE B of $KERNEL_MAX B U-Boot reads"
-(( SIZE <= KERNEL_MAX )) || { log "image is $((SIZE - KERNEL_MAX)) B too large for the vendor U-Boot"; exit 6; }
-log "done: $KERNEL_IMG"
+BOOT_PART=$((0x340000))
+log "kernel FIT: zImage $(stat -c%s "$ZIMAGE") B + DTB $(stat -c%s "$DTB") B -> $SIZE B of $BOOT_PART B boot partition"
+(( SIZE <= BOOT_PART )) || { log "FIT is $((SIZE - BOOT_PART)) B too large for the boot partition"; exit 6; }
+
+TRANSITION=$OUT/$NAME-transition.zimg
+cat "$ZIMAGE" "$DTB" > "$TRANSITION"
+TSIZE=$(stat -c%s "$TRANSITION")
+log "transition zImage (vendor-bootable, new-layout DTB): $TSIZE B of $KERNEL_MAX B vendor window"
+(( TSIZE <= KERNEL_MAX )) || { log "transition image is $((TSIZE - KERNEL_MAX)) B too large for the vendor window"; exit 6; }
+log "done: $KERNEL_IMG + $TRANSITION"
 
 LIVID_FEATURES=imx6ul build_livid

@@ -141,12 +141,8 @@ fn web_caps(args: &[String]) -> livi_web::WebCaps {
             false,
             livi_web::Flash {
                 mtd: vec![
-                    livi_web::MtdSlot {
-                        stage: Some(imx6ul::stage_kernel),
-                        before_write: Some(imx6ul::erase_env),
-                        ..slot(2, "mtdblock2", b"", 0x34_0000)
-                    },
-                    slot(3, "mtdblock3", b"hsqs", 0xc6_0000),
+                    slot(3, "mtdblock3", &[0xd0, 0x0d, 0xfe, 0xed], 0x34_0000),
+                    slot(4, "mtdblock4", b"hsqs", 0xbe_0000),
                 ],
                 ..Default::default()
             },

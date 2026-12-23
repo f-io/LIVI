@@ -7,8 +7,8 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use imx6ul_uboot::{
-    ENV_BLOCK, ERASE, Fuses, KERNEL, Layout, UPDATE_BLOCK, flashing_block, kernel_partition,
-    layout, read_env_auto, refit_env,
+    ENV_BLOCK, ERASE, Fuses, KERNEL, Layout, UBOOT_FLASH_SIZE, UPDATE_BLOCK, exploit_block,
+    flashing_block, kernel_partition, layout, read_env_auto, refit_env, select_printf,
 };
 
 use super::Running;
@@ -35,8 +35,8 @@ pub struct Install {
 const TMP_IMAGE: &str = "/tmp/livi-kernel.img";
 const TMP_ROOTFS: &str = "/tmp/livi-rootfs.img";
 
-const TYPE_KERNEL: u8 = 2;
-const TYPE_ROOTFS: u8 = 3;
+const TYPE_KERNEL: u8 = 3;
+const TYPE_ROOTFS: u8 = 4;
 
 pub struct Bundle {
     pub kernel: Option<Vec<u8>>,
@@ -306,7 +306,7 @@ pub fn install(sh: &Shell, plan: &Install, progress: &dyn Fn(&str)) -> Result<()
     }
     super::wait_for_dongle(sh, progress)?;
 
-    let (uboot, env, _) = locate(&mtd::partitions(sh)?)?;
+    let (uboot, env) = uboot_env_only(&mtd::partitions(sh)?)?;
     if env_block(sh, &uboot, &env, progress)?
         .iter()
         .all(|&b| b == 0xff)
@@ -314,6 +314,413 @@ pub fn install(sh: &Shell, plan: &Install, progress: &dyn Fn(&str)) -> Result<()
         return Err("the dongle is back but U-Boot did not write a new environment".into());
     }
     progress("U-Boot wrote the environment block again, conversion done");
+    Ok(())
+}
+
+pub struct Chainload {
+    pub uboot: Partition,
+    env: EnvAt,
+    pub kernel: Partition,
+    pub bin: Vec<u8>,
+    pub exploit: Vec<u8>,
+    uboot_image: Vec<u8>,
+}
+
+pub fn prepare_chainload(
+    sh: &Shell,
+    uboot_bin: &[u8],
+    progress: &dyn Fn(&str),
+) -> Result<Chainload, String> {
+    let soc = sh.sh("cat /sys/devices/soc0/soc_id 2>/dev/null")?;
+    if !matches!(soc.trim(), "i.MX6UL" | "i.MX6ULL" | "i.MX6ULZ") {
+        return Err(format!("not an i.MX6UL/ULL/ULZ: {:?}", soc.trim()));
+    }
+    let (uboot, env, kernel) = locate(&mtd::partitions(sh)?)?;
+    let erase = sh.sh(&format!(
+        "cat /sys/class/mtd/{}/erasesize",
+        sysfs_name(&kernel)
+    ))?;
+    if erase.trim() != ERASE.to_string() {
+        return Err(format!("erase size is {}, not {ERASE}", erase.trim()));
+    }
+    if uboot_bin.len() > kernel.bytes as usize {
+        return Err(format!(
+            "u-boot is {} bytes, larger than the {} kernel partition",
+            uboot_bin.len(),
+            kernel.bytes
+        ));
+    }
+    let fuses = read_fuses(sh)?;
+    let uboot_image = mtd::pull(sh, &uboot, progress)?;
+    let printf = select_printf(&uboot_image)?;
+    let exploit = exploit_block(
+        fuses,
+        uboot_bin.len(),
+        &uboot_image[UPDATE_BLOCK..UPDATE_BLOCK + ERASE],
+        printf,
+    )?;
+    let mut bin = uboot_bin.to_vec();
+    bin.resize(bin.len().div_ceil(ERASE) * ERASE, 0xff);
+    Ok(Chainload {
+        uboot,
+        env,
+        kernel,
+        bin,
+        exploit,
+        uboot_image,
+    })
+}
+
+pub fn install_chainload(
+    sh: &Shell,
+    plan: &Chainload,
+    progress: &dyn Fn(&str),
+) -> Result<(), String> {
+    let tools = sh.sh(
+        "for t in flashcp flash_erase flash_eraseall; do command -v $t >/dev/null && echo $t; done",
+    )?;
+    let has = |t: &str| tools.split_whitespace().any(|w| w == t);
+    if !has("flashcp") {
+        return Err("no flashcp on the device".into());
+    }
+    let erase_all = |dev: &str| {
+        if has("flash_erase") {
+            Ok(format!("flash_erase {dev} 0 0 >/dev/null"))
+        } else if has("flash_eraseall") {
+            Ok(format!("flash_eraseall -q {dev}"))
+        } else {
+            Err("neither flash_erase nor flash_eraseall on the device".to_string())
+        }
+    };
+
+    sh.push(&plan.bin, TMP_IMAGE, PUSH_PORT, &md5_hex(&plan.bin))?;
+    let dev = &plan.kernel.device;
+    sh.run(
+        &format!("flashcp {TMP_IMAGE} {dev} && sync"),
+        Duration::from_secs(300),
+    )?;
+    let there = sh.run(
+        &format!(
+            "dd if={dev} bs={ERASE} count={} 2>/dev/null | sha256sum",
+            plan.bin.len() / ERASE
+        ),
+        Duration::from_secs(240),
+    )?;
+    sh.sh(&format!("rm -f {TMP_IMAGE}"))?;
+    if there.split_whitespace().next() != Some(sha256_hex(&plan.bin).as_str()) {
+        return Err(format!(
+            "{dev} does not read back as written, do not reboot"
+        ));
+    }
+    progress(&format!(
+        "wrote our U-Boot to {dev} ({} bytes)",
+        plan.bin.len()
+    ));
+
+    let mut full = plan.uboot_image.clone();
+    full[UPDATE_BLOCK..UPDATE_BLOCK + ERASE].copy_from_slice(&plan.exploit);
+    if full.len() >= ENV_BLOCK + ERASE {
+        full[ENV_BLOCK..ENV_BLOCK + ERASE].fill(0xff);
+    }
+    sh.push(&full, TMP_IMAGE, PUSH_PORT, &md5_hex(&full))?;
+    let udev = &plan.uboot.device;
+    sh.run(
+        &format!("flashcp {TMP_IMAGE} {udev} && sync"),
+        Duration::from_secs(120),
+    )?;
+    sh.sh(&format!("rm -f {TMP_IMAGE}"))?;
+    let after = mtd::pull(sh, &plan.uboot, progress)?;
+    if after[..UPDATE_BLOCK] != plan.uboot_image[..UPDATE_BLOCK] {
+        return Err("U-Boot code changed, do not reboot".into());
+    }
+    if after != full {
+        return Err("the uboot partition did not read back as written, do not reboot".into());
+    }
+    progress("wrote the chainload environment, U-Boot code preserved");
+
+    if let EnvAt::Own(p) = &plan.env {
+        sh.run(
+            &format!("{} && sync", erase_all(&p.device)?),
+            Duration::from_secs(60),
+        )?;
+        if mtd::pull(sh, p, progress)?.iter().any(|&b| b != 0xff) {
+            return Err("the env partition did not clear".into());
+        }
+        progress("cleared the env partition");
+    }
+
+    progress(
+        "rebooting, the vendor U-Boot now chainloads our U-Boot, watch for the fastboot gadget 0x1fc9:0x0152",
+    );
+    sh.sh("(sleep 1; sync; reboot; sleep 5; reboot -f) >/dev/null 2>&1 &")?;
+    Ok(())
+}
+
+pub struct OwnBoot {
+    pub uboot: Partition,
+    pub env: Partition,
+    pub ubootmod: Partition,
+    pub boot: Partition,
+    pub rootfs: Partition,
+    pub uboot_bin: Vec<u8>,
+    pub kernel: Vec<u8>,
+    pub rootfs_img: Vec<u8>,
+    pub exploit: Vec<u8>,
+    pub uboot_image: Vec<u8>,
+}
+
+const FIT_MAGIC: [u8; 4] = [0xd0, 0x0d, 0xfe, 0xed];
+
+pub fn prepare_own_boot(
+    sh: &Shell,
+    uboot_bin: &[u8],
+    kernel: &[u8],
+    rootfs_img: &[u8],
+    progress: &dyn Fn(&str),
+) -> Result<OwnBoot, String> {
+    let soc = sh.sh("cat /sys/devices/soc0/soc_id 2>/dev/null")?;
+    if !matches!(soc.trim(), "i.MX6UL" | "i.MX6ULL" | "i.MX6ULZ") {
+        return Err(format!("not an i.MX6UL/ULL/ULZ: {:?}", soc.trim()));
+    }
+    if super::running(sh)? != Running::Rescue {
+        return Err(
+            "own-boot overwrites the kernel and the rootfs, so the dongle has to run from the \
+             rescue initramfs in RAM; stage the new-layout kernel first with `kernel <zImage> --write`"
+                .into(),
+        );
+    }
+    let parts = mtd::partitions(sh)?;
+    let find = |name: &str| {
+        parts
+            .iter()
+            .find(|p| p.name == name)
+            .cloned()
+            .ok_or_else(|| {
+                format!(
+                    "no {name} partition in /proc/mtd; the running kernel does not carry the \
+                     own-boot layout, rebuild it and stage it with `kernel <zImage> --write`"
+                )
+            })
+    };
+    let uboot = find("uboot")?;
+    let env = find("env")?;
+    let ubootmod = find("ubootmod")?;
+    let boot = find("boot")?;
+    let rootfs = find("rootfs")?;
+
+    if uboot_bin.is_empty() || uboot_bin.len() as u64 > ubootmod.bytes {
+        return Err(format!(
+            "u-boot is {} bytes, the ubootmod partition holds {}",
+            uboot_bin.len(),
+            ubootmod.bytes
+        ));
+    }
+    if uboot_bin.len() > UBOOT_FLASH_SIZE as usize {
+        return Err(format!(
+            "u-boot is {} bytes, larger than the {:#x} window the exploit reads from 0x40000",
+            uboot_bin.len(),
+            UBOOT_FLASH_SIZE
+        ));
+    }
+    if kernel.len() < 4 || kernel[..4] != FIT_MAGIC {
+        return Err("the kernel is not a FIT image".into());
+    }
+    if kernel.len() as u64 > boot.bytes {
+        return Err(format!(
+            "the kernel is {} bytes, the boot partition holds {}",
+            kernel.len(),
+            boot.bytes
+        ));
+    }
+    if !rootfs_img.starts_with(b"hsqs") {
+        return Err("the rootfs image is not a squashfs".into());
+    }
+    if rootfs_img.len() as u64 > rootfs.bytes {
+        return Err(format!(
+            "the rootfs is {} bytes, the rootfs partition holds {}",
+            rootfs_img.len(),
+            rootfs.bytes
+        ));
+    }
+    if !rootfs_img.len().is_multiple_of(4096) {
+        return Err(format!(
+            "the rootfs is {} bytes, not a whole number of 4 KiB blocks",
+            rootfs_img.len()
+        ));
+    }
+
+    let fuses = read_fuses(sh)?;
+    let uboot_image = mtd::pull(sh, &uboot, progress)?;
+    let printf = select_printf(&uboot_image)?;
+    let block = uboot_image
+        .get(UPDATE_BLOCK..UPDATE_BLOCK + ERASE)
+        .ok_or("the uboot partition ends before its update block")?;
+    let exploit = exploit_block(fuses, uboot_bin.len(), block, printf)?;
+
+    Ok(OwnBoot {
+        uboot,
+        env,
+        ubootmod,
+        boot,
+        rootfs,
+        uboot_bin: uboot_bin.to_vec(),
+        kernel: kernel.to_vec(),
+        rootfs_img: rootfs_img.to_vec(),
+        exploit,
+        uboot_image,
+    })
+}
+
+pub fn install_own_boot(
+    sh: &Shell,
+    plan: &OwnBoot,
+    backup_root: &Path,
+    progress: &dyn Fn(&str),
+) -> Result<(), String> {
+    if sh.sh("command -v flashcp")?.trim().is_empty() {
+        return Err("no flashcp on the device".into());
+    }
+
+    let backup = mtd::backup(sh, backup_root, progress)?;
+    progress(&format!("full backup saved in {}", crate::tilde(&backup)));
+
+    flash_verified(sh, &plan.ubootmod, &plan.uboot_bin, progress)?;
+    flash_verified(sh, &plan.boot, &plan.kernel, progress)?;
+    flash_verified(sh, &plan.rootfs, &plan.rootfs_img, progress)?;
+
+    let mut full = plan.uboot_image.clone();
+    full[UPDATE_BLOCK..UPDATE_BLOCK + ERASE].copy_from_slice(&plan.exploit);
+    sh.push(&full, TMP_IMAGE, PUSH_PORT, &md5_hex(&full))?;
+    sh.run(
+        &format!("flashcp {TMP_IMAGE} {} && sync", plan.uboot.device),
+        Duration::from_secs(120),
+    )?;
+    sh.sh(&format!("rm -f {TMP_IMAGE}"))?;
+    let after = mtd::pull(sh, &plan.uboot, progress)?;
+    if after[..UPDATE_BLOCK] != plan.uboot_image[..UPDATE_BLOCK] {
+        return Err("vendor U-Boot code changed, do not reboot".into());
+    }
+    if after != full {
+        return Err("the uboot partition did not read back as written, do not reboot".into());
+    }
+    progress("wrote the chainload environment, vendor U-Boot code preserved");
+
+    let erase = if sh.sh("command -v flash_erase")?.trim().is_empty() {
+        format!("flash_eraseall -q {}", plan.env.device)
+    } else {
+        format!("flash_erase {} 0 0 >/dev/null", plan.env.device)
+    };
+    sh.run(&format!("{erase} && sync"), Duration::from_secs(60))?;
+    if mtd::pull(sh, &plan.env, progress)?
+        .iter()
+        .any(|&b| b != 0xff)
+    {
+        return Err("the env partition did not clear".into());
+    }
+    progress("cleared the vendor env partition");
+
+    progress(
+        "rebooting, the vendor U-Boot chainloads our U-Boot, which boots our kernel from the boot partition",
+    );
+    sh.sh("(sleep 1; sync; reboot; sleep 5; reboot -f) >/dev/null 2>&1 &")?;
+    Ok(())
+}
+
+fn flash_verified(
+    sh: &Shell,
+    part: &Partition,
+    image: &[u8],
+    progress: &dyn Fn(&str),
+) -> Result<(), String> {
+    sh.push(image, TMP_IMAGE, PUSH_PORT, &md5_hex(image))?;
+    sh.run(
+        &format!("flashcp {TMP_IMAGE} {} && sync", part.device),
+        Duration::from_secs(600),
+    )?;
+    sh.sh(&format!("rm -f {TMP_IMAGE}"))?;
+    let back = mtd::pull(sh, part, progress)?;
+    if back.len() < image.len() || back[..image.len()] != *image {
+        return Err(format!(
+            "{} ({}) does not read back as written, do not reboot",
+            part.device, part.name
+        ));
+    }
+    progress(&format!(
+        "wrote and verified {} ({}, {} bytes)",
+        part.device,
+        part.name,
+        image.len()
+    ));
+    Ok(())
+}
+
+pub fn restore_set(sh: &Shell, dir: &Path, progress: &dyn Fn(&str)) -> Result<(), String> {
+    let manifest = std::fs::read_to_string(dir.join("manifest.json"))
+        .map_err(|e| format!("{}: {e}", crate::tilde(&dir.join("manifest.json"))))?;
+    if sh.sh("command -v flashcp")?.trim().is_empty() {
+        return Err("no flashcp on the device".into());
+    }
+    let parts = mtd::partitions(sh)?;
+    let field = |line: &str, k: &str| -> Option<String> {
+        line.split(&format!("\"{k}\": \""))
+            .nth(1)?
+            .split('"')
+            .next()
+            .map(str::to_string)
+    };
+    for line in manifest.lines().filter(|l| l.contains("\"file\"")) {
+        let name = field(line, "name").ok_or("manifest entry without name")?;
+        let file = field(line, "file").ok_or("manifest entry without file")?;
+        let sha = field(line, "sha256").ok_or("manifest entry without sha256")?;
+        let bytes: u64 = line
+            .split("\"bytes\":")
+            .nth(1)
+            .and_then(|s| s.trim().split(|c: char| !c.is_ascii_digit()).next())
+            .and_then(|s| s.parse().ok())
+            .ok_or("manifest entry without bytes")?;
+        let part = parts
+            .iter()
+            .find(|p| p.name == name)
+            .ok_or_else(|| format!("no {name} partition on the dongle"))?;
+        if part.bytes != bytes {
+            return Err(format!(
+                "{name}: backup is {bytes} bytes, the dongle's partition {}",
+                part.bytes
+            ));
+        }
+        let data = std::fs::read(dir.join(&file)).map_err(|e| format!("{file}: {e}"))?;
+        if sha256_hex(&data) != sha {
+            return Err(format!("{file} does not match its manifest sha256"));
+        }
+        let before = sh.run(
+            &format!("sha256sum {}", part.device),
+            Duration::from_secs(240),
+        )?;
+        if before.split_whitespace().next() == Some(sha.as_str()) {
+            progress(&format!(
+                "{} ({name}) already matches, skipped",
+                part.device
+            ));
+            continue;
+        }
+        sh.push(&data, TMP_IMAGE, PUSH_PORT, &md5_hex(&data))?;
+        sh.run(
+            &format!("flashcp {TMP_IMAGE} {} && sync", part.device),
+            Duration::from_secs(600),
+        )?;
+        let after = sh.run(
+            &format!("sha256sum {}", part.device),
+            Duration::from_secs(240),
+        )?;
+        sh.sh(&format!("rm -f {TMP_IMAGE}"))?;
+        if after.split_whitespace().next() != Some(sha.as_str()) {
+            return Err(format!(
+                "{} does not read back as written, do not reboot",
+                part.device
+            ));
+        }
+        progress(&format!("wrote and verified {} ({name})", part.device));
+    }
     Ok(())
 }
 
@@ -346,6 +753,28 @@ fn locate(parts: &[Partition]) -> Result<(Partition, EnvAt, Partition), String> 
         "partitions are neither the vendor's (uboot 256K, kernel) nor ours (uboot 192K, env 64K, kernel)"
             .to_string()
     })
+}
+
+fn uboot_env_only(parts: &[Partition]) -> Result<(Partition, EnvAt), String> {
+    let at = parts
+        .iter()
+        .position(|p| p.name == "uboot")
+        .ok_or("no uboot partition in /proc/mtd")?;
+    let uboot = parts[at].clone();
+    match uboot.bytes as usize {
+        KERNEL => Ok((uboot, EnvAt::Uboot)),
+        ENV_BLOCK => {
+            let env = parts
+                .get(at + 1)
+                .filter(|p| p.name == "env" && p.bytes == ERASE as u64)
+                .cloned()
+                .ok_or("uboot partition is 0x30000 but no env partition follows it")?;
+            Ok((uboot, EnvAt::Own(env)))
+        }
+        other => Err(format!(
+            "uboot partition is {other:#x}, neither the vendor's 0x40000 nor our 0x30000"
+        )),
+    }
 }
 
 fn env_block(
@@ -393,12 +822,12 @@ mod tests {
     fn a_bundle_splits_into_kernel_and_rootfs() {
         let kernel = vec![0x5a; 0x40000];
         let rootfs = [b"hsqs".as_slice(), &[0u8; 60]].concat();
-        let bytes = crate::dongle::lfwb::pack(&[(2, &kernel), (3, &rootfs)]);
+        let bytes = crate::dongle::lfwb::pack(&[(3, &kernel), (4, &rootfs)]);
         let bundle = read_bundle(&bytes).unwrap();
         assert_eq!(bundle.kernel.as_deref(), Some(kernel.as_slice()));
         assert_eq!(bundle.rootfs.as_deref(), Some(rootfs.as_slice()));
 
-        assert!(read_bundle(&crate::dongle::lfwb::pack(&[(3, &kernel)])).is_err());
+        assert!(read_bundle(&crate::dongle::lfwb::pack(&[(4, &kernel)])).is_err());
         assert!(read_bundle(&crate::dongle::lfwb::pack(&[(1, &rootfs)])).is_err());
     }
 

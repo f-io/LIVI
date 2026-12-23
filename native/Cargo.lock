@@ -4807,7 +4807,6 @@ version = "11.0.0"
 dependencies = [
  "drm 0.15.0",
  "iap2-mfi",
- "imx6ul-uboot",
  "libc 1.0.0-alpha.5",
  "livi-base",
  "livi-link-ap",
