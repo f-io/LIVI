@@ -183,7 +183,6 @@
 			partition@0 {
 				label = "uboot";
 				reg = <0x0 0x30000>;
-				read-only;
 			};
 
 			/* Erasing it makes U-Boot convert the staged kernel on the next boot. */
