@@ -38,8 +38,9 @@ BUSYBOX=$USERSPACE/bin/busybox
 HOSTAPD=$USERSPACE/usr/sbin/hostapd
 LIVID=$OUT/livid
 ROOTFS_IMG=$OUT/$NAME-rootfs.bin
-ROOTFS_SIZE=$((0xc60000))  # "rootfs" partition in imx6ull.dts
-# The MTD index in imx6ull.dts: 2 = kernel (the provisioner stages it for the vendor U-Boot), 3 = rootfs.
+ROOTFS_SIZE=$((0xbe0000))  # "rootfs" partition in imx6ull.dts
+# The bundle type tags are the own-boot MTD indices the web updater writes to: 3 = the FIT kernel
+# (boot partition), 4 = rootfs.
 BUNDLE=$OUT/$NAME.lfwb
 BUNDLE_TARGET=imx6ul_$RADIO
 case $RADIO in
@@ -49,7 +50,7 @@ case $RADIO in
   rtl8822bs) BUNDLE_MODULES=0xb822 ;;
   bcm4354) BUNDLE_MODULES=0x4354 ;;
 esac
-BUNDLE_IMAGES=("2:$KERNEL_IMG" "3:$ROOTFS_IMG")
+BUNDLE_IMAGES=("3:$KERNEL_IMG" "4:$ROOTFS_IMG")
 
 # Firmware as "<path in linux-firmware or URL> <sha256> [<tag> [<path under /lib/firmware>]]", tag "-"
 # for none. The Wi-Fi driver is built into the kernel and loads its part from the initramfs, the

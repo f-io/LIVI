@@ -354,7 +354,10 @@ jobs:
           CROSS_COMPILE: arm-linux-gnueabihf-
         run: |
           set -euo pipefail
-          if [[ $TARGET == imx6ul_* ]]; then export RADIO=${TARGET#imx6ul_}; fi
+          if [[ $TARGET == imx6ul_* ]]; then
+            export RADIO=${TARGET#imx6ul_}
+            (unset TOP && bash "$BOARD_DIR/u-boot.sh")
+          fi
           mkdir -p "$TOP"
           bash scripts/firmware/build-userspace.sh "$BOARD_DIR"
           bash "$BOARD_DIR/build.sh"
@@ -366,6 +369,11 @@ jobs:
           cp "$BUNDLE" "assets/livi-link/${{ matrix.target }}/"
           source scripts/firmware/version.sh
           livi_firmware_json "assets/livi-link/${{ matrix.target }}/$(basename "$BUNDLE")"
+
+          if [[ $TARGET == imx6ul_iw416 ]]; then
+            cp "$TOP/out/livi-link-imx6ull-transition.zimg" "assets/livi-link/${{ matrix.target }}/transition.zimg"
+            cp "$HOME/.cache/livi/imx6ul-uboot/out/livi-link-imx6ull-uboot.bin" "assets/livi-link/${{ matrix.target }}/u-boot.bin"
+          fi
 
       - name: Install bootlin mipsel musl cross toolchain
         if: matrix.target == 'x1600_aic8800d80'
@@ -490,6 +498,15 @@ jobs:
         with:
           name: imx6ul_iw416
           path: assets/livi-link/imx6ul_iw416
+
+      - name: Stage the shared imx6ul own-boot assets
+        if: contains(needs.targets.outputs.any, 'imx6ul_iw416')
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/livi-link/imx6ul
+          cp assets/livi-link/imx6ul_iw416/transition.zimg assets/livi-link/imx6ul/
+          cp assets/livi-link/imx6ul_iw416/u-boot.bin assets/livi-link/imx6ul/
 
       - name: Download imx6ul_rtl8822cs artifact
         continue-on-error: true
@@ -657,6 +674,15 @@ jobs:
         with:
           name: imx6ul_iw416
           path: assets/livi-link/imx6ul_iw416
+
+      - name: Stage the shared imx6ul own-boot assets
+        if: contains(needs.targets.outputs.any, 'imx6ul_iw416')
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/livi-link/imx6ul
+          cp assets/livi-link/imx6ul_iw416/transition.zimg assets/livi-link/imx6ul/
+          cp assets/livi-link/imx6ul_iw416/u-boot.bin assets/livi-link/imx6ul/
 
       - name: Take the imx6ul_rtl8822cs firmware bundle from this run
         continue-on-error: true

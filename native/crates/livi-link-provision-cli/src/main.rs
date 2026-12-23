@@ -134,6 +134,82 @@ fn run_imx6ul(args: &[String]) -> Result<bool, String> {
             }
             _ => Err("usage: kernel <zImage> [--write]".to_string()),
         },
+        "own-uboot" => match &args[1..] {
+            [bin, rest @ ..] if rest.iter().all(|a| a == "--write") => {
+                let data = std::fs::read(bin).map_err(|e| format!("{bin}: {e}"))?;
+                if !sh.reachable() && link::status(&sh.host()).is_some() {
+                    println!("== switching the LIVI Link shell on");
+                    sh.livi_shell_on()?;
+                }
+                let plan = boot::prepare_chainload(&sh, &data, &report)?;
+                println!(
+                    "== our U-Boot {} bytes -> flash 0x40000 ({} after padding)",
+                    data.len(),
+                    plan.bin.len()
+                );
+                println!(
+                    "== chainload env -> 0x20000, clear 0x30000; vendor U-Boot jumps to 0x87800000"
+                );
+                if rest.is_empty() {
+                    println!("== dry run, add --write to write and reboot");
+                    return Ok(true);
+                }
+                boot::install_chainload(&sh, &plan, &report).map(|()| true)
+            }
+            _ => Err("usage: own-uboot <u-boot.bin> [--write]".to_string()),
+        },
+        "own-boot" => match &args[1..] {
+            [bin, rest @ ..] => {
+                let write = rest.iter().any(|a| a == "--write");
+                let extras: Vec<&String> =
+                    rest.iter().filter(|a| a.as_str() != "--write").collect();
+                if extras.iter().any(|a| a.starts_with("--")) || extras.len() > 1 {
+                    return Err("usage: own-boot <u-boot.bin> [lfwb] [--write]".to_string());
+                }
+                let uboot_bin = std::fs::read(bin).map_err(|e| format!("{bin}: {e}"))?;
+                if !sh.reachable() && link::status(&sh.host()).is_some() {
+                    println!("== switching the LIVI Link shell on");
+                    sh.livi_shell_on()?;
+                }
+                let bundle_bytes = match extras.first() {
+                    Some(p) => std::fs::read(p.as_str()).map_err(|e| format!("{p}: {e}"))?,
+                    None => imx6ul_bundle(&sh)?.to_vec(),
+                };
+                let bundle = boot::read_bundle(&bundle_bytes)?;
+                let (Some(kernel), Some(rootfs)) = (&bundle.kernel, &bundle.rootfs) else {
+                    return Err(
+                        "the bundle has to carry both the kernel and the rootfs".to_string()
+                    );
+                };
+                let plan = boot::prepare_own_boot(&sh, &uboot_bin, kernel, rootfs, &report)?;
+                println!(
+                    "== our U-Boot {} B -> ubootmod (0x40000), kernel {} B -> boot (0xc0000), rootfs {} B -> rootfs (0x400000)",
+                    uboot_bin.len(),
+                    kernel.len(),
+                    rootfs.len()
+                );
+                println!(
+                    "== chainload env -> vendor uboot 0x20000, clear env; vendor U-Boot jumps to 0x87800000, our U-Boot boots the kernel from 0xc0000"
+                );
+                if !write {
+                    println!("== dry run, add --write to write and reboot");
+                    return Ok(true);
+                }
+                boot::install_own_boot(&sh, &plan, &backup_dir(), &report).map(|()| true)
+            }
+            _ => Err("usage: own-boot <u-boot.bin> [lfwb] [--write]".to_string()),
+        },
+        "convert" => imx6ul_convert(&sh).map(|()| true),
+        "restore-set" => match args.get(1) {
+            Some(d) => {
+                if !sh.reachable() && link::status(&sh.host()).is_some() {
+                    println!("== switching the LIVI Link shell on");
+                    sh.livi_shell_on()?;
+                }
+                boot::restore_set(&sh, Path::new(d), &report).map(|()| true)
+            }
+            None => Err("usage: restore-set <backup dir>".to_string()),
+        },
         "flash" => match &args[1..] {
             [lfwb, rest @ ..] if rest.iter().all(|a| a == "--write") => {
                 let data = std::fs::read(lfwb).map_err(|e| format!("{lfwb}: {e}"))?;
@@ -404,9 +480,11 @@ fn menu() -> std::process::ExitCode {
                 ),
             },
             Detected::LiviLink { target, .. } => {
-                println!("  1  update LIVI Link");
                 if target.starts_with("imx6ul_") {
+                    println!("  1  convert LIVI Link to own-boot");
                     println!("  2  back to the vendor firmware (from backup)");
+                } else {
+                    println!("  1  update LIVI Link");
                 }
             }
             Detected::Imx6ul { .. } => {
@@ -664,15 +742,41 @@ fn imx6ul_bundle(sh: &Shell) -> Result<&'static [u8], String> {
     })
 }
 
+fn imx6ul_convert(sh: &Shell) -> Result<(), String> {
+    if !sh.reachable() && link::status(&sh.host()).is_some() {
+        sh.livi_shell_on()?;
+    }
+    let transition = imx6ul::transition()
+        .ok_or("no imx6ul transition kernel baked in, this is a local build without CI assets")?;
+    let uboot = imx6ul::uboot()
+        .ok_or("no imx6ul u-boot baked in, this is a local build without CI assets")?;
+    let bundle = imx6ul_bundle(sh)?;
+    println!(
+        "Updating your LIVI Link. This takes a few minutes and restarts the device a couple of times \
+         — keep it plugged in and do not switch it off."
+    );
+    let say = |line: &str| {
+        if line.contains("staging the own-boot kernel") {
+            println!("  Step 1 of 3: preparing the new system …");
+        } else if line.contains("writing our U-Boot and the FIT kernel") {
+            println!("  Step 2 of 3: writing the firmware …");
+        } else if line.contains("chainloads our U-Boot") {
+            println!("  Step 3 of 3: finishing up …");
+        }
+    };
+    imx6ul::convert(sh, transition, uboot, bundle, &backup_dir(), &say)?;
+    println!("Done — your LIVI Link is running the new firmware.");
+    Ok(())
+}
+
 fn update_livi_link() -> Result<(), String> {
     let host = pick_host();
     let before = link::status(&host).ok_or("the dongle does not answer as LIVI Link")?;
-    let bundle = if before.target.starts_with("imx6ul_") {
-        imx6ul_bundle(&Shell::new(&host))?
-    } else {
-        link::bundle(&before.target)
-            .ok_or_else(|| format!("this tool carries no firmware for {}", before.target))?
-    };
+    if before.target.starts_with("imx6ul_") {
+        return imx6ul_convert(&Shell::new(&host));
+    }
+    let bundle = link::bundle(&before.target)
+        .ok_or_else(|| format!("this tool carries no firmware for {}", before.target))?;
     println!(
         "== {} runs {} ({}), uploading {} bytes",
         before.model,
@@ -844,7 +948,7 @@ fn report(line: &str) {
 fn usage() -> &'static str {
     "usage: livi-link-provision [detect]
   dongle backup [dir]  full raw dump of every mtd partition, for hardware without a target yet
-  dongle arm imx6ul  provision [lfwb] | restore [backup dir] | flash <lfwb> [--write] | kernel <zImage> [--write] | backup [dir] | push <local> <remote> | sh 'CMD' | bootstrap | usbscan
+  dongle arm imx6ul  provision [lfwb] | restore [backup dir] | flash <lfwb> [--write] | kernel <zImage> [--write] | own-uboot <u-boot.bin> [--write] | own-boot <u-boot.bin> [lfwb] [--write] | convert | restore-set <backup dir> | backup [dir] | push <local> <remote> | sh 'CMD' | bootstrap | usbscan
   dongle arm ax520   info | install-shell | verify-hw | selftest [N] | backup [dir] | flash <lfwb> | provision [lfwb]
   dongle riscv v821b info | install-shell | verify-hw | selftest [N] | backup [dir] | flash <lfwb> | provision [lfwb] | ramboot [lfwb] | usbflash [lfwb]
   dongle mips x1600  info | usbboot | ramboot <tpl> <kernel.fit> <uboot-proper> | flash [bundle.lfwb] | write <mtd> <image>"
