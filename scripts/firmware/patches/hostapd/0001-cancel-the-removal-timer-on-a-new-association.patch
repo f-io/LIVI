@@ -1,0 +1,20 @@
+Subject: [PATCH] AP: cancel the removal timer on a new association
+
+A deauthentication arms ap_handle_timer to remove the station 5 seconds
+later. With a driver that has its own inactivity timer, a station that
+associates again in between keeps that timer. When it fires, hostapd asks
+the driver for the station, mwifiex does not know it in AP mode, and the
+station is disassociated in the middle of its new connection. The timer now
+ends with the new association.
+---
+--- a/src/ap/hostapd.c
++++ b/src/ap/hostapd.c
+@@ -4302,6 +4302,8 @@
+ 		eloop_cancel_timeout(ap_handle_timer, hapd, sta);
+ 		eloop_register_timeout(hapd->conf->ap_max_inactivity, 0,
+ 				       ap_handle_timer, hapd, sta);
++	} else {
++		eloop_cancel_timeout(ap_handle_timer, hapd, sta);
+ 	}
+ 
+ #ifdef CONFIG_MACSEC

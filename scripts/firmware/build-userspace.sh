@@ -71,7 +71,8 @@ command -v "${US_CROSS}gcc" >/dev/null || {
 MUSL_PREFIX=$STAGE/musl-$US_ARCH
 LIBNL_PREFIX=$STAGE/libnl3
 HOSTAPD_CONFIG=$(sha256sum "$COMMON/hostapd-build.config" | cut -c1-12)
-PINS="$US_LINK musl-$MUSL_VER busybox-$BUSYBOX_VER libnl-$LIBNL_VER hostapd-$HOSTAPD_VER-$HOSTAPD_CONFIG"
+HOSTAPD_PATCHES=$(cat "$COMMON"/patches/hostapd/*.patch | sha256sum | cut -c1-12)
+PINS="$US_LINK musl-$MUSL_VER busybox-$BUSYBOX_VER libnl-$LIBNL_VER hostapd-$HOSTAPD_VER-$HOSTAPD_CONFIG-$HOSTAPD_PATCHES"
 if [[ "$(cat "$BUILD/pins" 2>/dev/null)" != "$PINS" ]]; then
   rm -rf "$MUSL_PREFIX" "$LIBNL_PREFIX" "$USERSPACE/rescue" \
     "$USERSPACE/bin/busybox" "$USERSPACE/usr/sbin/hostapd" \
@@ -189,6 +190,7 @@ if [[ ! -x "$USERSPACE/usr/sbin/hostapd" ]]; then
   fetch "$HOSTAPD_URL" "$SRC/hostapd-${HOSTAPD_VER}.tar.gz" "$HOSTAPD_SHA"
   rm -rf "$HA_SRC"
   tar -xzf "$SRC/hostapd-${HOSTAPD_VER}.tar.gz" -C "$SRC"
+  apply_patches "$COMMON/patches/hostapd" "$HA_SRC"
   log "build hostapd ${HOSTAPD_VER}"
   (
     cd "$HA_SRC/hostapd"
