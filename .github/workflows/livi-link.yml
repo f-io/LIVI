@@ -755,6 +755,8 @@ jobs:
           set -euo pipefail
           LIVI_VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
           export LIVI_VERSION
+          LIVI_BUILD="$(git rev-parse HEAD | cut -c1-7)"
+          export LIVI_BUILD
           mkdir -p out
           for b in $BUILDS; do
             name="${b%%:*}"

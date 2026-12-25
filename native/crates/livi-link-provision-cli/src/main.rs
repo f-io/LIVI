@@ -373,6 +373,8 @@ const VERSION: &str = match option_env!("LIVI_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
+const BUILD: Option<&str> = option_env!("LIVI_BUILD");
+
 enum Found {
     StockCpc,
     Net(livi_link_provision::detect::Detected),
@@ -449,7 +451,10 @@ fn menu() -> std::process::ExitCode {
         };
         let wifi_only = link_usb == Some(bootstrap::LinkOnUsb::NoNcm);
         let link_ncm = link_usb == Some(bootstrap::LinkOnUsb::Ncm);
-        println!("\nLIVI Link provisioning tool v{VERSION}");
+        match BUILD {
+            Some(build) => println!("\nLIVI Link provisioning tool v{VERSION} ({build})"),
+            None => println!("\nLIVI Link provisioning tool v{VERSION}"),
+        }
         if let Some(state) = &fel {
             match state {
                 Ok(()) => println!("Detected: V821B dongle in USB boot (FEL)"),
