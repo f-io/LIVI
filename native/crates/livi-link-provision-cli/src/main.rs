@@ -226,12 +226,15 @@ fn run_imx6ul(args: &[String]) -> Result<bool, String> {
                     );
                     println!("== the dongle runs: {:?}", imx6ul::running(&sh)?);
                     if let Some(kernel) = &bundle.kernel {
-                        boot::prepare(&sh, kernel, &backup_dir(), &report)?;
+                        boot::check_fit(kernel)?;
                     }
+                    boot::check_uboot(&sh, &report)?;
                     println!("== dry run, add --write to install");
                     return Ok(true);
                 }
-                imx6ul::install(&sh, &data, &backup_dir(), &report).map(|()| true)
+                let (transition, uboot) = imx6ul_own_boot()?;
+                imx6ul::install(&sh, transition, uboot, &data, &backup_dir(), &report)
+                    .map(|()| true)
             }
             _ => Err("usage: flash <lfwb> [--write]".to_string()),
         },
@@ -592,7 +595,8 @@ fn imx6ul_provision(lfwb: Option<&Path>) -> Result<(), String> {
         Some(bundle) => bundle,
         None => imx6ul_bundle(&sh)?.to_vec(),
     };
-    imx6ul::install(&sh, &bundle, &backup_dir(), &report)?;
+    let (transition, uboot) = imx6ul_own_boot()?;
+    imx6ul::install(&sh, transition, uboot, &bundle, &backup_dir(), &report)?;
     let now = wait_for_livi_link(&host)?;
     println!(
         "\n== done, the dongle runs LIVI Link {} ({}) and is safe to unplug",
@@ -742,14 +746,19 @@ fn imx6ul_bundle(sh: &Shell) -> Result<&'static [u8], String> {
     })
 }
 
-fn imx6ul_convert(sh: &Shell) -> Result<(), String> {
-    if !sh.reachable() && link::status(&sh.host()).is_some() {
-        sh.livi_shell_on()?;
-    }
+fn imx6ul_own_boot() -> Result<(&'static [u8], &'static [u8]), String> {
     let transition = imx6ul::transition()
         .ok_or("no imx6ul transition kernel baked in, this is a local build without CI assets")?;
     let uboot = imx6ul::uboot()
         .ok_or("no imx6ul u-boot baked in, this is a local build without CI assets")?;
+    Ok((transition, uboot))
+}
+
+fn imx6ul_convert(sh: &Shell) -> Result<(), String> {
+    if !sh.reachable() && link::status(&sh.host()).is_some() {
+        sh.livi_shell_on()?;
+    }
+    let (transition, uboot) = imx6ul_own_boot()?;
     let bundle = imx6ul_bundle(sh)?;
     println!(
         "Updating your LIVI Link. This takes a few minutes and restarts the device a couple of times \
@@ -764,7 +773,7 @@ fn imx6ul_convert(sh: &Shell) -> Result<(), String> {
             println!("  Step 3 of 3: finishing up …");
         }
     };
-    imx6ul::convert(sh, transition, uboot, bundle, &backup_dir(), &say)?;
+    imx6ul::install(sh, transition, uboot, bundle, &backup_dir(), &say)?;
     println!("Done — your LIVI Link is running the new firmware.");
     Ok(())
 }

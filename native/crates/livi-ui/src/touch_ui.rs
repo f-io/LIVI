@@ -33,7 +33,7 @@ fn picture(ui: &AppWindow, x: f64, y: f64) -> Option<(f64, f64)> {
     let ph = wh.min(ww * sh / sw);
     let (lx, ly) = (x - (ww - pw) / 2.0, y - (wh - ph) / 2.0);
     (pw > 0.0 && ph > 0.0 && (0.0..=pw).contains(&lx) && (0.0..=ph).contains(&ly))
-        .then(|| (lx / pw, ly / ph))
+        .then_some((lx / pw, ly / ph))
 }
 
 fn send(client: &Client, points: Vec<Point>) {

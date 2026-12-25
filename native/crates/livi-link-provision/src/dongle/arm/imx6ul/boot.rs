@@ -33,7 +33,6 @@ pub struct Install {
 }
 
 const TMP_IMAGE: &str = "/tmp/livi-kernel.img";
-const TMP_ROOTFS: &str = "/tmp/livi-rootfs.img";
 
 const TYPE_KERNEL: u8 = 3;
 const TYPE_ROOTFS: u8 = 4;
@@ -57,81 +56,6 @@ pub fn read_bundle(bytes: &[u8]) -> Result<Bundle, String> {
         }
     }
     Ok(bundle)
-}
-
-pub fn write_rootfs(
-    sh: &Shell,
-    image: &[u8],
-    backup: &Path,
-    progress: &dyn Fn(&str),
-) -> Result<(), String> {
-    let parts = mtd::partitions(sh)?;
-    let part = parts
-        .iter()
-        .find(|p| p.name == "rootfs")
-        .ok_or("no rootfs partition in /proc/mtd")?;
-    if image.len() as u64 > part.bytes {
-        return Err(format!(
-            "rootfs image is {} bytes, the partition {}",
-            image.len(),
-            part.bytes
-        ));
-    }
-    if !image.len().is_multiple_of(4096) {
-        return Err(format!(
-            "rootfs image is {} bytes, not a whole number of 4 KiB blocks",
-            image.len()
-        ));
-    }
-    match super::running(sh)? {
-        Running::Vendor => {
-            return Err(
-                "the vendor system runs from the rootfs partition, install our kernel first".into(),
-            );
-        }
-        Running::Livi => {
-            return Err(
-                "LIVI Link runs from the rootfs partition, update it through its web page".into(),
-            );
-        }
-        Running::Rescue => {}
-    }
-    if sh.sh("command -v flashcp")?.trim().is_empty() {
-        return Err("no flashcp on the device".into());
-    }
-
-    let current = mtd::pull(sh, part, progress)?;
-    std::fs::create_dir_all(backup).map_err(|e| format!("{}: {e}", crate::tilde(backup)))?;
-    let path = backup.join("rootfs.img");
-    std::fs::write(&path, current).map_err(|e| format!("{}: {e}", crate::tilde(&path)))?;
-    progress(&format!("saved rootfs to {}", crate::tilde(&path)));
-
-    let dev = &part.device;
-    sh.push(image, TMP_ROOTFS, PUSH_PORT, &md5_hex(image))?;
-    sh.run(
-        &format!("flashcp {TMP_ROOTFS} {dev} && sync"),
-        Duration::from_secs(600),
-    )?;
-    let there = sh.run(
-        &format!(
-            "dd if={dev} bs=4096 count={} 2>/dev/null | sha256sum",
-            image.len() / 4096
-        ),
-        Duration::from_secs(240),
-    )?;
-    sh.sh(&format!("rm -f {TMP_ROOTFS}"))?;
-    if there.split_whitespace().next() != Some(sha256_hex(image).as_str()) {
-        return Err(format!(
-            "{dev} does not read back as written, do not reboot"
-        ));
-    }
-    progress(&format!("wrote and verified {dev}"));
-
-    if let Some(state) = parts.iter().find(|p| p.name == "bootstate") {
-        sh.sh(&format!("flash_eraseall -q {}", state.device))?;
-        progress("cleared the bootstate mark");
-    }
-    Ok(())
 }
 
 pub fn prepare(
@@ -471,6 +395,18 @@ pub struct OwnBoot {
 
 const FIT_MAGIC: [u8; 4] = [0xd0, 0x0d, 0xfe, 0xed];
 
+pub fn check_fit(kernel: &[u8]) -> Result<(), String> {
+    if !kernel.starts_with(&FIT_MAGIC) {
+        return Err("the kernel is not a FIT image".into());
+    }
+    Ok(())
+}
+
+pub fn check_uboot(sh: &Shell, progress: &dyn Fn(&str)) -> Result<(), String> {
+    let (uboot, _) = uboot_env_only(&mtd::partitions(sh)?)?;
+    select_printf(&mtd::pull(sh, &uboot, progress)?).map(|_| ())
+}
+
 pub fn prepare_own_boot(
     sh: &Shell,
     uboot_bin: &[u8],
@@ -522,9 +458,7 @@ pub fn prepare_own_boot(
             UBOOT_FLASH_SIZE
         ));
     }
-    if kernel.len() < 4 || kernel[..4] != FIT_MAGIC {
-        return Err("the kernel is not a FIT image".into());
-    }
+    check_fit(kernel)?;
     if kernel.len() as u64 > boot.bytes {
         return Err(format!(
             "the kernel is {} bytes, the boot partition holds {}",
@@ -587,6 +521,10 @@ pub fn install_own_boot(
     flash_verified(sh, &plan.ubootmod, &plan.uboot_bin, progress)?;
     flash_verified(sh, &plan.boot, &plan.kernel, progress)?;
     flash_verified(sh, &plan.rootfs, &plan.rootfs_img, progress)?;
+    if let Some(state) = mtd::partitions(sh)?.iter().find(|p| p.name == "bootstate") {
+        sh.sh(&format!("flash_eraseall -q {}", state.device))?;
+        progress("cleared the bootstate mark");
+    }
 
     let mut full = plan.uboot_image.clone();
     full[UPDATE_BLOCK..UPDATE_BLOCK + ERASE].copy_from_slice(&plan.exploit);

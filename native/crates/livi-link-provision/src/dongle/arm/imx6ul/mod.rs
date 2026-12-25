@@ -93,44 +93,6 @@ fn running_from(mounts: &str) -> Running {
 
 pub fn install(
     sh: &Shell,
-    bundle: &[u8],
-    backup_root: &Path,
-    progress: &dyn Fn(&str),
-) -> Result<(), String> {
-    let bundle = boot::read_bundle(bundle)?;
-    let (Some(kernel), Some(rootfs)) = (&bundle.kernel, &bundle.rootfs) else {
-        return Err("the bundle has to carry both the kernel and the rootfs".into());
-    };
-    match running(sh)? {
-        Running::Livi => {
-            to_rescue(sh, progress)?;
-            let plan = boot::prepare(sh, kernel, backup_root, progress)?;
-            boot::write_rootfs(sh, rootfs, &plan.backup, progress)?;
-            boot::install(sh, &plan, progress)
-        }
-        Running::Vendor => {
-            let dir = mtd::backup(sh, backup_root, progress)?;
-            progress(&format!("vendor firmware saved in {}", crate::tilde(&dir)));
-            let plan = boot::prepare(sh, kernel, backup_root, progress)?;
-            boot::install(sh, &plan, progress)?;
-            if running(sh)? != Running::Rescue {
-                return Err(
-                    "our kernel is in, but the dongle did not come up in the rescue system".into(),
-                );
-            }
-            boot::write_rootfs(sh, rootfs, &plan.backup, progress)?;
-            reboot(sh, progress)
-        }
-        Running::Rescue => {
-            let plan = boot::prepare(sh, kernel, backup_root, progress)?;
-            boot::write_rootfs(sh, rootfs, &plan.backup, progress)?;
-            boot::install(sh, &plan, progress)
-        }
-    }
-}
-
-pub fn convert(
-    sh: &Shell,
     transition: &[u8],
     uboot: &[u8],
     bundle: &[u8],
@@ -141,6 +103,12 @@ pub fn convert(
     let (Some(fit), Some(rootfs)) = (&parsed.kernel, &parsed.rootfs) else {
         return Err("the bundle has to carry both the kernel and the rootfs".into());
     };
+    boot::check_fit(fit)?;
+    boot::check_uboot(sh, progress)?;
+    if running(sh)? == Running::Vendor {
+        let dir = mtd::backup(sh, backup_root, progress)?;
+        progress(&format!("vendor firmware saved in {}", crate::tilde(&dir)));
+    }
     let new_layout_rescue = |sh: &Shell| {
         running(sh) == Ok(Running::Rescue)
             && mtd::partitions(sh)
@@ -200,12 +168,6 @@ fn to_rescue(sh: &Shell, progress: &dyn Fn(&str)) -> Result<(), String> {
             "the dongle came back as {other:?}, not in its rescue system"
         )),
     }
-}
-
-fn reboot(sh: &Shell, progress: &dyn Fn(&str)) -> Result<(), String> {
-    progress("rebooting into LIVI Link");
-    sh.sh("(sleep 1; sync; reboot; sleep 5; reboot -f) >/dev/null 2>&1 &")?;
-    Ok(())
 }
 
 fn wait_for_dongle(sh: &Shell, progress: &dyn Fn(&str)) -> Result<(), String> {

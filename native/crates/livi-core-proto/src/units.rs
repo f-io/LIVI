@@ -114,7 +114,7 @@ pub fn convert(value: f64, from: &str, to: &str) -> Option<f64> {
     }
     let (from, to) = (unit_of(from)?, unit_of(to)?);
     (from.quantity == to.quantity)
-        .then(|| (value * from.scale + from.offset - to.offset) / to.scale)
+        .then_some((value * from.scale + from.offset - to.offset) / to.scale)
 }
 
 #[cfg(test)]
