@@ -1,7 +1,7 @@
 {
-  "version": "11.0.0",
-  "build": "57911d5",
+  "version": "11.0.1",
+  "build": "1d633fe",
   "file": "livi-link-imx6ull.lfwb",
-  "size": 4724696,
-  "sha256": "e8d1893c224319121e85939d839583fe909df407c30ecf6d1f4addd0eb49ba2b"
+  "size": 4724160,
+  "sha256": "5f59b6f15c82d0482c8c970572cecfa6d51f5e4c072011d708b523db65b8c1ac"
 }
