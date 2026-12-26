@@ -127,7 +127,7 @@ livi_pick_channel() {
 # livi_fetch_appimage <dest> [source]
 # source is an optional local path or http(s) URL, otherwise the picked channel.
 livi_fetch_appimage() {
-  local dest="$1" src="${2:-}" arch url sha tmp
+  local dest="$1" src="${2:-}" arch json url sha tmp
   mkdir -p "$(dirname "$dest")"
   tmp="$dest.download"
 
@@ -145,10 +145,12 @@ livi_fetch_appimage() {
   else
     arch="$(livi_asset_arch)" || return 1
     echo "→ Fetching the latest $LIVI_CHANNEL build for $arch"
-    read -r url sha < <(curl -fsSL "$LIVI_RELEASE_API" | awk -F'"' -v want="linux-${arch}.AppImage" '
+    json="$(curl -fsSL --retry 3 --connect-timeout 10 "$LIVI_RELEASE_API")" && [ -n "$json" ] \
+      || { echo "Error: GitHub API request failed" >&2; return 1; }
+    read -r url sha < <(awk -F'"' -v want="linux-${arch}.AppImage" '
       /"digest":/ { d = $4 }
       /"browser_download_url":/ && index($4, want) { sub(/^sha256:/, "", d); print $4, d; exit }
-    ') || true
+    ' <<< "$json") || true
     if [ -z "${url:-}" ]; then
       echo "Error: no ${arch} AppImage in the latest $LIVI_CHANNEL build" >&2
       return 1
