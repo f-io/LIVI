@@ -24,14 +24,14 @@ const MARKER: &[u8; 4] = b"sgub";
 pub const TEXT_BASE: u32 = 0x8780_0000;
 pub const UBOOT_FLASH_SIZE: u32 = 0x8_0000;
 
-const UBOOT_REVISIONS: &[(u32, u32)] = &[(0xa5d2_7e59, 0x87fc_90e8), (0x26b2_a736, 0x87fc_90e8)];
+const KEY_BLOCK_END: usize = 0x918;
+
+const UBOOT_REVISIONS: &[(u32, u32)] = &[(0xcb9c_537e, 0x87fc_90e8)];
 
 fn uboot_crc(uboot: &[u8]) -> Option<u32> {
-    let region = uboot.get(0x400..UPDATE_BLOCK)?;
-    let mut buf = vec![0u8; UPDATE_BLOCK];
-    buf[0x400..UPDATE_BLOCK].copy_from_slice(region);
+    let region = uboot.get(KEY_BLOCK_END..UPDATE_BLOCK)?;
     let mut crc = flate2::Crc::new();
-    crc.update(&buf);
+    crc.update(region);
     Some(crc.sum())
 }
 
@@ -825,5 +825,32 @@ mod tests {
             diff[0] + KERNEL,
             diff[diff.len() - 1] + KERNEL
         );
+    }
+
+    #[test]
+    fn the_gate_hashes_the_code_and_ignores_the_per_unit_key_block() {
+        let mut uboot = vec![0u8; ENV_BLOCK];
+        for (i, b) in uboot[KEY_BLOCK_END..UPDATE_BLOCK].iter_mut().enumerate() {
+            *b = (i * 31 + 7) as u8;
+        }
+        let crc = uboot_crc(&uboot).unwrap();
+
+        let mut other_unit = uboot.clone();
+        other_unit[0x87c..0x917].iter_mut().for_each(|b| *b ^= 0xa5);
+        assert_eq!(uboot_crc(&other_unit).unwrap(), crc);
+
+        let mut other_build = uboot.clone();
+        other_build[0x1000] ^= 1;
+        assert_ne!(uboot_crc(&other_build).unwrap(), crc);
+
+        assert!(select_printf(&uboot).is_err());
+        assert!(select_printf(&uboot[..KEY_BLOCK_END]).is_err());
+    }
+
+    #[test]
+    #[ignore]
+    fn the_real_uboot_selects_the_known_printf() {
+        let mtd0 = std::fs::read(std::env::var("LIVI_IMX6UL_MTD0").unwrap()).unwrap();
+        assert_eq!(select_printf(&mtd0).unwrap(), 0x87fc_90e8);
     }
 }
