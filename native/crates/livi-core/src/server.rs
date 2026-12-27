@@ -580,7 +580,8 @@ impl Core {
             }
             Action::AnswerPairing { id, accept } => {
                 self.hub.update(|s| crate::pairing::close(s, id));
-                tokio::spawn(crate::pairing::answer(self.shared.clone(), id, accept));
+                let answer = if accept { "yes" } else { "no" };
+                tokio::spawn(crate::pairing::answer(self.shared.clone(), id, answer));
                 Ok(())
             }
             Action::AnswerRestart { accept } => {

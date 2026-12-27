@@ -29,7 +29,7 @@ pub async fn run(shared: Shared, hub: Arc<Hub>) {
                 let ours = pairs(&hub.watch().borrow().system.bluetooth, &mac);
                 if !ours && !hub.config().pairing_enabled {
                     println!("[pairing] {mac} asks to pair, pairing is off, declined");
-                    tokio::spawn(answer(shared.clone(), id, false));
+                    tokio::spawn(answer(shared.clone(), id, "off"));
                     continue;
                 }
                 hub.update(|s| {
@@ -56,8 +56,8 @@ pub async fn run(shared: Shared, hub: Arc<Hub>) {
     }
 }
 
-pub async fn answer(shared: Shared, id: u32, accept: bool) {
-    let line = format!("pairing-answer {id} {}", if accept { "yes" } else { "no" });
+pub async fn answer(shared: Shared, id: u32, answer: &'static str) {
+    let line = format!("pairing-answer {id} {answer}");
     if let Err(e) = shared.request(line, ANSWER_SEND).await {
         eprintln!("[pairing] answer to {id} not sent: {e}");
     }

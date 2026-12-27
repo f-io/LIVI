@@ -91,12 +91,19 @@ async fn handle(
             }
         }
         "pairing-answer" => match arg.split_once(' ') {
-            Some((id, answer @ ("yes" | "no"))) => match id.parse::<u32>() {
-                Ok(id) if deps.pairing.answer(id, answer == "yes") => ok_json(),
+            Some((id, answer @ ("yes" | "no" | "off"))) => match id.parse::<u32>() {
+                Ok(id)
+                    if match answer {
+                        "no" => deps.pairing.decline(id),
+                        _ => deps.pairing.answer(id, answer == "yes"),
+                    } =>
+                {
+                    ok_json()
+                }
                 Ok(id) => err_json(&format!("no pairing {id} waits for an answer")),
                 Err(_) => err_json(&format!("{id} is no pairing id")),
             },
-            _ => err_json("pairing-answer needs <id> yes|no"),
+            _ => err_json("pairing-answer needs <id> yes|no|off"),
         },
         "pairing-pin" => {
             if deps.pairing.enter(arg) {
