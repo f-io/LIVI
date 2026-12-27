@@ -3371,15 +3371,15 @@ dependencies = [
 
 [[package]]
 name = "iap2-csm"
-version = "11.0.1"
+version = "11.1.0"
 
 [[package]]
 name = "iap2-link"
-version = "11.0.1"
+version = "11.1.0"
 
 [[package]]
 name = "iap2-mfi"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "base64 0.23.1",
  "libc 1.0.0-alpha.5",
@@ -3391,7 +3391,7 @@ dependencies = [
 
 [[package]]
 name = "iap2-usbmux"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
  "livi-base",
@@ -3406,7 +3406,7 @@ dependencies = [
 
 [[package]]
 name = "iap2-wired"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "base64 0.23.1",
  "iap2-usbmux",
@@ -3708,7 +3708,7 @@ checksum = "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f"
 
 [[package]]
 name = "imx6ul-uboot"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "aes 0.9.4",
  "flate2",
@@ -4192,7 +4192,7 @@ checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
 name = "livi-aa"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-aa-proto",
  "livi-cfg",
@@ -4211,7 +4211,7 @@ dependencies = [
 
 [[package]]
 name = "livi-aa-proto"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "prost",
  "prost-build",
@@ -4220,7 +4220,7 @@ dependencies = [
 
 [[package]]
 name = "livi-aa-stack"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-aa-proto",
  "livi-base",
@@ -4235,7 +4235,7 @@ dependencies = [
 
 [[package]]
 name = "livi-aaudio"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "gstreamer",
  "gstreamer-audio",
@@ -4245,7 +4245,7 @@ dependencies = [
 
 [[package]]
 name = "livi-android"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "jni 0.22.5",
  "libc 1.0.0-alpha.5",
@@ -4268,7 +4268,7 @@ dependencies = [
 
 [[package]]
 name = "livi-audio"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "gstreamer",
  "gstreamer-app",
@@ -4283,7 +4283,7 @@ dependencies = [
 
 [[package]]
 name = "livi-base"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
  "rustix 1.1.7",
@@ -4291,7 +4291,7 @@ dependencies = [
 
 [[package]]
 name = "livi-bt-host"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-base",
  "livi-net",
@@ -4301,11 +4301,11 @@ dependencies = [
 
 [[package]]
 name = "livi-cfg"
-version = "11.0.1"
+version = "11.1.0"
 
 [[package]]
 name = "livi-compositor"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "ab_glyph",
  "calloop-wayland-source 0.4.2",
@@ -4322,7 +4322,7 @@ dependencies = [
 
 [[package]]
 name = "livi-core"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -4372,7 +4372,7 @@ dependencies = [
 
 [[package]]
 name = "livi-core-client"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
  "livi-core-proto",
@@ -4381,7 +4381,7 @@ dependencies = [
 
 [[package]]
 name = "livi-core-proto"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "base64 0.23.1",
  "livi-base",
@@ -4392,7 +4392,7 @@ dependencies = [
 
 [[package]]
 name = "livi-cp"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "base64 0.23.1",
  "foreign-types 0.3.2",
@@ -4421,7 +4421,7 @@ dependencies = [
 
 [[package]]
 name = "livi-crypto"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "aes 0.9.4",
  "aws-lc-rs",
@@ -4430,21 +4430,21 @@ dependencies = [
 
 [[package]]
 name = "livi-dab"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "rustfft",
 ]
 
 [[package]]
 name = "livi-fm"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-dab",
 ]
 
 [[package]]
 name = "livi-helper"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "iap2-link",
  "iap2-mfi",
@@ -4467,7 +4467,7 @@ dependencies = [
 
 [[package]]
 name = "livi-helper-stack"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "base64 0.23.1",
  "iap2-csm",
@@ -4489,7 +4489,7 @@ dependencies = [
 
 [[package]]
 name = "livi-helperd"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
  "livi-core-proto",
@@ -4504,21 +4504,21 @@ dependencies = [
 
 [[package]]
 name = "livi-hfp"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
 ]
 
 [[package]]
 name = "livi-i18n"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "livi-ios"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -4546,7 +4546,7 @@ dependencies = [
 
 [[package]]
 name = "livi-kuksa"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-core-proto",
  "prost",
@@ -4562,7 +4562,7 @@ dependencies = [
 
 [[package]]
 name = "livi-link-ap"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-base",
  "livi-link-hci",
@@ -4571,7 +4571,7 @@ dependencies = [
 
 [[package]]
 name = "livi-link-hci"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
  "livi-base",
@@ -4580,7 +4580,7 @@ dependencies = [
 
 [[package]]
 name = "livi-link-host"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "iap2-usbmux",
  "libc 1.0.0-alpha.5",
@@ -4598,7 +4598,7 @@ dependencies = [
 
 [[package]]
 name = "livi-link-provision"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "backhand",
  "imx6ul-uboot",
@@ -4613,7 +4613,7 @@ dependencies = [
 
 [[package]]
 name = "livi-link-provision-cli"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-link-host",
  "livi-link-provision",
@@ -4624,7 +4624,7 @@ dependencies = [
 
 [[package]]
 name = "livi-mdns"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
  "livi-netstack",
@@ -4633,7 +4633,7 @@ dependencies = [
 
 [[package]]
 name = "livi-media"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-base",
  "livi-core-proto",
@@ -4643,7 +4643,7 @@ dependencies = [
 
 [[package]]
 name = "livi-net"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
  "livi-base",
@@ -4652,7 +4652,7 @@ dependencies = [
 
 [[package]]
 name = "livi-netstack"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
  "smoltcp",
@@ -4662,7 +4662,7 @@ dependencies = [
 
 [[package]]
 name = "livi-os"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-core",
  "livi-helperd",
@@ -4673,7 +4673,7 @@ dependencies = [
 
 [[package]]
 name = "livi-output"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "glib",
  "glib-unix",
@@ -4692,14 +4692,14 @@ dependencies = [
 
 [[package]]
 name = "livi-output-proto"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-base",
 ]
 
 [[package]]
 name = "livi-raon"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "nusb 0.2.10",
  "nusb 0.2.9",
@@ -4707,7 +4707,7 @@ dependencies = [
 
 [[package]]
 name = "livi-rtlsdr"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "nusb 0.2.10",
  "nusb 0.2.9",
@@ -4715,7 +4715,7 @@ dependencies = [
 
 [[package]]
 name = "livi-screen-stream"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "glib",
  "glib-unix",
@@ -4726,7 +4726,7 @@ dependencies = [
 
 [[package]]
 name = "livi-session-io"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "futures-util",
  "livi-base",
@@ -4741,7 +4741,7 @@ dependencies = [
 
 [[package]]
 name = "livi-ui"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "base64 0.23.1",
  "fontique",
@@ -4765,7 +4765,7 @@ dependencies = [
 
 [[package]]
 name = "livi-ui-model"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-base",
  "livi-core-proto",
@@ -4775,14 +4775,14 @@ dependencies = [
 
 [[package]]
 name = "livi-video"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "livi-output-proto",
 ]
 
 [[package]]
 name = "livi-video-player"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "drm 0.15.0",
  "gstreamer",
@@ -4797,7 +4797,7 @@ dependencies = [
 
 [[package]]
 name = "livi-video-view"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "cc",
  "livi-cfg",
@@ -4808,7 +4808,7 @@ dependencies = [
 
 [[package]]
 name = "livi-web"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
  "livi-base",
@@ -4819,7 +4819,7 @@ dependencies = [
 
 [[package]]
 name = "livi-wifi"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "libc 1.0.0-alpha.5",
  "thiserror 2.0.24",
@@ -4827,7 +4827,7 @@ dependencies = [
 
 [[package]]
 name = "livid"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "drm 0.15.0",
  "iap2-mfi",
@@ -9920,7 +9920,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "11.0.1"
+version = "11.1.0"
 dependencies = [
  "serde_json",
 ]
