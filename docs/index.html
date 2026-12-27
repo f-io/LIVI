@@ -211,9 +211,9 @@
 
       <h2>Features</h2>
       <ul>
-        <li><strong>Apple CarPlay Ultra</strong> (wired &amp; wireless) on Linux, Android and Mac</li>
-        <li><strong>Android Auto</strong> (wired &amp; wireless) on Linux, Android and Mac, wireless on Mac requires a LIVI Link</li>
-        <li><strong>AirPlay 2</strong> audio streaming and Screen Mirroring on Linux, Android and Mac</li>
+        <li><strong>Apple CarPlay Ultra</strong> (wired &amp; wireless) on Linux, Android, Mac and iOS</li>
+        <li><strong>Android Auto</strong> (wired &amp; wireless) on Linux, Android, Mac and iOS</li>
+        <li><strong>AirPlay 2</strong> audio streaming and Screen Mirroring on Linux, Android, Mac and iOS</li>
         <li><strong>Vehicle API</strong>: <a href="https://github.com/f-io/LIVI/blob/main/API.md">COVESA VSS 6.1 over VISS 3.3</a> via WebSocket and HTTPS, with JWT tokens</li>
         <li><strong>Eclipse KUKSA</strong> broker support</li>
         <li><strong>Multi-session</strong> with live switching between connected phones</li>
@@ -244,6 +244,7 @@
         <li>Car maker themes*</li>
       </ul>
       <p>* CarPlay Ultra only</p>
+      <p>On Mac and iOS, wireless CarPlay and Android Auto require a LIVI Link. Wired Android Auto on iOS requires a LIVI Link with a second USB port for the phone.</p>
 
       <h2>Wireless</h2>
       <p>Wireless sessions do not need a router. LIVI brings up its own Wi-Fi access point and the phone joins that, with Bluetooth carrying the pairing and the handover. Wireless CarPlay and wireless Android Auto are enabled separately, and a phone that has been paired before is picked up again on its own.</p>
@@ -271,14 +272,14 @@
       <p>LIVI has a parametric EQ to tune the sound to the car.</p>
       <p>Add as many filters as needed: bell, low shelf and high shelf with 6 or 12 dB/oct, and notch, each with its own frequency, gain and Q. A high pass and a low pass come on top, as Butterworth, Linkwitz-Riley or Bessel with 6 to 48 dB/oct. An overall gain and a separate delay for the left and right channel complete the set, so the stereo image can be centred on the driver.</p>
       <p>The resulting curve is drawn live while editing, with every filter marked by its number at its frequency.</p>
-      <p>EQs are saved as named sets. The active one applies to every audio stream LIVI plays, and can be switched from the settings or through the <a href="https://github.com/f-io/LIVI/blob/main/API.md">API</a> with <code>Vehicle.Cabin.Infotainment.Media.EqProfile</code>. Without an active EQ the stage is skipped.</p>
+      <p>EQs are saved as named sets. The active one applies to every audio stream LIVI plays, and can be switched from the settings or through the API with <code>Vehicle.Cabin.Infotainment.Media.EqProfile</code>. Without an active EQ the stage is skipped.</p>
       <p style="text-align: center;">
         <img src="media/eq.png" alt="EQ settings" width="42%" align="top" />
         <img src="media/eq_filters.png" alt="EQ filters" width="42%" align="top" />
       </p>
 
       <h2>Dashboard</h2>
-      <p>The Dashboard is LIVI's own instrument cluster: speed, rpm, gear, range, warning lights, turn-by-turn and ETA, over the navigation map or on its own. Switch layouts with a swipe, the page dots or the Cluster Layout key. The values come from the car as <a href="https://github.com/f-io/LIVI/blob/main/API.md">VSS signals</a>.</p>
+      <p>The Dashboard is LIVI's own instrument cluster: speed, rpm, gear, range, warning lights, turn-by-turn and ETA, over the navigation map or on its own. Switch layouts with a swipe, the page dots or the Cluster Layout key. The values come from the car as VSS signals.</p>
       <p style="text-align: center;">
         <img src="media/dash.png" alt="Dashboard" width="84%" />
       </p>
@@ -332,9 +333,8 @@
       </p>
 
       <p>
-        Apple CarPlay and Android Auto are supported natively. Native CarPlay (wired &amp; wireless) runs on
-        Linux, Android and Mac and requires MFi authentication (see below), from a coprocessor on the board,
-        a <a href="https://github.com/f-io/LIVI/blob/main/LIVI-LINK.md">LIVI Link</a> or certificate import. Android Auto (wired &amp; wireless) is native on Linux, Android and Mac, wireless on Mac requires a LIVI Link.
+        CarPlay requires MFi authentication (see below), from a coprocessor on the board, a LIVI Link or
+        certificate import.
       </p>
 
       <h2>Installation</h2>
@@ -356,13 +356,13 @@ chmod +x install.sh
       <h2>How it works</h2>
       <p>
         LIVI implements the CarPlay and Android Auto accessory side natively, wired and wireless, on Linux,
-        Android and macOS. Wireless sessions run over LIVI's own Wi-Fi access point with Bluetooth pairing, wired
+        Android, macOS and iOS. Wireless sessions run over LIVI's own Wi-Fi access point with Bluetooth pairing, wired
         sessions run directly over the USB cable. Video is decoded on the platform's hardware decoder and
         stays on the GPU end to end through the zero-copy GStreamer pipeline.
       </p>
       <p>
         Native CarPlay authenticates against the phone via MFi (see below). Android
-        Auto needs no extra hardware.
+        Auto needs no MFi authentication.
       </p>
 
       <h2>MFi Authentication</h2>

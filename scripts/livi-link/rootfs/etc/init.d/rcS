@@ -46,6 +46,11 @@ if [ -n "$MFI_I2C" ]; then
     ) &
 fi
 
+if [ -e /usr/bin/livi-usbd ]; then
+    /usr/bin/livi-usbd >/tmp/livi/usbd.log 2>&1 &
+    echo "[livi] usbd pid=$! :5003"
+fi
+
 # The ways in are up: clear the mark the initramfs set for this boot, the next one takes this rootfs again.
 for n in /sys/class/mtd/mtd[0-9]*; do
     [ "$(cat $n/name 2>/dev/null)" = bootstate ] && flash_eraseall -q /dev/mtd${n##*mtd} \

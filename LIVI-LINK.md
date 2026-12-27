@@ -1,14 +1,16 @@
 # LIVI Link
 
 A CarPlay dongle, reflashed into a network accessory for LIVI's native CarPlay and Android Auto
-stacks. It is supported on Linux and macOS, and can provide:
+stacks. It is supported on Linux, Android, macOS and iOS, and can provide:
 
 - **MFi authentication** over the network
 - **A Wi-Fi access point**
-- **Bluetooth** as a vhci on Linux and to LIVI's own Bluetooth stack on macOS
+- **Bluetooth** as a vhci on Linux and to LIVI's own Bluetooth stack on Android, macOS and iOS
 
 Each one is enabled separately in the settings. While the dongle is not selected in the settings,
 LIVI turns its access point temporarily off to keep interference low.
+
+The second USB port of `imx6ul` dongles takes a phone for wired CarPlay and Android Auto.
 
 ## Firmware
 

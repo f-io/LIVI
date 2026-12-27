@@ -395,6 +395,15 @@ impl<M: Media> Manager<M> {
             .map(|(udid, _)| udid.clone())
     }
 
+    fn cable_of(&self, s: &Session) -> Option<String> {
+        let udid = self.cable_udid(&s.local_ip)?;
+        let mac = norm_mac(&s.bt_mac);
+        if mac.is_empty() || !self.wired.values().any(|u| *u == udid) {
+            return Some(udid);
+        }
+        self.wired.get(&mac).cloned()
+    }
+
     fn is_wired(&self, id: SessionId) -> bool {
         let Some(s) = self.sessions.get(&id) else {
             return false;
@@ -402,7 +411,7 @@ impl<M: Media> Manager<M> {
         if s.local_ip.is_empty() {
             !s.usb_udid.is_empty()
         } else {
-            self.cable_udid(&s.local_ip).is_some()
+            self.cable_of(s).is_some()
         }
     }
 
@@ -852,7 +861,7 @@ impl<M: Media> Manager<M> {
                     .iter()
                     .filter(|(_, s)| {
                         s.matches(&ids)
-                            || self.cable_udid(&s.local_ip).as_deref() == Some(udid.as_str())
+                            || self.cable_of(s).as_deref() == Some(udid.as_str())
                             || self.wired.get(&norm_mac(&s.bt_mac)) == Some(&udid)
                     })
                     .map(|(id, _)| *id)
@@ -1515,6 +1524,45 @@ mod tests {
         rig.handle.send(CpCmd::DropSessions);
         assert_eq!(rig.event().await, CpEvent::Disconnected { id: meta });
         rig.helper.saw("drop-iap2").await;
+    }
+
+    #[tokio::test]
+    async fn a_wireless_phone_on_the_address_of_the_cable_stays_wireless() {
+        let mut rig = Rig::new().await;
+        rig.helper
+            .push(serde_json::json!({ "type": "device", "src": "carkit", "btMac": "GG:HH", "usbUdid": "u3" }))
+            .await;
+        rig.helper
+            .push(serde_json::json!({ "type": "wired-start", "usbUdid": "u3", "ip": "::ffff:127.0.0.1", "phoneId": "GG:HH" }))
+            .await;
+        rig.until(|e| matches!(e, CpEvent::HelperPresence(_))).await;
+        let mut ids = Vec::new();
+        for (bt, wifi, wired) in [("GG:HH", "", true), ("AA:BB", "33:44", false)] {
+            let (mut phone, id) = rig.phone(bt, wifi).await;
+            rig.screen(&mut phone).await;
+            assert_eq!(
+                rig.until(|e| matches!(e, CpEvent::Connected { .. })).await,
+                CpEvent::Connected {
+                    id,
+                    wired,
+                    controller_id: None
+                }
+            );
+            ids.push((id, phone));
+        }
+        rig.helper
+            .push(serde_json::json!({ "type": "device-gone", "src": "carkit", "usbUdid": "u3" }))
+            .await;
+        rig.helper
+            .push(serde_json::json!({ "type": "wifi", "mac": "33:44", "event": "left" }))
+            .await;
+        for (id, _) in ids {
+            assert_eq!(
+                rig.until(|e| matches!(e, CpEvent::Disconnected { .. }))
+                    .await,
+                CpEvent::Disconnected { id }
+            );
+        }
     }
 
     #[tokio::test]

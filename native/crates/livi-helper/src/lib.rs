@@ -9,6 +9,7 @@ pub mod bt_dongle;
 pub mod dongle;
 pub mod in_process;
 pub mod link;
+mod link_phone;
 pub mod mfi;
 #[cfg(feature = "uart-module")]
 pub mod uart_module;

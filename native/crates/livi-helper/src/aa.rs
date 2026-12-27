@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use livi_aa::dongle;
 #[cfg(usb_host)]
 use livi_aa::usb::Control;
 use livi_aa::wpp;
@@ -149,7 +150,12 @@ pub async fn watch_dongle(
 }
 
 #[cfg_attr(not(usb_host), allow(unused_variables))]
-pub fn serve(sockets: &HelperSockets, sco_sink: ScoSink, usb: bool) -> (Broadcaster, WiredPhones) {
+pub fn serve(
+    sockets: &HelperSockets,
+    sco_sink: ScoSink,
+    over_link: dongle::Control,
+    usb: bool,
+) -> (Broadcaster, WiredPhones) {
     let events = Broadcaster::default();
     let wired = WiredPhones::default();
     #[cfg(usb_host)]
@@ -164,10 +170,10 @@ pub fn serve(sockets: &HelperSockets, sco_sink: ScoSink, usb: bool) -> (Broadcas
         #[cfg(usb_host)]
         restart_usb: Box::new({
             let control = control.clone();
-            move |serial| control.restart(serial)
+            move |serial| control.restart(serial) + over_link.restart(serial)
         }),
         #[cfg(not(usb_host))]
-        restart_usb: Box::new(|_| 0),
+        restart_usb: Box::new(move |serial| over_link.restart(serial)),
     };
     let path = sockets.android_auto.clone();
     tokio::spawn(async move {

@@ -1,6 +1,7 @@
 # i.MX6ULL with the Wi-Fi/Bluetooth module RADIO names.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BOARD=imx6ul
+LIVID_APPLETS=livi-usbd
 RADIO=${RADIO:-iw416}
 case $RADIO in
   iw416 | 88w8987 | rtl8822cs | rtl8822bs | bcm4354) ;;

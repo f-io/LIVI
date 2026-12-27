@@ -130,6 +130,10 @@ pub fn iface_facing(peer: &str) -> Option<String> {
     facing(peer).map(|(name, _)| name)
 }
 
+pub fn iface_of(own: std::net::IpAddr) -> Option<String> {
+    first_ipv4(|_, addr| own.to_canonical() == addr).map(|(name, _)| name)
+}
+
 pub fn ipv4_of(iface: &str) -> Option<std::net::Ipv4Addr> {
     first_ipv4(|name, _| name == iface).map(|(_, addr)| addr)
 }

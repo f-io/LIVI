@@ -4195,13 +4195,12 @@ name = "livi-aa"
 version = "11.1.0"
 dependencies = [
  "livi-aa-proto",
+ "livi-aoap",
  "livi-cfg",
  "livi-netstack",
  "livi-output-proto",
  "livi-session-io",
  "livi-wifi",
- "nusb 0.2.10",
- "nusb 0.2.9",
  "prost",
  "rustls",
  "serde_json",
@@ -4263,6 +4262,17 @@ dependencies = [
  "livi-video-view",
  "livi-wifi",
  "slint",
+ "tokio",
+]
+
+[[package]]
+name = "livi-aoap"
+version = "11.1.0"
+dependencies = [
+ "livi-cfg",
+ "livi-session-io",
+ "nusb 0.2.10",
+ "nusb 0.2.9",
  "tokio",
 ]
 
@@ -4831,14 +4841,18 @@ version = "11.1.0"
 dependencies = [
  "drm 0.15.0",
  "iap2-mfi",
+ "iap2-usbmux",
  "libc 1.0.0-alpha.5",
+ "livi-aoap",
  "livi-base",
  "livi-link-ap",
  "livi-link-hci",
  "livi-mdns",
  "livi-net",
+ "livi-session-io",
  "livi-web",
  "png",
+ "tokio",
 ]
 
 [[package]]

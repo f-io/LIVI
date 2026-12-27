@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use nusb::hotplug::HotplugEvent;
-use nusb::{DeviceId, DeviceInfo};
+pub use nusb::{DeviceId, DeviceInfo};
 
 const WATCH_RETRY: Duration = Duration::from_secs(5);
 #[cfg(target_os = "linux")]

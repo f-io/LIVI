@@ -2,12 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-#[cfg(target_os = "android")]
-extern crate nusb_android as nusb;
-
 pub mod av;
 pub mod cert;
 pub mod consts;
+pub mod dongle;
 pub mod frame;
 pub mod server;
 pub mod session;

@@ -8,7 +8,7 @@ mod android;
 mod linux;
 
 #[cfg(target_os = "linux")]
-pub use linux::{drop_name_bound_profiles, kernel_ncm};
+pub use linux::{drop_name_bound_profiles, kernel_ncm, ncm_iface};
 
 use std::net::Ipv6Addr;
 use std::num::NonZeroU8;

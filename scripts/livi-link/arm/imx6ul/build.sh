@@ -184,7 +184,18 @@ log "layer the LIVI i.MX6ULL config onto allnoconfig"
   --enable USB_MXS_PHY \
   --enable USB_CHIPIDEA \
   --enable USB_CHIPIDEA_UDC \
-  --disable USB_CHIPIDEA_HOST \
+  --enable USB \
+  --enable USB_EHCI_HCD \
+  --enable USB_CHIPIDEA_HOST \
+  --enable USB_NET_DRIVERS \
+  --enable USB_USBNET \
+  --enable USB_NET_CDC_NCM \
+  --disable USB_NET_AX8817X \
+  --disable USB_NET_AX88179_178A \
+  --disable USB_NET_NET1080 \
+  --disable USB_NET_CDC_SUBSET \
+  --disable USB_NET_ZAURUS \
+  --disable USB_RTL8153_ECM \
   --enable USB_GADGET \
   --enable USB_LIBCOMPOSITE \
   --enable USB_CONFIGFS \
@@ -221,7 +232,7 @@ log "layer the LIVI i.MX6ULL config onto allnoconfig"
 make ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
 
 # Everything the ways in hang on has to have survived olddefconfig, a dropped dependency is silent.
-for sym in SOC_IMX6UL ARM_APPENDED_DTB SERIAL_IMX USB_CHIPIDEA_UDC USB_CHIPIDEA_IMX USB_MXS_PHY USB_CONFIGFS_NCM \
+for sym in SOC_IMX6UL ARM_APPENDED_DTB SERIAL_IMX USB_CHIPIDEA_UDC USB_CHIPIDEA_HOST USB_CHIPIDEA_IMX USB_MXS_PHY USB_NET_CDC_NCM USB_CONFIGFS_NCM \
            MMC_SDHCI_ESDHC_IMX CFG80211 BRIDGE SPI_FSL_QUADSPI MTD_SPI_NOR NVMEM_IMX_OCOTP \
            LEDS_TRIGGER_HEARTBEAT IMX2_WDT MTD_BLOCK SQUASHFS SQUASHFS_XZ I2C_IMX I2C_CHARDEV \
            SERIAL_DEV_CTRL_TTYPORT BLK_DEV_WRITE_MOUNTED "${RADIO_BUILTIN[@]}"; do
@@ -314,6 +325,10 @@ BOOT_PART=$((0x340000))
 log "kernel FIT: zImage $(stat -c%s "$ZIMAGE") B + DTB $(stat -c%s "$DTB") B -> $SIZE B of $BOOT_PART B boot partition"
 (( SIZE <= BOOT_PART )) || { log "FIT is $((SIZE - BOOT_PART)) B too large for the boot partition"; exit 6; }
 
+log "rebuild zImage without the USB host for the transition image"
+./scripts/config --disable USB
+make ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
+make ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" -j"$JOBS" zImage
 TRANSITION=$OUT/$NAME-transition.zimg
 cat "$ZIMAGE" "$DTB" > "$TRANSITION"
 TSIZE=$(stat -c%s "$TRANSITION")
@@ -321,4 +336,4 @@ log "transition zImage (vendor-bootable, new-layout DTB): $TSIZE B of $KERNEL_MA
 (( TSIZE <= KERNEL_MAX )) || { log "transition image is $((TSIZE - KERNEL_MAX)) B too large for the vendor window"; exit 6; }
 log "done: $KERNEL_IMG + $TRANSITION"
 
-LIVID_FEATURES=imx6ul build_livid
+LIVID_FEATURES=imx6ul,usb-host build_livid

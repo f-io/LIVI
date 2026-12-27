@@ -33,6 +33,17 @@
 		startup-delay-us = <100000>;
 	};
 
+	reg_usbotg1_vbus: regulator-usbotg1-vbus {
+		compatible = "regulator-fixed";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_usbotg1_vbus>;
+		regulator-name = "usbotg1-vbus";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		gpio = <&gpio1 7 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+
 	leds {
 		compatible = "gpio-leds";
 		pinctrl-names = "default";
@@ -108,6 +119,12 @@
 		>;
 	};
 
+	pinctrl_usbotg1_vbus: usbotg1vbusgrp {
+		fsl,pins = <
+			MX6UL_PAD_GPIO1_IO07__GPIO1_IO07	0x10b0
+		>;
+	};
+
 	pinctrl_leds: ledsgrp {
 		fsl,pins = <
 			MX6UL_PAD_GPIO1_IO02__GPIO1_IO02	0x17059
@@ -147,6 +164,13 @@
 /* The port the host sees. OTG1 is a host port with its ID pin grounded. */
 &usbotg2 {
 	dr_mode = "peripheral";
+	disable-over-current;
+	status = "okay";
+};
+
+&usbotg1 {
+	dr_mode = "host";
+	vbus-supply = <&reg_usbotg1_vbus>;
 	disable-over-current;
 	status = "okay";
 };

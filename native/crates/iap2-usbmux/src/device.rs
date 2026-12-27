@@ -6,9 +6,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::Error;
-use crate::backend::{ensure_carplay_config, restore_default_config};
+use crate::backend::{ensure_carplay_config, open_stream, restore_default_config};
 use crate::mux::MuxHost;
 use crate::short;
+use tokio::io::{AsyncRead, AsyncWrite};
 
 pub fn socket_path(serial: &str) -> String {
     format!("/tmp/livi-usbmux-{}.sock", short(serial))
@@ -24,7 +25,14 @@ impl MuxDevice {
     pub async fn start(serial: &str) -> Result<Self, Error> {
         let owned = serial.to_string();
         tokio::task::spawn_blocking(move || ensure_carplay_config(&owned)).await??;
-        let host = MuxHost::open(serial).await?;
+        Self::over(serial, open_stream(serial).await?).await
+    }
+
+    pub async fn over<S>(serial: &str, stream: S) -> Result<Self, Error>
+    where
+        S: AsyncRead + AsyncWrite + Send + 'static,
+    {
+        let host = MuxHost::over(stream).await?;
         Ok(Self {
             serial: serial.to_string(),
             socket_path: socket_path(serial),

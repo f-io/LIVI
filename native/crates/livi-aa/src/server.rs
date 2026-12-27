@@ -63,7 +63,7 @@ pub async fn run(
     }
 }
 
-fn tune(tcp: &Stream) -> std::io::Result<()> {
+pub fn tune(tcp: &Stream) -> std::io::Result<()> {
     tcp.set_nodelay(true)?;
     tcp.set_tcp_keepalive(
         &TcpKeepalive::new()

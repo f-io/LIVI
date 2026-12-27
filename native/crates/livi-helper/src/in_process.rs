@@ -199,7 +199,15 @@ fn serve(start: HelperStart, host: Host) -> Held {
     let (bluez, bluez_later) = watch::channel(None);
     let bluez = Arc::new(bluez);
     let sco_sink = livi_helper_stack::sco::ScoSink::default();
-    let (aa_events, wired_phones) = crate::aa::serve(&host.sockets, sco_sink.clone(), true);
+    let over_link = livi_aa::dongle::Control::default();
+    let (aa_events, wired_phones) =
+        crate::aa::serve(&host.sockets, sco_sink.clone(), over_link.clone(), true);
+    let on_link = crate::link_phone::AndroidAuto {
+        control: over_link,
+        sessions: host.sockets.sessions.clone(),
+        events: aa_events.clone(),
+    };
+    let link_phones = link.clone();
     #[cfg_attr(not(target_os = "android"), allow(unused_variables))]
     let (carplay, android_auto) = (
         start.settings.wireless_carplay,
@@ -497,6 +505,11 @@ fn serve(start: HelperStart, host: Host) -> Held {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         airplay,
     };
+    tokio::spawn(crate::link_phone::watch(
+        link_phones,
+        on_link,
+        wired.clone(),
+    ));
     #[cfg(any(target_os = "linux", target_os = "android"))]
     tokio::spawn(crate::wired::watch(wired));
     #[cfg(target_os = "macos")]

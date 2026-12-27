@@ -24,6 +24,8 @@ mod mfid;
 mod netd;
 #[cfg(all(target_os = "linux", feature = "screen"))]
 mod screen;
+#[cfg(all(target_os = "linux", feature = "usb-host"))]
+mod usbd;
 #[cfg(target_os = "linux")]
 mod wifid;
 
@@ -199,7 +201,7 @@ pub fn main() -> ExitCode {
             Some(sub) => (sub.as_str(), args[2..].to_vec()),
             None => {
                 eprintln!(
-                    "usage: livid <bt-up|bt-probe|btd|config|httpd|ledd|mdnsd|mfid|netd|wifid> [args…]"
+                    "usage: livid <bt-up|bt-probe|btd|config|httpd|ledd|mdnsd|mfid|netd|usbd|wifid> [args…]"
                 );
                 return ExitCode::from(2);
             }
@@ -236,6 +238,8 @@ fn dispatch(cmd: &str, rest: Vec<String>) -> Option<i32> {
         "netd" => netd::run(rest),
         "config" => config::run(rest),
         "mfid" => mfid::run(),
+        #[cfg(feature = "usb-host")]
+        "usbd" => usbd::run(),
         "wifid" => wifid::run(rest),
         #[cfg(feature = "screen")]
         "splash" => screen::splash(),

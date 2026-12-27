@@ -12,8 +12,8 @@ use tokio::sync::Notify;
 use iap2_link::LinkConfig;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 use iap2_usbmux::{MuxRegistry, find_iphones};
-#[cfg(any(target_os = "linux", target_os = "android"))]
 use iap2_wired::open_carkit;
+use livi_aa::dongle::Stream;
 use livi_core_proto::helper_events::{DeviceSource, HelperEvent, HelperKind};
 use livi_helper_stack::bringup::{CpConfig, run_accessory};
 use livi_helper_stack::driver::spawn_link_stream;
@@ -123,7 +123,9 @@ pub async fn watch(wired: Wired) {
                             "[wired] {}: carkit channel up, starting iAP2",
                             short(&serial)
                         );
-                        run_wired_session(serial.clone(), stream, ncm, ctx, cancel).await;
+                        if run_wired_session(serial.clone(), stream, ncm, ctx, cancel).await {
+                            reset_usb(&serial).await;
+                        }
                     }
                     Err(e) => {
                         eprintln!("[wired] {}: carkit failed: {e}", short(&serial));
@@ -396,7 +398,8 @@ async fn run_wired_session<S>(
     ncm: LocalNcm,
     ctx: Wired,
     cancel: Arc<Notify>,
-) where
+) -> bool
+where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
     let mut cp = ctx.cp;
@@ -451,29 +454,116 @@ async fn run_wired_session<S>(
         ident.clone(),
     ));
     tokio::spawn(pump_artwork(art_rx, ctx.bcast, ident.clone()));
-    let mut usb_reset = false;
+    let mut stuck = false;
     tokio::select! {
         _ = run_accessory(ch, ctx.auth, identity, cp, tx, ctx.state.vehicle_feed()) => {}
         _ = cancel.notified() => println!("[wired] {}: session cancelled on unplug", short(&serial)),
         _ = restart.notified() => println!("[wired] {}: session ended for a fresh start", short(&serial)),
         _ = reset.notified() => {
             println!("[wired] {}: no CarPlay session came up", short(&serial));
-            usb_reset = cfg!(usb_host);
+            stuck = true;
         }
     }
     forward.abort();
     ctx.state.wired_ended(&serial);
     ctx.state.carkit_ended(&ident);
     drop(ncm);
-    if usb_reset {
-        println!("[wired] {}: resetting the phone's USB", short(&serial));
-        let target = serial.clone();
-        match tokio::task::spawn_blocking(move || iap2_usbmux::reset(&target)).await {
-            Ok(Ok(())) => {}
-            Ok(Err(e)) => eprintln!("[wired] {}: {e}", short(&serial)),
-            Err(e) => eprintln!("[wired] {}: usb reset task: {e}", short(&serial)),
-        }
+    stuck
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+async fn reset_usb(serial: &str) {
+    println!("[wired] {}: resetting the phone's USB", short(serial));
+    let target = serial.to_string();
+    match tokio::task::spawn_blocking(move || iap2_usbmux::reset(&target)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => eprintln!("[wired] {}: {e}", short(serial)),
+        Err(e) => eprintln!("[wired] {}: usb reset task: {e}", short(serial)),
     }
+}
+
+pub enum LinkEnd {
+    Session,
+    Phone,
+}
+
+struct EndOnDrop(Arc<Notify>);
+
+impl Drop for EndOnDrop {
+    fn drop(&mut self) {
+        self.0.notify_one();
+    }
+}
+
+impl Wired {
+    pub fn left_link(&self, serial: &str) {
+        println!("[wired] {} left the LIVI Link", short(serial));
+        announce_gone(&self.bcast, serial);
+    }
+
+    pub async fn over_link(&self, serial: &str, stream: Stream) -> Result<LinkEnd, String> {
+        self.bcast.subscribed().await;
+        let local = stream.local_addr().map_err(|e| e.to_string())?;
+        let ncm = link_network(&local);
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        let _mdns = self.announce_on_link(&local, &ncm);
+        let dev = iap2_usbmux::MuxDevice::over(serial, stream)
+            .await
+            .map_err(|e| e.to_string())?;
+        let dev = Arc::new(dev);
+        let carkit = open_carkit(&dev, &self.lockdown)
+            .await
+            .map_err(|e| format!("carkit failed: {e}"))?;
+        println!(
+            "[wired] {}: carkit up over the LIVI Link, carplay on {}, starting iAP2",
+            short(serial),
+            ncm.ifname().unwrap_or("the link")
+        );
+        self.state.take_redo(serial);
+        let end = EndOnDrop(Arc::new(Notify::new()));
+        let session =
+            run_wired_session(serial.to_string(), carkit, ncm, self.clone(), end.0.clone());
+        tokio::spawn(session).await.map_err(|e| e.to_string())?;
+        if !dev.host.is_lost() {
+            return Ok(LinkEnd::Session);
+        }
+        self.left_link(serial);
+        Ok(LinkEnd::Phone)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fn announce_on_link(
+        &self,
+        local: &std::net::SocketAddr,
+        ncm: &LocalNcm,
+    ) -> Vec<livi_mdns::responder::Responder> {
+        #[cfg(target_os = "linux")]
+        let announced = livi_helper_stack::bonjour::avahi();
+        #[cfg(target_os = "android")]
+        let announced = false;
+        if announced || self.dongle.ap_mac.is_some() {
+            return Vec::new();
+        }
+        let (wire, address) = match (ncm.ifname(), local) {
+            (Some(name), _) => (
+                Wire::Iface(name),
+                livi_helper_stack::net::wlan_link_local(name).and_then(|a| a.parse().ok()),
+            ),
+            (None, std::net::SocketAddr::V6(v6)) => (Wire::Link(v6.scope_id()), ncm.address()),
+            _ => return Vec::new(),
+        };
+        address.map_or_else(Vec::new, |address| {
+            announce(wire, address, &self.cp, &self.airplay, true)
+        })
+    }
+}
+
+fn link_network(local: &std::net::SocketAddr) -> LocalNcm {
+    #[cfg(target_os = "android")]
+    if let Some(address) = livi_link_host::link::address().and_then(|a| a.parse().ok()) {
+        return LocalNcm::Link(address);
+    }
+    LocalNcm::System(livi_helper_stack::net::iface_of(local.ip()))
 }
 
 async fn forward_starts(
@@ -503,6 +593,8 @@ async fn forward_starts(
 enum LocalNcm {
     #[cfg(all(any(target_os = "linux", target_os = "android"), not(livi_os)))]
     Local(iap2_usbmux::NcmBridge),
+    #[cfg(target_os = "android")]
+    Link(std::net::Ipv6Addr),
     System(Option<String>),
 }
 
@@ -511,6 +603,8 @@ impl LocalNcm {
         match self {
             #[cfg(all(any(target_os = "linux", target_os = "android"), not(livi_os)))]
             LocalNcm::Local(_) => None,
+            #[cfg(target_os = "android")]
+            LocalNcm::Link(_) => None,
             LocalNcm::System(name) => name.as_deref(),
         }
     }
@@ -520,6 +614,8 @@ impl LocalNcm {
         match self {
             #[cfg(not(livi_os))]
             LocalNcm::Local(b) => Some(b.scope),
+            #[cfg(target_os = "android")]
+            LocalNcm::Link(_) => None,
             LocalNcm::System(_) => None,
         }
     }
@@ -528,6 +624,8 @@ impl LocalNcm {
         match self {
             #[cfg(all(any(target_os = "linux", target_os = "android"), not(livi_os)))]
             LocalNcm::Local(b) => Some(b.address),
+            #[cfg(target_os = "android")]
+            LocalNcm::Link(address) => Some(*address),
             LocalNcm::System(_) => None,
         }
     }

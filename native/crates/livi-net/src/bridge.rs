@@ -3,10 +3,13 @@
 // Additional terms: see NOTICE
 
 use std::fs;
+use std::io;
 use std::net::{IpAddr, TcpListener, TcpStream};
 use std::path::Path;
+use std::process::Command;
 
 pub const USB: &str = "usb0";
+const BRIDGE: &str = "br0";
 
 pub fn from_usb(listener: &TcpListener) -> impl Iterator<Item = TcpStream> + '_ {
     let mut last = None;
@@ -26,6 +29,22 @@ pub fn from_usb(listener: &TcpListener) -> impl Iterator<Item = TcpStream> + '_ 
         }
         false
     })
+}
+
+pub fn join(iface: &str) -> io::Result<()> {
+    let own = fs::read_to_string(format!("/sys/class/net/{BRIDGE}/address"))?;
+    run("ip", &["link", "set", BRIDGE, "address", own.trim()])?;
+    run("ifconfig", &[iface, "up"])?;
+    run("brctl", &["addif", BRIDGE, iface])
+}
+
+fn run(program: &str, args: &[&str]) -> io::Result<()> {
+    let out = Command::new(program).args(args).output()?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let why = String::from_utf8_lossy(&out.stderr);
+    Err(io::Error::other(format!("{program}: {}", why.trim())))
 }
 
 fn over_usb(root: &Path, peer: IpAddr, local: IpAddr) -> bool {

@@ -79,6 +79,7 @@ livi-cfg = { path = "crates/livi-cfg" }
 livi-aa = { path = "crates/livi-aa" }
 livi-aa-proto = { path = "crates/livi-aa-proto" }
 livi-aa-stack = { path = "crates/livi-aa-stack" }
+livi-aoap = { path = "crates/livi-aoap" }
 livi-aaudio = { path = "crates/livi-aaudio" }
 livi-audio = { path = "crates/livi-audio" }
 livi-bt-host = { path = "crates/livi-bt-host" }

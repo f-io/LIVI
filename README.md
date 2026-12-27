@@ -8,7 +8,7 @@ LIVI is an open-source Apple CarPlay and Android Auto head unit built in Rust wi
 
 It runs on Linux, Android, macOS, iOS and embedded boards. The video pipeline is zero-copy and hardware-accelerated, combined with low-latency audio processing. Multitouch, D-Pad and Rotary navigation are built in, and it works even on very small embedded and OEM displays.
 
-LIVI also comes as a fully embedded system on mainline Linux, down to singe core RISC-V boards with 16 MB of flash and 64 MB of RAM: [LIVI OS](LIVI-OS.md)
+LIVI also comes as a fully embedded system on mainline Linux, down to single core RISC-V boards with 16 MB of flash and 64 MB of RAM: [LIVI OS](LIVI-OS.md)
 
 ## Project Status
 
@@ -20,11 +20,13 @@ LIVI also comes as a fully embedded system on mainline Linux, down to singe core
 
 ## Native Connectivity
 
-- **Apple CarPlay** (wired & wireless) on Linux, Android and Mac
-- **Android Auto** (wired & wireless) on Linux, Android and Mac - wireless on Mac requires a LIVI Link
-- **AirPlay 2** audio streaming and Screen Mirroring on Linux, Android and Mac
+- **Apple CarPlay** (wired & wireless) on Linux, Android, Mac and iOS
+- **Android Auto** (wired & wireless) on Linux, Android, Mac and iOS
+- **AirPlay 2** audio streaming and Screen Mirroring on Linux, Android, Mac and iOS
 - **Vehicle API**: [COVESA VSS 6.1 over VISS 3.3](API.md) via WebSocket and HTTPS, with JWT tokens
 - **Eclipse KUKSA** broker support
+
+On Mac and iOS, wireless CarPlay and Android Auto require a LIVI Link. Wired Android Auto on iOS requires a LIVI Link with a second USB port for the phone.
 
 ## Media Sources
 
@@ -37,7 +39,7 @@ LIVI also comes as a fully embedded system on mainline Linux, down to singe core
 
 ## Native Apple CarPlay Ultra
 
-LIVI implements the CarPlay accessory side natively, wired and wireless, on Linux, Android and macOS.
+LIVI implements the CarPlay accessory side natively, wired and wireless, on Linux, Android, macOS and iOS.
 
 - main and instrument cluster video (H.264 and H.265/HEVC, hardware decoded, zero-copy)
 - configurable cluster content: map or maneuver card, compass, ETA, speed limit
@@ -60,7 +62,7 @@ LIVI implements the CarPlay accessory side natively, wired and wireless, on Linu
 
 \* CarPlay Ultra only
 
-Wireless CarPlay requires a Bluetooth and a Wi-Fi interface. Both can come from the host or a [LIVI Link](LIVI-LINK.md). Select them in the settings. Wired CarPlay works on any USB port (no OTG required).
+Wireless CarPlay requires a Bluetooth and a Wi-Fi interface. On Linux and Android, both can come from the host or a LIVI Link. Select them in the settings. Wired CarPlay works on any USB port (no OTG required).
 
 ## MFi Authentication
 
@@ -146,7 +148,7 @@ Add as many filters as needed: bell, low shelf and high shelf with 6 or 12 dB/oc
 
 The resulting curve is drawn live while editing, with every filter marked by its number at its frequency.
 
-EQs are saved as named sets. The active one applies to every audio stream LIVI plays, and can be switched from the settings or through the [API](API.md) with `Vehicle.Cabin.Infotainment.Media.EqProfile`. Without an active EQ the stage is skipped.
+EQs are saved as named sets. The active one applies to every audio stream LIVI plays, and can be switched from the settings or through the API with `Vehicle.Cabin.Infotainment.Media.EqProfile`. Without an active EQ the stage is skipped.
 
 Configure under Settings → Audio → EQ.
 
@@ -158,17 +160,17 @@ Configure under Settings → Audio → EQ.
 
 ## Dashboard
 
-The Dashboard is LIVI's own instrument cluster: speed, rpm, gear, range, warning lights, turn-by-turn and ETA, over the navigation map or on its own. Switch layouts with a swipe, the page dots or the Cluster Layout key. The values come from the car as [VSS signals](API.md).
+The Dashboard is LIVI's own instrument cluster: speed, rpm, gear, range, warning lights, turn-by-turn and ETA, over the navigation map or on its own. Switch layouts with a swipe, the page dots or the Cluster Layout key. The values come from the car as VSS signals.
 
 The dashboard is a WIP. The API takes every VSS signal, the UI currently only shows a subset. Widgets and layouts will be extended over time.
 
 ### Publishing signals
 
-LIVI's core binary talks to a running LIVI over its [VISS](API.md) API. `publish` feeds values
+LIVI's core binary talks to a running LIVI over its VISS API. `publish` feeds values
 as the car does, `set` changes an actuator as an app does, `get` reads. On macOS the binary sits in
 `LIVI.app/Contents/Resources/core/livi-core`, on Linux the AppImage hands it over:
 `./LIVI-<version>.AppImage api publish Powertrain.Transmission.SelectedGear=-1`. Every signal is
-listed in [API.md](API.md), the leading `Vehicle.` may be left out.
+listed in API.md, the leading `Vehicle.` may be left out.
 
 ```bash
 # Plausible values for common signals at once

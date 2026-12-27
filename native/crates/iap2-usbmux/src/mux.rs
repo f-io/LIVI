@@ -6,18 +6,17 @@ use std::collections::HashMap;
 use std::fmt;
 use std::io;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, ready};
 use std::time::Duration;
 
-use livi_session_io::usb::UsbStream;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf, ReadHalf};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::PollSender;
 
-use crate::{Error, backend};
+use crate::Error;
 
 const P_VERSION: u32 = 0;
 const P_SETUP: u32 = 2;
@@ -148,6 +147,7 @@ pub struct MuxHost {
     out: Out,
     conns: Conns,
     next_sport: AtomicU16,
+    lost: Arc<AtomicBool>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
 }
 
@@ -171,9 +171,34 @@ fn mux_packet(proto: u32, tx: u16, payload: &[u8]) -> Vec<u8> {
     pkt
 }
 
+pub async fn copy_packets(
+    from: &mut (impl AsyncRead + Unpin),
+    to: &mut (impl AsyncWrite + Unpin),
+) -> io::Result<()> {
+    loop {
+        let mut packet = vec![0; 8];
+        match from.read_exact(&mut packet).await {
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            read => read?,
+        };
+        let length = u32::from_be_bytes(packet[4..8].try_into().unwrap()) as usize;
+        if !(8..=MAX_PACKET).contains(&length) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("mux packet of {length} bytes"),
+            ));
+        }
+        packet.resize(length, 0);
+        from.read_exact(&mut packet[8..]).await?;
+        to.write_all(&packet).await?;
+    }
+}
+
 impl MuxHost {
-    pub async fn open(serial: &str) -> Result<Arc<Self>, Error> {
-        let stream = backend::open_stream(serial).await?;
+    pub async fn over<S>(stream: S) -> Result<Arc<Self>, Error>
+    where
+        S: AsyncRead + AsyncWrite + Send + 'static,
+    {
         let (mut rd, mut wr) = tokio::io::split(stream);
         wr.write_all(&version_packet())
             .await
@@ -196,14 +221,20 @@ impl MuxHost {
             }
         });
         let conns = Conns::default();
-        let reader = tokio::spawn(read_packets(rd, out.clone(), conns.clone()));
+        let lost = Arc::new(AtomicBool::new(false));
+        let reader = tokio::spawn(read_packets(rd, out.clone(), conns.clone(), lost.clone()));
         let _ = out.send((P_SETUP, vec![0x07])).await;
         Ok(Arc::new(Self {
             out,
             conns,
             next_sport: AtomicU16::new(1),
+            lost,
             tasks: Mutex::new(vec![writer, reader]),
         }))
+    }
+
+    pub fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::SeqCst)
     }
 
     pub fn shutdown(&self) {
@@ -255,7 +286,12 @@ impl Drop for MuxHost {
     }
 }
 
-async fn read_packets(mut rd: ReadHalf<UsbStream>, out: Out, conns: Conns) {
+async fn read_packets(
+    mut rd: impl AsyncRead + Unpin,
+    out: Out,
+    conns: Conns,
+    lost: Arc<AtomicBool>,
+) {
     let mut chunk = vec![0u8; READ_CHUNK];
     let mut rxbuf: Vec<u8> = Vec::new();
     'read: loop {
@@ -295,6 +331,7 @@ async fn read_packets(mut rd: ReadHalf<UsbStream>, out: Out, conns: Conns) {
             }
         }
     }
+    lost.store(true, Ordering::SeqCst);
     let conns: Vec<_> = conns.lock().unwrap().drain().map(|(_, c)| c).collect();
     for conn in conns {
         end(&mut conn.state.lock().unwrap());
@@ -431,6 +468,54 @@ mod tests {
         let acks: Vec<u32> = r.replies.iter().map(|s| ack_of(s)).collect();
         assert_eq!(acks, [103, 104]);
         assert!(c.fin().is_none());
+    }
+
+    #[tokio::test]
+    async fn packets_arrive_whole_however_the_stream_cuts_them() {
+        let sent = [version_packet(), mux_packet(P_TCP, 0, &[7; 600])];
+        let bytes = sent.concat();
+        let mut cut = (&bytes[..5]).chain(&bytes[5..100]).chain(&bytes[100..]);
+        let mut to = Writes::default();
+        copy_packets(&mut cut, &mut to).await.unwrap();
+        assert_eq!(to.0, sent);
+    }
+
+    #[tokio::test]
+    async fn a_stream_that_ends_is_lost() {
+        let (here, mut phone) = tokio::io::duplex(1024);
+        phone.write_all(&version_packet()).await.unwrap();
+        let host = MuxHost::over(here).await.unwrap();
+        assert!(!host.is_lost());
+        drop(phone);
+        tokio::time::timeout(Duration::from_secs(1), async {
+            while !host.is_lost() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+
+    #[derive(Default)]
+    struct Writes(Vec<Vec<u8>>);
+
+    impl AsyncWrite for Writes {
+        fn poll_write(
+            mut self: Pin<&mut Self>,
+            _cx: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            self.0.push(buf.to_vec());
+            Poll::Ready(Ok(buf.len()))
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
     }
 
     #[test]

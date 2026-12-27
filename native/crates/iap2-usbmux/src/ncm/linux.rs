@@ -118,12 +118,16 @@ impl NcmBridge {
     }
 }
 
-pub fn kernel_ncm(serial: &str) -> Result<String, Error> {
+pub fn ncm_iface(serial: &str) -> Result<String, Error> {
     let dev = find_iphones()
         .into_iter()
         .find(|d| d.serial == serial)
         .ok_or_else(|| Error::NotFound(serial.to_string()))?;
-    let ifname = kernel_ncm_iface(&dev.sysfs).ok_or(Error::NoNcmFunction)?;
+    kernel_ncm_iface(&dev.sysfs).ok_or(Error::NoNcmFunction)
+}
+
+pub fn kernel_ncm(serial: &str) -> Result<String, Error> {
+    let ifname = ncm_iface(serial)?;
     println!("[ncm] using kernel cdc_ncm interface {ifname}");
     link_local_profile(&ifname);
     Ok(ifname)

@@ -19,7 +19,9 @@ mod pipe;
 pub use pipe::PhoneInfo;
 
 mod backend;
-pub use backend::{ensure_carplay_config, find_iphones, reset, restore_default_config};
+pub use backend::{
+    ensure_carplay_config, find_iphones, open_stream, reset, restore_default_config,
+};
 
 pub fn short(serial: &str) -> &str {
     &serial[..8.min(serial.len())]
@@ -40,7 +42,7 @@ mod android;
 mod usb_pipe;
 
 mod mux;
-pub use mux::{LOCKDOWN_PORT, MuxHost, MuxStream};
+pub use mux::{LOCKDOWN_PORT, MuxHost, MuxStream, copy_packets};
 
 mod device;
 pub use device::{MuxDevice, MuxRegistry, socket_path};
@@ -50,4 +52,4 @@ mod ncm;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub use ncm::NcmBridge;
 #[cfg(target_os = "linux")]
-pub use ncm::{drop_name_bound_profiles, kernel_ncm};
+pub use ncm::{drop_name_bound_profiles, kernel_ncm, ncm_iface};

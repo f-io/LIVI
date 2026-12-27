@@ -31,6 +31,9 @@ uart-module = []
 ab5301 = ["uart-module"]
 blink = ["uart-module"]
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
 [build-dependencies]
 livi-cfg.workspace = true
 

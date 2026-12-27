@@ -98,6 +98,18 @@ pub fn connect(port: u16, timeout: Duration) -> io::Result<livi_netstack::SyncSt
     livi_net::connect((name.as_str(), port), timeout)
 }
 
+pub async fn connect_async(port: u16, timeout: Duration) -> io::Result<livi_netstack::Stream> {
+    let at = addr(port).ok_or(io::ErrorKind::NotConnected)?;
+    let mut last = io::Error::from(io::ErrorKind::NotFound);
+    for candidate in livi_net::ipv4_first(tokio::net::lookup_host(at).await?) {
+        match livi_netstack::Stream::connect(candidate, timeout).await {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
 pub fn resolves() -> bool {
     if absent() {
         return false;

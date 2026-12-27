@@ -14,6 +14,7 @@ pub mod ca;
 pub mod dhcp;
 pub mod port;
 pub mod tunnel;
+pub mod usb_phone;
 
 pub fn connect(addr: impl ToSocketAddrs, timeout: Duration) -> io::Result<SyncStream> {
     let mut last = None;
@@ -45,7 +46,7 @@ pub fn wired(_: &str) -> bool {
     false
 }
 
-fn ipv4_first(addrs: impl Iterator<Item = SocketAddr>) -> Vec<SocketAddr> {
+pub fn ipv4_first(addrs: impl Iterator<Item = SocketAddr>) -> Vec<SocketAddr> {
     let mut addrs: Vec<SocketAddr> = addrs.collect();
     addrs.sort_by_key(SocketAddr::is_ipv6);
     addrs
