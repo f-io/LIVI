@@ -38,6 +38,10 @@ const UART_MODULE: &str = "LIVI_UART_MODULE";
 const MFI_ON_BOARD: &str = "LIVI_MFI_ON_BOARD";
 
 pub const MODULE: &str = "module";
+pub const LINK: &str = "livi-link";
+
+const BT_SYSFS: &str = "/sys/class/bluetooth";
+const VHCI: &str = "/dev/vhci";
 
 pub fn uart_module() -> Option<PathBuf> {
     std::env::var_os(UART_MODULE).map(PathBuf::from)
@@ -51,8 +55,13 @@ pub fn board_mfi() -> bool {
     std::env::var_os(MFI_ON_BOARD).is_some()
 }
 
-pub fn kernel_bluetooth() -> bool {
-    cfg!(target_os = "linux") && Path::new("/sys/class/bluetooth").exists()
+pub fn kernel_bluetooth(adapter: &str) -> bool {
+    let device = match adapter {
+        MODULE => return false,
+        LINK => VHCI,
+        _ => BT_SYSFS,
+    };
+    cfg!(target_os = "linux") && Path::new(device).exists()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -169,7 +169,7 @@ fn serve(start: HelperStart, host: Host) -> Held {
     let over_dongle =
         bt_adapter == livi_link_host::link::CHOICE || bt_adapter == livi_core_proto::helper::MODULE;
     let kernel_bt =
-        !over_dongle && cfg!(feature = "bluez") && livi_core_proto::helper::kernel_bluetooth();
+        cfg!(feature = "bluez") && livi_core_proto::helper::kernel_bluetooth(bt_adapter);
     let dongle_ap = start.settings.wifi_iface == livi_link_host::link::CHOICE;
     let dongle = crate::bt_dongle::Dongle::default();
     let pairing = livi_helper_stack::pairing::Pairing::default();

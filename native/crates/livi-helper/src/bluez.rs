@@ -94,7 +94,10 @@ async fn adapter(chosen: &str) -> String {
 
 pub async fn serve(b: Bluetooth, mut stop: watch::Receiver<bool>) -> Result<(), Box<dyn Error>> {
     let wireless = b.wireless;
-    let adapter = adapter(&b.adapter).await;
+    let adapter = tokio::select! {
+        adapter = adapter(&b.adapter) => adapter,
+        _ = stop.changed() => return Ok(()),
+    };
     let _ =
         tokio::task::spawn_blocking(move || livi_helper_stack::bluetoothd::setup(wireless)).await;
     println!(

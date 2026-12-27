@@ -6,9 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use livi_core_proto::config::Config;
-use livi_core_proto::helper::MODULE;
 use livi_core_proto::state::{Bluetooth, BtDevice};
-use livi_link_host::link::CHOICE;
 use serde_json::Value;
 
 use crate::devices::Shared;
@@ -27,7 +25,7 @@ pub enum Do {
 }
 
 fn hosted(cfg: &Config) -> bool {
-    cfg!(target_os = "linux") && cfg.bt_adapter != CHOICE && cfg.bt_adapter != MODULE
+    livi_core_proto::helper::kernel_bluetooth(&cfg.bt_adapter)
 }
 
 fn reason(error: &str) -> String {

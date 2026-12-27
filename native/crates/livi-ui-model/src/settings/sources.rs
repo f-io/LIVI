@@ -3,7 +3,7 @@
 // Additional terms: see NOTICE
 
 use livi_core_proto::config::{Config, defaults};
-use livi_core_proto::helper::MODULE;
+use livi_core_proto::helper::{LINK, kernel_bluetooth};
 use livi_i18n::Strings;
 use serde_json::Value;
 
@@ -15,7 +15,7 @@ use crate::sources::{KINDS, Kind, PICKER, Source};
 pub const KM_PER_MILE: f64 = 1.609344;
 const SPEED_MAX_SECTIONS: f64 = 15.0;
 const DEFAULT_SPEED_SCALE_STEP: f64 = 40.0;
-pub const DONGLE_LINK: &str = "livi-link";
+pub const DONGLE_LINK: &str = LINK;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Offer {
@@ -54,10 +54,7 @@ pub fn holds(when: Condition, state: &Value) -> bool {
         Condition::DisplaysNotSettable => system["displaysSettable"].as_bool() != Some(true),
         Condition::MfiOnBoard => system["mfiOnBoard"].as_bool() == Some(true),
         Condition::NoHostBluetooth => {
-            cfg!(not(target_os = "linux"))
-                || state["config"]["btAdapter"]
-                    .as_str()
-                    .is_some_and(|a| a == DONGLE_LINK || a == MODULE)
+            !kernel_bluetooth(state["config"]["btAdapter"].as_str().unwrap_or_default())
         }
     }
 }
