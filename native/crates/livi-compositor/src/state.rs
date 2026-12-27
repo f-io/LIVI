@@ -87,9 +87,15 @@ pub struct Screen {
     pub has_backdrop_color: bool,
     pub aspect: Option<(i32, i32)>,
     pub blur: Option<[f64; 4]>,
+    pub cal: CalState,
+    pub profile: Option<crate::cal::Profile>,
 }
 
 impl Screen {
+    pub fn profile_in_lut(&self) -> bool {
+        self.cal.in_lut && self.profile.as_ref().is_some_and(|p| p.curves.is_some())
+    }
+
     pub fn top_inset(&self) -> i32 {
         if self.fullscreen { 0 } else { TITLEBAR_H }
     }
@@ -101,6 +107,18 @@ pub struct CalState {
     pub gamma: f32,
     pub contrast: f32,
     pub gain: [f32; 3],
+}
+
+impl Default for CalState {
+    fn default() -> Self {
+        Self {
+            in_lut: false,
+            active: false,
+            gamma: 1.0,
+            contrast: 1.0,
+            gain: [1.0; 3],
+        }
+    }
 }
 
 pub struct LiviState {
@@ -128,7 +146,6 @@ pub struct LiviState {
     pub video_order: Vec<usize>,
     pub video_cfgs: Vec<VideoCfg>,
 
-    pub cal: CalState,
     pub renderer: Option<smithay::backend::renderer::gles::GlesRenderer>,
     pub cal_program: Option<smithay::backend::renderer::gles::GlesTexProgram>,
     pub blurs: bool,
@@ -228,6 +245,8 @@ impl LiviState {
                 has_backdrop_color: false,
                 aspect: None,
                 blur: None,
+                cal: CalState::default(),
+                profile: None,
             })
             .collect();
 
@@ -256,13 +275,6 @@ impl LiviState {
             toplevels: Vec::new(),
             video_order: Vec::new(),
             video_cfgs: Vec::new(),
-            cal: CalState {
-                in_lut: false,
-                active: false,
-                gamma: 1.0,
-                contrast: 1.0,
-                gain: [1.0, 1.0, 1.0],
-            },
             renderer: None,
             cal_program: None,
             blurs: std::env::var("LIVI_BLUR").map_or(true, |v| v != "0"),

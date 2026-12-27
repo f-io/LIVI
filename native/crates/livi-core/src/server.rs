@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use livi_core_proto::PROTOCOL;
 use livi_core_proto::apply;
-use livi_core_proto::config::Config;
+use livi_core_proto::config::{ColorProfile, Config};
 use livi_core_proto::frame::{Decoder, FrameError, encode};
 use livi_core_proto::message::{Action, FromCore, MediaControl, ToCore};
-use livi_core_proto::state::{Front, Interaction, NowPlaying, Protocol};
+use livi_core_proto::state::{Front, Interaction, NowPlaying, Protocol, Screen};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::OwnedWriteHalf;
@@ -77,6 +77,7 @@ pub struct Core {
     uid: u32,
     mfi_dir: PathBuf,
     jwt_dir: PathBuf,
+    profile_dir: PathBuf,
     pub shared: Shared,
 }
 
@@ -110,6 +111,7 @@ impl Core {
             uid,
             mfi_dir: PathBuf::new(),
             jwt_dir: PathBuf::new(),
+            profile_dir: PathBuf::new(),
             shared: Shared::new(PathBuf::new()),
         }
     }
@@ -129,6 +131,11 @@ impl Core {
 
     pub fn with_jwt(mut self, dir: PathBuf) -> Self {
         self.jwt_dir = dir;
+        self
+    }
+
+    pub fn with_profiles(mut self, dir: PathBuf) -> Self {
+        self.profile_dir = dir;
         self
     }
 
@@ -160,6 +167,15 @@ impl Core {
         }
         self.set_config(&serde_json::json!({ "carPlayMfiFiles": files }))
             .await
+    }
+
+    async fn set_color_profile(&self, screen: Screen, profile: ColorProfile) -> Result<(), String> {
+        let mut all = self.hub.config().display_profile;
+        *all.get_mut(screen) = profile;
+        self.set_config(&serde_json::json!({ "displayProfile": all }))
+            .await?;
+        crate::color_profile::tidy(&self.profile_dir, &all);
+        Ok(())
     }
 
     pub async fn set_config(&self, patch: &Value) -> Result<(), String> {
@@ -354,6 +370,24 @@ impl Core {
             Action::RemoveMfi { file } => {
                 crate::mfi::remove(&self.mfi_dir, file)?;
                 self.refresh_mfi().await
+            }
+            Action::ImportColorProfile { screen, path } => {
+                let (dir, source) = (self.profile_dir.clone(), PathBuf::from(path));
+                let read = tokio::task::spawn_blocking(move || {
+                    crate::color_profile::import(&dir, &source)
+                })
+                .await
+                .map_err(|e| e.to_string())?;
+                self.hub.update(|s| {
+                    *s.system.color_profile_error.get_mut(screen) = read.as_ref().err().cloned();
+                });
+                self.set_color_profile(screen, read?).await
+            }
+            Action::RemoveColorProfile { screen } => {
+                self.hub
+                    .update(|s| *s.system.color_profile_error.get_mut(screen) = None);
+                self.set_color_profile(screen, ColorProfile::default())
+                    .await
             }
             Action::CreateApiToken => {
                 let token = crate::vehicle::viss::auth::issue(&self.jwt_dir)?;

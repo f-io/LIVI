@@ -155,6 +155,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("uiColors", "PaletteOutlined"),
     ("contrastGamma", "TonalityOutlined"),
     ("displayColor", "InvertColorsOutlined"),
+    ("colorProfile", "PaletteOutlined"),
     ("uiIcon", "ImageOutlined"),
     ("about", "InfoOutlined"),
     ("softwareUpdate", "SystemUpdateAltOutlined"),

@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 use livi_base::fs::{SHARED, write_atomic};
 use livi_core_proto::config::Config;
 pub use livi_core_proto::config::defaults;
+use livi_core_proto::state::PerScreen;
 use livi_media::compositor::Panel;
 use livi_ui_model::settings::{mask, schema};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 pub const CAR_NAME_MAX: usize = 20;
 const WIFI_PASSWORD_LEN: std::ops::RangeInclusive<usize> = 8..=63;
@@ -274,6 +275,17 @@ fn current_names(file: &Value) -> Value {
             Value::Object(screens.into_iter().collect()),
         );
     }
+    for key in [
+        "displayGamma",
+        "displayContrast",
+        "displayColorR",
+        "displayColorG",
+        "displayColorB",
+    ] {
+        if let Some(value) = top.get_mut(key).filter(|v| v.is_number()) {
+            *value = json!(PerScreen::all(value.clone()));
+        }
+    }
     for per_screen in ["kiosk", "camera", "media"] {
         if let Some(Value::Object(screens)) = top.get_mut(per_screen) {
             rename(screens, "dash", "cluster");
@@ -441,7 +453,6 @@ pub mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use livi_core_proto::config::AppearanceMode;
-    use livi_core_proto::state::PerScreen;
     use serde_json::json;
 
     use super::*;
@@ -694,6 +705,16 @@ pub mod tests {
         let file = json!({ "displayMode": { "main": "1920x1080", "cluster": "", "aux": "" } });
         let config = merge(&current_names(&file), &defaults());
         assert_eq!(config.display_mode.main, "1920x1080");
+    }
+
+    #[test]
+    fn one_colour_correction_for_all_comes_over_to_every_screen() {
+        let file = json!({ "displayGamma": 1.2, "displayColorB": { "main": 1.0, "cluster": 0.8, "aux": 1.0 } });
+        let config = merge(&current_names(&file), &defaults());
+        assert_eq!(config.display_gamma, PerScreen::all(1.2));
+        assert_eq!(config.display_contrast, PerScreen::all(1.0));
+        assert_eq!(config.display_color_b.main, 1.0);
+        assert_eq!(config.display_color_b.cluster, 0.8);
     }
 
     #[test]

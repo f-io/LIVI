@@ -8,6 +8,7 @@ pub mod display;
 pub mod eq;
 pub mod feed;
 pub mod ops;
+pub mod profile;
 pub mod ui_planes;
 
 pub use livi_base::frame::TooLarge;

@@ -12,7 +12,7 @@ use livi_core_proto::config::{
     TemperatureUnit,
 };
 use livi_core_proto::signals::{self, Read, Snapshot};
-use livi_core_proto::state::{DeviceStatus, Front, Player, Protocol, State};
+use livi_core_proto::state::{DeviceStatus, Front, PerScreen, Player, Protocol, Screen, State};
 use livi_core_proto::vss::{self, paths as p};
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
@@ -191,15 +191,8 @@ fn reflected(s: &State, activity: Activity, ui_path: &str) -> Snapshot {
         Some(Protocol::Carplay | Protocol::Androidauto)
     );
     let mirroring = s.sessions.active == Some(Protocol::Airplay);
-    let calibration = [
-        c.display_gamma,
-        c.display_contrast,
-        c.display_color_r,
-        c.display_color_g,
-        c.display_color_b,
-    ];
     let mut out = Map::new();
-    for ((path, _), v) in DISPLAY.iter().zip(calibration) {
+    for ((path, _), v) in DISPLAY.iter().zip(c.correction(Screen::Main)) {
         out.insert(path.to_string(), v.into());
     }
     for (path, night) in NIGHT_MODES.iter().zip(c.night_modes()) {
@@ -628,21 +621,19 @@ impl Api {
     async fn display_from(&self, changed: &Snapshot) {
         let cfg = self.core.hub.config();
         let mut patch = Map::new();
-        let brightness = changed.num(BRIGHTNESS).map(|pct| pct / 100.0);
-        let calibrations = DISPLAY.iter().map(|(path, key)| (changed.num(path), *key));
-        for (v, key) in std::iter::once((brightness, "displayBrightness")).chain(calibrations) {
-            let (now, (lo, hi)) = match key {
-                "displayBrightness" => (cfg.display_brightness, (0.0, 1.0)),
-                "displayGamma" => (cfg.display_gamma, CALIBRATION),
-                "displayContrast" => (cfg.display_contrast, CALIBRATION),
-                "displayColorR" => (cfg.display_color_r, CALIBRATION),
-                "displayColorG" => (cfg.display_color_g, CALIBRATION),
-                _ => (cfg.display_color_b, CALIBRATION),
-            };
-            if let Some(v) = v.map(|v| v.clamp(lo, hi))
+        if let Some(v) = changed
+            .num(BRIGHTNESS)
+            .map(|pct| (pct / 100.0).clamp(0.0, 1.0))
+            && v != cfg.display_brightness
+        {
+            patch.insert("displayBrightness".into(), v.into());
+        }
+        let (lo, hi) = CALIBRATION;
+        for ((path, key), now) in DISPLAY.iter().zip(cfg.correction(Screen::Main)) {
+            if let Some(v) = changed.num(path).map(|v| v.clamp(lo, hi))
                 && v != now
             {
-                patch.insert(key.into(), v.into());
+                patch.insert((*key).into(), json!(PerScreen::all(v)));
             }
         }
         if !patch.is_empty() {
@@ -847,7 +838,6 @@ fn value_of(raw: &str) -> Value {
 pub(crate) mod tests {
 
     use livi_core_proto::config::CarType;
-    use livi_core_proto::state::{Front, PerScreen};
 
     use tokio::sync::Notify;
 
@@ -1069,7 +1059,12 @@ pub(crate) mod tests {
                 cfg.display_contrast,
                 cfg.display_color_b
             ),
-            (0.4, 1.2, 1.0, 0.5),
+            (
+                0.4,
+                PerScreen::all(1.2),
+                PerScreen::all(1.0),
+                PerScreen::all(0.5)
+            ),
             "an out of range value is refused whole"
         );
 

@@ -157,6 +157,10 @@ fn picked(wanted: Wanted, path: &std::path::Path) -> Vec<Change> {
                 Vec::new()
             }
         },
+        Wanted::ColorProfile(screen) => vec![Change::Act(Action::ImportColorProfile {
+            screen,
+            path: path.to_string_lossy().into_owned(),
+        })],
         Wanted::Certificate => mfi(MfiFile::Certificate),
         Wanted::Identity => mfi(MfiFile::Identity),
     }

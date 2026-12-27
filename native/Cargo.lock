@@ -4042,6 +4042,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "lcms2"
+version = "6.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "678106a51fa289d2c059f8594a7b980b4f3ac396c22d60094587dad7ab952f41"
+dependencies = [
+ "bytemuck",
+ "foreign-types 0.5.0",
+ "lcms2-sys",
+]
+
+[[package]]
+name = "lcms2-sys"
+version = "4.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9a0fc4c537f27eb6fd5497862c47072f731c96fc914eba9f63f385240d5978b3"
+dependencies = [
+ "cc",
+ "dunce",
+ "libc 0.2.192",
+ "pkg-config",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4310,6 +4333,7 @@ dependencies = [
  "iap2-mfi",
  "jiff",
  "jsonwebtoken",
+ "lcms2",
  "libc 1.0.0-alpha.5",
  "livi-aa-stack",
  "livi-aaudio",

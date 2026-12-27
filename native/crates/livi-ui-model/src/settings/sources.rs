@@ -52,6 +52,7 @@ pub fn holds(when: Condition, state: &Value) -> bool {
         Condition::Never => true,
         Condition::DisplaysSettable => system["displaysSettable"].as_bool() == Some(true),
         Condition::DisplaysNotSettable => system["displaysSettable"].as_bool() != Some(true),
+        Condition::NoColorProfiles => system["colorProfiles"].as_bool() != Some(true),
         Condition::MfiOnBoard => system["mfiOnBoard"].as_bool() == Some(true),
         Condition::NoHostBluetooth => {
             !kernel_bluetooth(state["config"]["btAdapter"].as_str().unwrap_or_default())

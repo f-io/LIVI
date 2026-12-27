@@ -602,11 +602,12 @@ fn dark_unused(drm: &mut DrmState) {
 
 pub fn apply_calibration(state: &mut LiviState) {
     let Some(drm) = state.drm.as_ref() else {
-        state.cal.in_lut = false;
         return;
     };
-    let mut all = !drm.outputs.is_empty();
     for output in &drm.outputs {
+        let screen = &mut state.screens[output.screen_idx];
+        let cal = &mut screen.cal;
+        cal.in_lut = false;
         let size = drm
             .device
             .get_crtc(output.crtc)
@@ -617,16 +618,15 @@ pub fn apply_calibration(state: &mut LiviState) {
                 "{} has no gamma table, calibration runs in the shader",
                 output.connector
             );
-            all = false;
             continue;
         }
-        let [r, g, b] = crate::cal::curves(&state.cal, size);
-        if let Err(e) = drm.device.set_gamma(output.crtc, &r, &g, &b) {
-            log::error!("{} refused the gamma table: {e}", output.connector);
-            all = false;
+        let curves = screen.profile.as_ref().and_then(|p| p.curves.as_ref());
+        let [r, g, b] = crate::cal::gamma_table(cal, curves, size);
+        match drm.device.set_gamma(output.crtc, &r, &g, &b) {
+            Ok(()) => cal.in_lut = true,
+            Err(e) => log::error!("{} refused the gamma table: {e}", output.connector),
         }
     }
-    state.cal.in_lut = all;
 }
 
 fn light(

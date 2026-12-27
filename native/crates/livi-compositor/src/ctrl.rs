@@ -11,7 +11,7 @@ use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 
 use livi_output_proto::ctrl::Command;
 
-use crate::state::LiviState;
+use crate::state::{CalState, LiviState};
 
 pub fn leave_with_core(handle: &LoopHandle<'static, LiviState>) {
     if !std::env::var("LIVI_LIFELINE").is_ok_and(|v| v == "1") {
@@ -315,13 +315,42 @@ fn handle_line(state: &mut LiviState, line: &str) {
         }
         Command::TouchCals(count) => crate::drm::touch_calibrations(state, count),
         Command::TouchCal { name, cal } => crate::drm::touch_calibration(state, name, cal),
-        Command::Gamma(v) => {
+        Command::Gamma { role, values: v } => {
+            let Some(idx) = state.screen_idx_by_role(&role) else {
+                return;
+            };
             log::info!("ctrl < {line}");
-            state.cal.gamma = v[0] as f32;
-            state.cal.contrast = v[1] as f32;
-            state.cal.gain = [v[2] as f32, v[3] as f32, v[4] as f32];
-            state.cal.active = v.iter().any(|&v| v != 1.0);
+            state.screens[idx].cal = CalState {
+                in_lut: false,
+                active: v.iter().any(|&v| v != 1.0),
+                gamma: v[0] as f32,
+                contrast: v[1] as f32,
+                gain: [v[2] as f32, v[3] as f32, v[4] as f32],
+            };
             crate::drm::apply_calibration(state);
+            crate::host::damage_all(state);
+        }
+        Command::Profile { role, table } => {
+            let Some(idx) = state.screen_idx_by_role(&role) else {
+                return;
+            };
+            log::info!("ctrl < {line}");
+            let next = table.and_then(|path| {
+                crate::cal::read(&path)
+                    .map_err(|e| log::error!("color profile {e}"))
+                    .ok()
+            });
+            let last = std::mem::replace(&mut state.screens[idx].profile, next);
+            if let (Some(crate::cal::Source::Uploaded(table)), Some(renderer)) =
+                (last.map(|p| p.source), state.renderer.as_mut())
+                && let Err(e) = crate::cal::delete(renderer, table.texture)
+            {
+                log::warn!("color profile stays loaded: {e}");
+            }
+            crate::drm::apply_calibration(state);
+            if state.screens[idx].profile_in_lut() {
+                log::info!("{role} color profile runs in the gamma table");
+            }
             crate::host::damage_all(state);
         }
     }

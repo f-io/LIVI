@@ -398,9 +398,20 @@ impl CompositorControl {
         let _ = self.tx.send(Cmd::State(format!("blur:{role}"), line));
     }
 
-    pub fn gamma(&self, gamma: f64, contrast: f64, r: f64, g: f64, b: f64) {
-        let line = ctrl_line(Command::Gamma([gamma, contrast, r, g, b]));
-        let _ = self.tx.send(Cmd::State("__gamma__".into(), line));
+    pub fn gamma(&self, role: &str, values: [f64; 5]) {
+        let line = ctrl_line(Command::Gamma {
+            role: role.to_string(),
+            values,
+        });
+        let _ = self.tx.send(Cmd::State(format!("gamma:{role}"), line));
+    }
+
+    pub fn profile(&self, role: &str, table: Option<&std::path::Path>) {
+        let line = ctrl_line(Command::Profile {
+            role: role.to_string(),
+            table: table.map(|p| p.to_string_lossy().into_owned()),
+        });
+        let _ = self.tx.send(Cmd::State(format!("profile:{role}"), line));
     }
 
     pub fn touch_calibration(&self, entries: &BTreeMap<String, TouchCalibration>) {

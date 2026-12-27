@@ -126,11 +126,11 @@ Manage under Settings → Devices.
 
 Car displays are rarely colour accurate. Cheap panels wash out blacks, run cold or warm, or crush the shadows once the sun hits them. LIVI can correct this in software.
 
-Gamma, contrast, and the red, green and blue channels are adjustable independently. The correction is applied by the compositor as a single pass over the finished frame, so it covers everything on screen: the LIVI interface, the dashboards, and the projected CarPlay or Android Auto video alike.
+Gamma, contrast, and the red, green and blue channels are adjustable independently for each screen. The correction is applied by the compositor as a single pass over the finished frame, so it covers everything on screen: the LIVI interface, the dashboards, and the projected CarPlay or Android Auto video alike.
 
-The pass only runs while a value differs from its default, so a display that needs no correction costs nothing.
+On Linux, each screen can also load an ICC profile (`.icc`, `.icm`), either a display profile or an RGB DeviceLink. The controls above stay available on top of it.
 
-Configure under Settings → Appearance → Contrast / Gamma and Settings → Appearance → Color.
+Configure under Settings → General → Screen Settings, in the Contrast / Gamma, Color and Color Profile pages of each screen.
 
 <p align="center">
   <img src="docs/media/contrast_gamma.png" alt="Contrast and gamma calibration" width="42%" align="top" />

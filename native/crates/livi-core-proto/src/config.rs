@@ -5,10 +5,17 @@
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
 
-use crate::state::PerScreen;
+use crate::state::{PerScreen, Screen};
 
 pub const WIFI_PASSWORD_MIN: usize = 8;
 pub const WIFI_PASSWORD_MAX: usize = 63;
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ColorProfile {
+    pub name: String,
+    pub table: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -177,11 +184,12 @@ pub struct Config {
     pub screen_height_mm: PerScreen<u32>,
     pub view_area: PerScreen<ViewArea>,
 
-    pub display_gamma: f64,
-    pub display_contrast: f64,
-    pub display_color_r: f64,
-    pub display_color_g: f64,
-    pub display_color_b: f64,
+    pub display_gamma: PerScreen<f64>,
+    pub display_contrast: PerScreen<f64>,
+    pub display_color_r: PerScreen<f64>,
+    pub display_color_g: PerScreen<f64>,
+    pub display_color_b: PerScreen<f64>,
+    pub display_profile: PerScreen<ColorProfile>,
     pub touch_calibration: std::collections::BTreeMap<String, TouchCalibration>,
 
     pub camera_id: String,
@@ -666,6 +674,17 @@ pub const NIGHT_MODE_KEYS: [&str; 4] = [
 ];
 
 impl Config {
+    pub fn correction(&self, screen: Screen) -> [f64; 5] {
+        [
+            &self.display_gamma,
+            &self.display_contrast,
+            &self.display_color_r,
+            &self.display_color_g,
+            &self.display_color_b,
+        ]
+        .map(|values| *values.get(screen))
+    }
+
     pub fn night_modes(&self) -> [bool; 4] {
         [
             self.main_ui_night_mode,
@@ -763,6 +782,7 @@ pub fn defaults() -> Config {
         cluster: false,
         aux: false,
     };
+    let neutral = PerScreen::all(1.0);
     let main_only = PerScreen {
         main: true,
         cluster: false,
@@ -913,11 +933,12 @@ pub fn defaults() -> Config {
         screen_width_mm: PerScreen::default(),
         screen_height_mm: PerScreen::default(),
         view_area: PerScreen::default(),
-        display_gamma: 1.0,
-        display_contrast: 1.0,
-        display_color_r: 1.0,
-        display_color_g: 1.0,
-        display_color_b: 1.0,
+        display_gamma: neutral,
+        display_contrast: neutral,
+        display_color_r: neutral,
+        display_color_g: neutral,
+        display_color_b: neutral,
+        display_profile: PerScreen::default(),
         touch_calibration: Default::default(),
         camera_id: String::new(),
         camera: main_only,

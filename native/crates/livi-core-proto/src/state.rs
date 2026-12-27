@@ -427,6 +427,10 @@ pub struct System {
     pub wifi_countries: Vec<String>,
     pub displays: Vec<Display>,
     pub displays_settable: bool,
+    #[serde(default)]
+    pub color_profiles: bool,
+    #[serde(default)]
+    pub color_profile_error: PerScreen<Option<String>>,
     pub mfi_on_board: bool,
     pub audio_sinks: Vec<AudioDevice>,
     pub audio_sources: Vec<AudioDevice>,
@@ -803,6 +807,10 @@ pub enum Screen {
     Aux,
 }
 
+impl Screen {
+    pub const ALL: [Screen; 3] = [Screen::Main, Screen::Cluster, Screen::Aux];
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Front {
@@ -832,6 +840,16 @@ pub struct PerScreen<T> {
     pub main: T,
     pub cluster: T,
     pub aux: T,
+}
+
+impl<T: Clone> PerScreen<T> {
+    pub fn all(value: T) -> Self {
+        Self {
+            main: value.clone(),
+            cluster: value.clone(),
+            aux: value,
+        }
+    }
 }
 
 impl<T> PerScreen<T> {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+use livi_output_proto::profile;
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::element::Id;
@@ -13,13 +14,13 @@ use smithay::backend::renderer::element::surface::{
 use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::gles::element::TextureShaderElement;
 use smithay::backend::renderer::gles::{
-    GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType,
+    GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType, UniformValue,
 };
 use smithay::backend::renderer::sync::SyncPoint;
 use smithay::backend::renderer::{Bind, Color32F, Frame, Offscreen, Renderer};
 use smithay::utils::{Logical, Physical, Point, Rectangle, Transform};
 
-use crate::state::{BTN_GAP, BTN_W, Kind, LiviState, TITLEBAR_H};
+use crate::state::{BTN_GAP, BTN_W, CalState, Kind, LiviState, TITLEBAR_H};
 
 smithay::backend::renderer::element::render_elements! {
     pub LiviElement<=GlesRenderer>;
@@ -35,7 +36,11 @@ const CAL_FRAG: &str = r#"
 #if defined(EXTERNAL)
 #extension GL_OES_EGL_image_external : require
 #endif
+#if defined(GL_FRAGMENT_PRECISION_HIGH)
+precision highp float;
+#else
 precision mediump float;
+#endif
 #if defined(EXTERNAL)
 uniform samplerExternalOES tex;
 #else
@@ -43,14 +48,64 @@ uniform sampler2D tex;
 #endif
 uniform float alpha;
 varying vec2 v_coords;
+uniform sampler2D u_table;
+uniform vec3 u_size;
+uniform vec2 u_texture;
+uniform vec3 u_steps;
+uniform mat4 u_matrix;
 uniform float u_gamma;
 uniform float u_contrast;
 uniform vec3 u_gain;
 #if defined(DEBUG_FLAGS)
 uniform float tint;
 #endif
+vec3 entry(vec3 i) {
+    return texture2D(u_table, (vec2(i.b * u_size.x + i.r, i.g) + 0.5) / u_texture).rgb;
+}
+vec3 curve(vec3 at, float row) {
+    vec3 x = (at + 0.5) / u_texture.x;
+    float y = (row + 0.5) / u_texture.y;
+    return vec3(
+        texture2D(u_table, vec2(x.r, y)).r,
+        texture2D(u_table, vec2(x.g, y)).g,
+        texture2D(u_table, vec2(x.b, y)).b);
+}
+vec3 mixed(vec3 c) {
+    vec3 at = clamp(c, 0.0, 1.0) * (u_size.x - 1.0);
+    vec3 low = min(floor(at), u_size.x - 2.0);
+    vec3 t = at - low;
+    vec3 first = t.r >= t.g && t.r >= t.b ? vec3(1.0, 0.0, 0.0)
+        : t.g >= t.b ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+    vec3 last = t.b <= t.r && t.b <= t.g ? vec3(0.0, 0.0, 1.0)
+        : t.g <= t.r ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    float most = dot(first, t);
+    float least = dot(last, t);
+    float middle = t.r + t.g + t.b - most - least;
+    return entry(low) * (1.0 - most)
+        + entry(low + first) * (most - middle)
+        + entry(low + 1.0 - last) * (middle - least)
+        + entry(low + 1.0) * least;
+}
+vec3 profiled(vec3 c) {
+    if (u_steps.x > 0.0) {
+        c = curve(floor(c * (u_size.y - 1.0) + 0.5), u_size.x);
+    }
+    if (u_steps.y > 0.0) {
+        c = (u_matrix * vec4(c, 1.0)).rgb;
+    } else {
+        c = mixed(c);
+    }
+    if (u_steps.z > 0.0) {
+        c = sqrt(clamp(c, 0.0, 1.0)) * (u_size.z - 1.0);
+        c = curve(floor(c + 0.5), u_size.x + 1.0);
+    }
+    return c;
+}
 void main() {
     vec3 c = texture2D(tex, v_coords).rgb;
+    if (u_size.x > 1.0) {
+        c = profiled(c);
+    }
     c = pow(c, vec3(1.0 / u_gamma));
     c = (c - 0.5) * u_contrast + 0.5;
     c = clamp(c * u_gain, 0.0, 1.0);
@@ -66,6 +121,11 @@ pub fn cal_program(state: &mut LiviState) -> Option<GlesTexProgram> {
     match renderer.compile_custom_texture_shader(
         CAL_FRAG,
         &[
+            UniformName::new("u_table", UniformType::_1i),
+            UniformName::new("u_size", UniformType::_3f),
+            UniformName::new("u_texture", UniformType::_2f),
+            UniformName::new("u_steps", UniformType::_3f),
+            UniformName::new("u_matrix", UniformType::Matrix4x4),
             UniformName::new("u_gamma", UniformType::_1f),
             UniformName::new("u_contrast", UniformType::_1f),
             UniformName::new("u_gain", UniformType::_3f),
@@ -77,7 +137,10 @@ pub fn cal_program(state: &mut LiviState) -> Option<GlesTexProgram> {
         }
         Err(e) => {
             log::error!("cal shader compile failed: {e}");
-            state.cal.active = false;
+            for screen in &mut state.screens {
+                screen.cal.active = false;
+                screen.profile = None;
+            }
             None
         }
     }
@@ -540,7 +603,32 @@ pub struct FrameParts {
     pub elements: Vec<LiviElement>,
     pub clear: Color32F,
     pub cal: Option<GlesTexProgram>,
+    pub table: Option<crate::cal::Table>,
     pub uniforms: Vec<Uniform<'static>>,
+}
+
+fn profile_table(state: &mut LiviState, screen_idx: usize) -> Option<crate::cal::Table> {
+    let screen = &mut state.screens[screen_idx];
+    if screen.profile_in_lut() {
+        return None;
+    }
+    let profile = screen.profile.as_mut()?;
+    let table = match &profile.source {
+        crate::cal::Source::Uploaded(table) => return Some(*table),
+        crate::cal::Source::Read(table) => table,
+    };
+    match crate::cal::upload(state.renderer.as_mut()?, table) {
+        Ok(table) => {
+            profile.source = crate::cal::Source::Uploaded(table);
+            log::info!("{} color profile runs in the shader", screen.role);
+            Some(table)
+        }
+        Err(e) => {
+            log::error!("color profile not loaded: {e}");
+            screen.profile = None;
+            None
+        }
+    }
 }
 
 pub fn frame_parts(state: &mut LiviState, screen_idx: usize) -> FrameParts {
@@ -555,23 +643,56 @@ pub fn frame_parts(state: &mut LiviState, screen_idx: usize) -> FrameParts {
         }
     };
     let elements = collect_elements(state, screen_idx);
-    let cal = if state.cal.active && !state.cal.in_lut {
+    let table = profile_table(state, screen_idx);
+    let cal = &state.screens[screen_idx].cal;
+    let program = if table.is_some() || (cal.active && !cal.in_lut) {
         cal_program(state)
     } else {
         None
     };
+    let neutral = CalState::default();
+    let cal = Some(&state.screens[screen_idx].cal)
+        .filter(|cal| !cal.in_lut)
+        .unwrap_or(&neutral);
+    let steps = table.map(|t| t.steps);
+    let on = |step: bool| if step { 1.0f32 } else { 0.0 };
+    let rows = steps.and_then(|s| s.matrix).unwrap_or_default();
+    let matrix = std::array::from_fn(|i| rows.get(i % 4).map_or(0.0, |row| row[i / 4]));
     let uniforms = vec![
-        Uniform::new("u_gamma", state.cal.gamma),
-        Uniform::new("u_contrast", state.cal.contrast),
+        Uniform::new("u_table", 1i32),
         Uniform::new(
-            "u_gain",
-            (state.cal.gain[0], state.cal.gain[1], state.cal.gain[2]),
+            "u_steps",
+            steps.map_or((0.0, 0.0, 0.0), |s| {
+                (on(s.input), on(s.matrix.is_some()), on(s.output))
+            }),
         ),
+        Uniform::new(
+            "u_matrix",
+            UniformValue::Matrix4x4 {
+                matrices: vec![matrix],
+                transpose: false,
+            },
+        ),
+        Uniform::new(
+            "u_size",
+            table.map_or((0.0, 0.0, 0.0), |_| {
+                (
+                    profile::POINTS as f32,
+                    profile::INPUT_POINTS as f32,
+                    profile::OUTPUT_POINTS as f32,
+                )
+            }),
+        ),
+        Uniform::new("u_texture", (profile::WIDTH as f32, profile::HEIGHT as f32)),
+        Uniform::new("u_gamma", cal.gamma),
+        Uniform::new("u_contrast", cal.contrast),
+        Uniform::new("u_gain", (cal.gain[0], cal.gain[1], cal.gain[2])),
     ];
     FrameParts {
         elements,
         clear: Color32F::new(backdrop[0], backdrop[1], backdrop[2], backdrop[3]),
-        cal,
+        cal: program,
+        table,
         uniforms,
     }
 }
@@ -591,16 +712,7 @@ where
     GlesRenderer: Bind<T>,
 {
     if let Some(program) = parts.cal.as_ref() {
-        let sync = render_calibrated(
-            renderer,
-            target,
-            &parts.elements,
-            parts.clear,
-            size,
-            program,
-            &parts.uniforms,
-            transform,
-        )?;
+        let sync = render_calibrated(renderer, target, parts, program, size, transform)?;
         return Ok((sync, None));
     }
     let mut fb = renderer.bind(target)?;
@@ -674,31 +786,32 @@ pub fn render_screen(state: &mut LiviState, screen_idx: usize) {
     }
 }
 
+fn composed(
+    renderer: &mut GlesRenderer,
+    parts: &FrameParts,
+    size: (i32, i32),
+) -> Result<GlesTexture, Box<dyn std::error::Error>> {
+    let mut tex: GlesTexture =
+        Offscreen::<GlesTexture>::create_buffer(renderer, Fourcc::Abgr8888, size.into())?;
+    let mut tracker = OutputDamageTracker::new(size, 1.0, Transform::Normal);
+    let mut fb = Bind::<GlesTexture>::bind(renderer, &mut tex)?;
+    tracker.render_output::<LiviElement, _>(renderer, &mut fb, 0, &parts.elements, parts.clear)?;
+    drop(fb);
+    if let Some(table) = parts.table {
+        crate::cal::bind(renderer, table.texture)?;
+    }
+    Ok(tex)
+}
+
 pub fn calibrated(
     renderer: &mut GlesRenderer,
     parts: FrameParts,
     size: (i32, i32),
 ) -> Result<Vec<LiviElement>, Box<dyn std::error::Error>> {
-    let Some(program) = parts.cal else {
+    let Some(program) = parts.cal.clone() else {
         return Ok(parts.elements);
     };
-    let (w, h) = size;
-    let mut tex: GlesTexture = Offscreen::<GlesTexture>::create_buffer(
-        renderer,
-        Fourcc::Abgr8888,
-        smithay::utils::Size::from((w, h)),
-    )?;
-    {
-        let mut tracker = OutputDamageTracker::new((w, h), 1.0, Transform::Normal);
-        let mut fb = Bind::<GlesTexture>::bind(renderer, &mut tex)?;
-        tracker.render_output::<LiviElement, _>(
-            renderer,
-            &mut fb,
-            0,
-            &parts.elements,
-            parts.clear,
-        )?;
-    }
+    let tex = composed(renderer, &parts, size)?;
     let texture = TextureRenderElement::from_static_texture(
         Id::new(),
         renderer.context_id(),
@@ -719,31 +832,19 @@ pub fn calibrated(
     ))])
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_calibrated<T>(
     renderer: &mut GlesRenderer,
     target: &mut T,
-    elements: &[LiviElement],
-    clear: Color32F,
-    size: (i32, i32),
+    parts: &FrameParts,
     program: &GlesTexProgram,
-    uniforms: &[Uniform<'static>],
+    size: (i32, i32),
     transform: Transform,
 ) -> Result<SyncPoint, Box<dyn std::error::Error>>
 where
     GlesRenderer: Bind<T>,
 {
     let (w, h) = size;
-    let mut tex: GlesTexture = Offscreen::<GlesTexture>::create_buffer(
-        renderer,
-        Fourcc::Abgr8888,
-        smithay::utils::Size::from((w, h)),
-    )?;
-    {
-        let mut offscreen_tracker = OutputDamageTracker::new((w, h), 1.0, Transform::Normal);
-        let mut fb = Bind::<GlesTexture>::bind(renderer, &mut tex)?;
-        offscreen_tracker.render_output::<LiviElement, _>(renderer, &mut fb, 0, elements, clear)?;
-    }
+    let tex = composed(renderer, parts, size)?;
     let mut fb = renderer.bind(target)?;
     let mut frame = renderer.render(&mut fb, smithay::utils::Size::from((w, h)), transform)?;
     let full = Rectangle::<i32, smithay::utils::Physical>::new((0, 0).into(), (w, h).into());
@@ -759,7 +860,7 @@ where
         Transform::Normal,
         1.0,
         Some(program),
-        uniforms,
+        &parts.uniforms,
     )?;
     Ok(frame.finish()?)
 }

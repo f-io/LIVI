@@ -9,11 +9,12 @@ name = "livi-core"
 path = "src/main.rs"
 
 [features]
-default = ["url-video", "sdr", "mutter", "net", "video-files", "kuksa"]
+default = ["url-video", "sdr", "mutter", "net", "video-files", "kuksa", "icc"]
 url-video = ["livi-cp/url-video"]
 video-files = []
 sdr = ["dep:livi-dab", "dep:livi-fm", "dep:livi-raon", "dep:livi-rtlsdr"]
 mutter = ["dep:zbus"]
+icc = ["dep:lcms2"]
 kuksa = ["dep:livi-kuksa"]
 net = ["dep:livi-web", "dep:reqwest", "dep:skrifa"]
 uart-module = []
@@ -73,6 +74,9 @@ livi-aaudio.workspace = true
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 futures-util.workspace = true
 livi-web = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+lcms2 = { version = "6.3.0", features = ["static"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 plist = "1"

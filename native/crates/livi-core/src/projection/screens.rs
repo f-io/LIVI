@@ -25,7 +25,7 @@ impl Projection {
         let before = self.wants.main;
         let last = std::mem::replace(&mut self.asked, asked);
         let camera = self.reverse_camera();
-        for screen in [Screen::Main, Screen::Cluster, Screen::Aux] {
+        for screen in Screen::ALL {
             if asked.get(screen) != last.get(screen) && !(camera && screen == Screen::Main) {
                 *self.wants.get_mut(screen) = *asked.get(screen);
             }

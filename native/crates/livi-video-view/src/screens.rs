@@ -164,7 +164,7 @@ struct Screens {
     windows: HashMap<String, usize>,
     placements: HashMap<String, Placement>,
     drawn: HashMap<u32, Drawn>,
-    gamma: Option<[f64; 5]>,
+    gamma: HashMap<String, [f64; 5]>,
     backdrop: Option<[u8; 3]>,
     blur: HashMap<String, [f64; 4]>,
 }
@@ -216,13 +216,15 @@ pub fn apply(cmd: Command) -> Option<String> {
             });
             return Some(format!("blurs {}\n", u8::from(cfg!(target_os = "macos"))));
         }
-        Command::Gamma(v) => on_main(|| {
+        Command::Gamma { role, values } => on_main(|| {
             let mut s = screens();
             // Every state change brings it again, the display only takes a new one.
-            if s.gamma.replace(v) == Some(v) {
+            if s.gamma.insert(role.clone(), values) == Some(values) {
                 return;
             }
-            s.windows.values().for_each(|&w| correct(w, v));
+            if let Some(&w) = s.windows.get(&role) {
+                correct(w, values);
+            }
         }),
         _ => {}
     }
@@ -322,7 +324,11 @@ pub fn set_window(screen: &str, window: usize) {
         } else {
             Vec::new()
         };
-        let (backdrop, gamma, blur) = (s.backdrop, s.gamma, s.blur.get(screen).copied());
+        let (backdrop, gamma, blur) = (
+            s.backdrop,
+            s.gamma.get(screen).copied(),
+            s.blur.get(screen).copied(),
+        );
         drop(s);
         gone.iter().for_each(|v| v.stop());
         if window != 0 {

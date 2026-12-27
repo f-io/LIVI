@@ -575,7 +575,7 @@ fn set_curves(handle: usize) -> bool {
         return true;
     }
     let correction = *lock(&CORRECTION);
-    let [r, g, b] = correction.unwrap_or_default().table(size);
+    let [r, g, b] = correction.unwrap_or_default().table(None, size);
     if let Err(e) = busy_retry(|| card.set_gamma(crtc, &r, &g, &b)) {
         eprintln!("[video] the display refused the gamma table: {e}");
     }

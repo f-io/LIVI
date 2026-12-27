@@ -136,6 +136,13 @@ pub enum Action {
     RemoveMfi {
         file: MfiFile,
     },
+    ImportColorProfile {
+        screen: Screen,
+        path: String,
+    },
+    RemoveColorProfile {
+        screen: Screen,
+    },
     CreateApiToken,
     DeleteApiToken,
     ApplySettings,

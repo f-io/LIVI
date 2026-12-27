@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+use livi_core_proto::state::Screen;
+
 use crate::i18n::Strings;
 use crate::settings::view::{Local, Row, RowKind};
 
@@ -10,6 +12,7 @@ pub enum Wanted {
     Picture,
     Certificate,
     Identity,
+    ColorProfile(Screen),
 }
 
 impl Wanted {
@@ -18,6 +21,7 @@ impl Wanted {
             Wanted::Picture => &[".png", ".jpg", ".jpeg"],
             Wanted::Certificate => &[".p7b"],
             Wanted::Identity => &[".pk8"],
+            Wanted::ColorProfile(_) => &[".icc", ".icm"],
         }
     }
 
@@ -31,6 +35,7 @@ impl Wanted {
             Wanted::Picture => t.t("settings.importPng", "Import PNG"),
             Wanted::Certificate => t.t("settings.mfiCertificate", "Certificate"),
             Wanted::Identity => t.t("settings.mfiIdentity", "Identity"),
+            Wanted::ColorProfile(_) => t.t("settings.colorProfile", "Color Profile"),
         }
     }
 
@@ -39,6 +44,7 @@ impl Wanted {
             Wanted::Picture => "ImageOutlined",
             Wanted::Certificate => "VerifiedUserOutlined",
             Wanted::Identity => "KeyOutlined",
+            Wanted::ColorProfile(_) => "PaletteOutlined",
         }
     }
 }

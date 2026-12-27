@@ -244,6 +244,8 @@ impl Services {
                 if started.is_none() {
                     println!("[core] running without the compositor");
                 }
+                let profiles = started.is_some() && crate::color_profile::SUPPORTED;
+                hub.update(|s| s.system.color_profiles = profiles);
                 started
             }
             _ => None,
@@ -408,6 +410,11 @@ impl Services {
             res,
             user_data.to_path_buf(),
             host_ready,
+        ));
+        tokio::spawn(follow_profiles(
+            user_data.join("color-profiles"),
+            state.clone(),
+            ctrl.clone(),
         ));
         tokio::spawn(follow_state(
             state.clone(),
@@ -795,15 +802,29 @@ async fn follow_display(
     }
 }
 
+async fn follow_profiles(dir: PathBuf, mut state: watch::Receiver<State>, ctrl: CompositorControl) {
+    let mut last = None;
+    loop {
+        let now = state.borrow_and_update().config.display_profile.clone();
+        if last.as_ref() != Some(&now) {
+            for screen in Screen::ALL {
+                let table = &now.get(screen).table;
+                let table = (!table.is_empty()).then(|| dir.join(table));
+                ctrl.profile(name_of(screen), table.as_deref());
+            }
+            last = Some(now);
+        }
+        if state.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
 fn apply_display(cfg: &Config, ctrl: &CompositorControl) {
     ctrl.backdrop(&backdrop_hex(cfg));
-    ctrl.gamma(
-        cfg.display_gamma,
-        cfg.display_contrast,
-        cfg.display_color_r,
-        cfg.display_color_g,
-        cfg.display_color_b,
-    );
+    for screen in Screen::ALL {
+        ctrl.gamma(name_of(screen), cfg.correction(screen));
+    }
 }
 
 type ScreenWant = (&'static str, bool, Option<(u32, u32)>);
@@ -886,11 +907,9 @@ async fn follow_state(
             l.config.dark_mode != now.config.dark_mode
                 || l.config.background_color_dark != now.config.background_color_dark
                 || l.config.background_color_light != now.config.background_color_light
-                || l.config.display_gamma != now.config.display_gamma
-                || l.config.display_contrast != now.config.display_contrast
-                || l.config.display_color_r != now.config.display_color_r
-                || l.config.display_color_g != now.config.display_color_g
-                || l.config.display_color_b != now.config.display_color_b
+                || Screen::ALL
+                    .iter()
+                    .any(|&s| l.config.correction(s) != now.config.correction(s))
         });
         if display_changed {
             apply_display(&now.config, &ctrl);

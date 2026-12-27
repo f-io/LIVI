@@ -56,6 +56,14 @@ nusb is dual-licensed under the **MIT OR Apache-2.0** license.
 
 https://github.com/kevinmehall/nusb
 
+### Little CMS
+
+This application bundles **Little CMS** (compiled into the `livi-core` binary on Linux, which reads ICC color profiles with it).
+
+Little CMS is licensed under the **MIT License**, Copyright Marti Maria Saguer.
+
+https://www.littlecms.com/
+
 ### Eclipse KUKSA protocol definitions
 
 This application bundles the **kuksa.val.v2** protobuf definitions of Eclipse KUKSA (compiled into `livi-core`, which talks to the KUKSA Databroker).

@@ -55,6 +55,33 @@ fn touch_page(screen: Screen) -> Node {
     .hidden(Condition::DisplaysNotSettable)
 }
 
+fn color_pages(screen: Screen) -> Vec<Node> {
+    let page = |segment, label, icon, page| {
+        Node::route(segment, label, vec![Node::custom(label, segment, page)]).icon(icon)
+    };
+    vec![
+        page(
+            "contrastGamma",
+            Label::plain("Contrast / Gamma"),
+            "contrastGamma",
+            CustomPage::ContrastGammaCalibration(screen),
+        ),
+        page(
+            "color",
+            Label::plain("Color"),
+            "displayColor",
+            CustomPage::ColorCalibration(screen),
+        ),
+        page(
+            "colorProfile",
+            Label::new("settings.colorProfile", "Color Profile"),
+            "colorProfile",
+            CustomPage::ColorProfile(screen),
+        )
+        .hidden(Condition::NoColorProfiles),
+    ]
+}
+
 fn display_rows(screen: Screen) -> Vec<Node> {
     let (connector_path, mode_path, rotation_path) = match screen {
         Screen::Main => (
@@ -528,6 +555,7 @@ fn screen_settings() -> Node {
                         fullscreen("kiosk.main"),
                         touch_page(Screen::Main),
                     ],
+                    color_pages(Screen::Main),
                 ]
                 .concat(),
             )
@@ -570,6 +598,7 @@ fn screen_settings() -> Node {
                         fullscreen("kiosk.cluster"),
                         touch_page(Screen::Cluster),
                     ],
+                    color_pages(Screen::Cluster),
                 ]
                 .concat(),
             )
@@ -612,6 +641,7 @@ fn screen_settings() -> Node {
                         fullscreen("kiosk.aux"),
                         touch_page(Screen::Aux),
                     ],
+                    color_pages(Screen::Aux),
                 ]
                 .concat(),
             )

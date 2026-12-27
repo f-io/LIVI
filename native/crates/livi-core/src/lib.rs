@@ -17,6 +17,7 @@ mod app;
 mod audio;
 mod camera;
 mod cd;
+mod color_profile;
 mod devices;
 mod dongle;
 mod files;
@@ -172,6 +173,7 @@ pub async fn run(
         Core::new(hub, config_file, uid, quit.clone(), asks_tx)
             .with_mfi(user_data.join("mfi"))
             .with_jwt(user_data.join("api/jwt"))
+            .with_profiles(user_data.join("color-profiles"))
             .with_shared(Shared::new(&paths.helper.shared)),
     );
     if let Err(e) = core.refresh_mfi().await {

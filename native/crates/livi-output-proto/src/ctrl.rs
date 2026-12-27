@@ -60,7 +60,14 @@ pub enum Command {
         band: Option<[f64; 4]>,
     },
     Backdrop([u8; 3]),
-    Gamma([f64; 5]),
+    Gamma {
+        role: String,
+        values: [f64; 5],
+    },
+    Profile {
+        role: String,
+        table: Option<String>,
+    },
     TouchCals(usize),
     TouchCal {
         name: String,
@@ -123,9 +130,13 @@ impl fmt::Display for Command {
                 f.write_str("backdrop")?;
                 joined(f, rgb)
             }
-            Self::Gamma(values) => {
-                f.write_str("gamma")?;
+            Self::Gamma { role, values } => {
+                write!(f, "gamma {role}")?;
                 joined(f, values)
+            }
+            Self::Profile { role, table } => {
+                write!(f, "profile {role}")?;
+                table.iter().try_for_each(|path| write!(f, " {path}"))
             }
             Self::TouchCals(count) => write!(f, "touchcals {count}"),
             Self::TouchCal { name, cal } => {
@@ -233,7 +244,17 @@ impl Command {
                 Self::Blur { role, band }
             }
             "backdrop" => Self::Backdrop(numbers(words.by_ref())?),
-            "gamma" => Self::Gamma(numbers(words.by_ref())?),
+            "gamma" => Self::Gamma {
+                role: word(&mut words)?,
+                values: numbers(words.by_ref())?,
+            },
+            "profile" => {
+                let mut parts = line.splitn(3, ' ').skip(1);
+                return Some(Self::Profile {
+                    role: parts.next().filter(|r| !r.is_empty())?.to_string(),
+                    table: parts.next().filter(|p| !p.is_empty()).map(str::to_string),
+                });
+            }
             "touchcals" => Self::TouchCals(words.next()?.parse().ok()?),
             "touchcal" => {
                 let mut parts = line.splitn(10, ' ').skip(1);
@@ -331,7 +352,16 @@ mod tests {
             band: None,
         });
         round_trip(Command::Backdrop([212, 212, 212]));
-        round_trip(Command::Gamma([1.0, 1.2, 1.0, 0.9, 1.0]));
+        round_trip(Command::Gamma {
+            role: "cluster".into(),
+            values: [1.0, 1.2, 1.0, 0.9, 1.0],
+        });
+        for table in [None, Some("/home/a b/color-profiles/1f.lut".into())] {
+            round_trip(Command::Profile {
+                role: "cluster".into(),
+                table,
+            });
+        }
         round_trip(Command::TouchCals(2));
         round_trip(Command::TouchCal {
             name: "ILITEK Multi Touch".into(),

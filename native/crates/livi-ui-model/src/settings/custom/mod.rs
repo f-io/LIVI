@@ -7,6 +7,7 @@ mod bindings;
 pub mod bluetooth;
 mod car;
 pub mod clock;
+mod color_profile;
 mod devices;
 pub mod eq;
 pub mod files;
@@ -62,6 +63,7 @@ pub fn rows(page: CustomPage, state: &Value, t: &Strings, facts: &Facts) -> Opti
         CustomPage::GpsHwInfo => gps::hardware(state, t),
         CustomPage::IconUploader => icon::rows(state, t),
         CustomPage::MfiCertificate => mfi::rows(state, t),
+        CustomPage::ColorProfile(screen) => color_profile::rows(screen, state, t),
         CustomPage::Touch(screen) => touch::rows(screen, state, t),
         CustomPage::EqCurve => eq::curve(state, eq::Dots::Off),
         CustomPage::EqFilterCurve => eq::curve(state, eq::Dots::Picked),

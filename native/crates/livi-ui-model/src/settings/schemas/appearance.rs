@@ -103,26 +103,6 @@ pub fn schema() -> Node {
             )
             .icon("uiColors"),
             Node::route(
-                "display-contrast-gamma",
-                Label::plain("Contrast / Gamma"),
-                vec![Node::custom(
-                    Label::plain("Contrast / Gamma"),
-                    "displayGamma",
-                    CustomPage::ContrastGammaCalibration,
-                )],
-            )
-            .icon("contrastGamma"),
-            Node::route(
-                "display-color",
-                Label::plain("Color"),
-                vec![Node::custom(
-                    Label::plain("Color"),
-                    "displayColorR",
-                    CustomPage::ColorCalibration,
-                )],
-            )
-            .icon("displayColor"),
-            Node::route(
                 "ui-icon",
                 Label::new("settings.uiIcon", "UI Icon"),
                 vec![Node::custom(
