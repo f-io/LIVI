@@ -1,7 +1,7 @@
 {
-  "version": "11.0.1",
-  "build": "d50f4ae",
+  "version": "11.1.0",
+  "build": "d23238a",
   "file": "livi-link-ax520.lfwb",
-  "size": 3963891,
-  "sha256": "52ce9188d7e8d7c3d12633192b5e3113866d240b69f27c817e96bdf2ce0ea1ab"
+  "size": 3964603,
+  "sha256": "72de6ba40d9113e0192e72ddd2fa5f1bcd5ac4c1c01068835fd49bbeb486a6d6"
 }
