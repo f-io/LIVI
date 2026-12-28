@@ -73,7 +73,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
- "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -211,7 +210,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
  "x11rb",
 ]
 
@@ -1877,7 +1876,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc 0.2.192",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2374,7 +2373,7 @@ dependencies = [
  "gobject-sys",
  "libc 0.2.192",
  "system-deps",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3397,7 +3396,7 @@ dependencies = [
  "livi-base",
  "livi-netstack",
  "livi-session-io",
- "nusb 0.2.10",
+ "nusb 0.2.11",
  "nusb 0.2.9",
  "thiserror 2.0.24",
  "tokio",
@@ -4271,7 +4270,7 @@ version = "11.1.0"
 dependencies = [
  "livi-cfg",
  "livi-session-io",
- "nusb 0.2.10",
+ "nusb 0.2.11",
  "nusb 0.2.9",
  "tokio",
 ]
@@ -4600,7 +4599,7 @@ dependencies = [
  "livi-netstack",
  "livi-session-io",
  "livi-wifi",
- "nusb 0.2.10",
+ "nusb 0.2.11",
  "nusb 0.2.9",
  "thiserror 2.0.24",
  "tokio",
@@ -4628,7 +4627,7 @@ dependencies = [
  "livi-link-host",
  "livi-link-provision",
  "livi-session-io",
- "nusb 0.2.10",
+ "nusb 0.2.11",
  "tokio",
 ]
 
@@ -4711,7 +4710,7 @@ dependencies = [
 name = "livi-raon"
 version = "11.1.0"
 dependencies = [
- "nusb 0.2.10",
+ "nusb 0.2.11",
  "nusb 0.2.9",
 ]
 
@@ -4719,7 +4718,7 @@ dependencies = [
 name = "livi-rtlsdr"
 version = "11.1.0"
 dependencies = [
- "nusb 0.2.10",
+ "nusb 0.2.11",
  "nusb 0.2.9",
 ]
 
@@ -4741,7 +4740,7 @@ dependencies = [
  "futures-util",
  "livi-base",
  "livi-cfg",
- "nusb 0.2.10",
+ "nusb 0.2.11",
  "nusb 0.2.9",
  "serde_json",
  "thiserror 2.0.24",
@@ -5407,9 +5406,9 @@ dependencies = [
 
 [[package]]
 name = "nusb"
-version = "0.2.10"
+version = "0.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31ec5c8ca04dd57425f76c853f89f207805eb549e1ea9bff3c544de469590d20"
+checksum = "2df4e0fe9f44010e2093d0f235c57d2158a0a0992f04bb84994f4f67059c3159"
 dependencies = [
  "core-foundation 0.10.1",
  "core-foundation-sys",
@@ -6574,7 +6573,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7058,7 +7057,7 @@ dependencies = [
  "errno",
  "libc 0.2.192",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -7116,7 +7115,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8039,10 +8038,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.7",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9328,7 +9327,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
