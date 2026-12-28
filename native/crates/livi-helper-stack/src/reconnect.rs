@@ -10,6 +10,10 @@ use tokio::time::Instant;
 #[cfg(feature = "bluez")]
 use zbus::Connection;
 
+#[cfg(feature = "bluez")]
+use crate::bluez_device;
+#[cfg(feature = "bluez")]
+use crate::shared_sock::remove_device;
 use crate::state::HelperState;
 
 pub const PING_TIMEOUT: Duration = Duration::from_secs(1);
@@ -17,6 +21,8 @@ const FAST_INTERVAL: Duration = Duration::from_secs(1);
 const FAST_ATTEMPTS: u32 = 15;
 const SLOW_INTERVAL: Duration = Duration::from_secs(30);
 const STALE: Duration = Duration::from_secs(10);
+#[cfg(feature = "bluez")]
+const KEY_MISSING: &str = "br-connection-key-missing";
 
 pub enum Link {
     Up,
@@ -140,13 +146,20 @@ pub struct Bluez {
 }
 
 #[cfg(feature = "bluez")]
+impl Bluez {
+    async fn path(&self, mac: &str) -> String {
+        bluez_device::path(&self.conn, &self.adapter, mac).await
+    }
+}
+
+#[cfg(feature = "bluez")]
 impl Paging for Bluez {
     fn ready(&self) -> bool {
         crate::net::wlan_link_local(&(self.ap_iface)()).is_some()
     }
 
     async fn link(&self, mac: &str) -> Link {
-        match device_is(&self.conn, &device_path(&self.adapter, mac), "Connected").await {
+        match bluez_device::flag(&self.conn, &self.path(mac).await, "Connected").await {
             Some(true) => Link::Up,
             Some(false) => Link::Down,
             None => Link::Unknown,
@@ -154,20 +167,20 @@ impl Paging for Bluez {
     }
 
     async fn pairing(&self, mac: &str) -> bool {
-        let path = device_path(&self.adapter, mac);
-        device_is(&self.conn, &path, "Paired").await == Some(false)
+        let path = self.path(mac).await;
+        bluez_device::flag(&self.conn, &path, "Paired").await == Some(false)
     }
 
     async fn poke(&self, mac: &str, wake: Option<&str>) {
         if wake.is_some() {
-            let path = device_path(&self.adapter, mac);
+            let path = self.path(mac).await;
             let _ = tokio::time::timeout(PING_TIMEOUT, page(&self.conn, &path, wake)).await;
         }
     }
 
     async fn page(&self, mac: &str, wake: Option<&str>) -> Option<bool> {
         println!("[bt] paging {mac}");
-        let path = device_path(&self.adapter, mac);
+        let path = self.path(mac).await;
         match tokio::time::timeout(PING_TIMEOUT, page(&self.conn, &path, wake)).await {
             Ok(Ok(())) => {
                 println!("[bt] {mac} connected");
@@ -175,6 +188,12 @@ impl Paging for Bluez {
             }
             Ok(Err(e)) => {
                 println!("[bt] {mac} page failed: {e}");
+                if e.to_string().contains(KEY_MISSING) {
+                    println!("[bt] {mac} no longer knows its pairing, dropping the key");
+                    if let Err(e) = remove_device(&self.conn, &self.adapter, mac).await {
+                        eprintln!("[bt] {mac}: {e}");
+                    }
+                }
                 Some(false)
             }
             Err(_) => Some(false),
@@ -182,37 +201,16 @@ impl Paging for Bluez {
     }
 
     async fn disconnect(&self, mac: &str) {
-        let _ = disconnect(&self.conn, &device_path(&self.adapter, mac)).await;
+        let _ = disconnect(&self.conn, &self.path(mac).await).await;
     }
 }
 
 #[cfg(feature = "bluez")]
-fn device_path(adapter: &str, mac: &str) -> String {
-    format!(
-        "/org/bluez/{}/dev_{}",
-        adapter,
-        mac.replace(':', "_").to_uppercase()
-    )
-}
-
-#[cfg(feature = "bluez")]
-async fn device_is(conn: &Connection, path: &str, property: &str) -> Option<bool> {
-    let reply = conn
-        .call_method(
-            Some("org.bluez"),
-            path,
-            Some("org.freedesktop.DBus.Properties"),
-            "Get",
-            &("org.bluez.Device1", property),
-        )
-        .await
-        .ok()?;
-    let value: zbus::OwnedVariant = reply.body().deserialize().ok()?;
-    bool::try_from(value).ok()
-}
-
-#[cfg(feature = "bluez")]
-async fn page(conn: &Connection, path: &str, uuid: Option<&str>) -> Result<(), zbus::Error> {
+pub(crate) async fn page(
+    conn: &Connection,
+    path: &str,
+    uuid: Option<&str>,
+) -> Result<(), zbus::Error> {
     match uuid {
         Some(uuid) => {
             conn.call_method(

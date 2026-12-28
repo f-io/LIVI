@@ -10,10 +10,10 @@ use std::sync::Arc;
 use livi_core_proto::aa_events::Track;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
-#[cfg(feature = "bluez")]
-use zbus::OwnedVariant;
 
 use crate::BtError;
+#[cfg(feature = "bluez")]
+use crate::bluez_device;
 use crate::livi_sock::{Broadcaster, Bus};
 use crate::pairing::Pairing;
 
@@ -227,15 +227,6 @@ pub(crate) async fn read_line(stream: &mut UnixStream) -> io::Result<String> {
 }
 
 #[cfg(feature = "bluez")]
-fn device_path(adapter: &str, mac: &str) -> String {
-    format!(
-        "/org/bluez/{}/dev_{}",
-        adapter,
-        mac.replace(':', "_").to_uppercase()
-    )
-}
-
-#[cfg(feature = "bluez")]
 async fn device_call(
     bus: &Bus,
     adapter: &str,
@@ -246,7 +237,7 @@ async fn device_call(
     if mac.is_empty() {
         return Err(BtError::NoMac(method));
     }
-    let path = device_path(adapter, mac);
+    let path = bluez_device::path(bus, adapter, mac).await;
     let result = match uuid {
         Some(uuid) => {
             bus.call_method(
@@ -278,7 +269,7 @@ pub(crate) async fn remove_device(bus: &Bus, adapter: &str, mac: &str) -> Result
     if mac.is_empty() {
         return Err(BtError::NoMac("remove"));
     }
-    let path = zbus::ObjectPath::try_from(device_path(adapter, mac))?;
+    let path = zbus::ObjectPath::try_from(bluez_device::path(bus, adapter, mac).await)?;
     let adapter_path = format!("/org/bluez/{adapter}");
     bus.call_method(
         Some("org.bluez"),
@@ -293,19 +284,7 @@ pub(crate) async fn remove_device(bus: &Bus, adapter: &str, mac: &str) -> Result
 
 #[cfg(feature = "bluez")]
 async fn list_devices(bus: &Bus, adapter: &str, all: bool) -> Result<String, BtError> {
-    let reply = bus
-        .call_method(
-            Some("org.bluez"),
-            "/",
-            Some("org.freedesktop.DBus.ObjectManager"),
-            "GetManagedObjects",
-            &(),
-        )
-        .await?;
-    let objects: std::collections::HashMap<
-        zbus::OwnedObjectPath,
-        std::collections::HashMap<String, std::collections::HashMap<String, OwnedVariant>>,
-    > = reply.body().deserialize()?;
+    let objects = bluez_device::objects(bus).await?;
 
     let prefix = format!("/org/bluez/{adapter}/dev_");
     let mut devices = Vec::new();
@@ -399,7 +378,7 @@ async fn pair(bus: &Bus, adapter: &str, mac: &str, pairing: &Pairing) -> Result<
     let paired = device_call(bus, adapter, mac, "Pair", None).await;
     pairing.dial(None);
     paired?;
-    trust(bus, &device_path(adapter, mac)).await;
+    trust(bus, &bluez_device::path(bus, adapter, mac).await).await;
     device_call(bus, adapter, mac, "Connect", None).await
 }
 
@@ -415,8 +394,14 @@ async fn bluez_verb(bus: &Bus, verb: &str, arg: &str, deps: &SharedSockDeps) -> 
         "list_paired" | "list_devices" => list_devices(bus, adapter, verb == "list_devices")
             .await
             .unwrap_or_else(|e| err_json(&e.to_string())),
-        "scan" => action(scan(bus, adapter).await),
-        "pair" => action(pair(bus, adapter, arg, &deps.pairing).await),
+        "scan" => {
+            let _ = bluez_device::answer_pairings(bus).await;
+            action(scan(bus, adapter).await)
+        }
+        "pair" => {
+            let _ = bluez_device::answer_pairings(bus).await;
+            action(pair(bus, adapter, arg, &deps.pairing).await)
+        }
         "connect" => {
             let (mac, uuid) = match arg.split_once(' ') {
                 Some((m, u)) => (m, Some(u)),
