@@ -9,7 +9,7 @@ use reqwest::{Client, Url};
 use super::logos::{Image, MAX_LOGO, Trouble, get, head, image};
 use crate::dns;
 use crate::radio::Band;
-use crate::radio::country::iso;
+use crate::radio::country::{iso, spelled_out};
 
 const MAX_ANSWER: usize = 1 << 20;
 const CANDIDATES: usize = 8;
@@ -37,6 +37,19 @@ pub async fn find(
     let Some(country) = iso(country) else {
         return Ok(None);
     };
+    let found = search(client, band, label, country).await?;
+    match spelled_out(label, country).filter(|_| found.is_none()) {
+        Some(full) => search(client, band, &full, country).await,
+        None => Ok(found),
+    }
+}
+
+async fn search(
+    client: &Client,
+    band: Band,
+    label: &str,
+    country: &str,
+) -> Result<Option<Image>, Trouble> {
     let Some(server) = dns::srv("_api._tcp.radio-browser.info").await? else {
         return Ok(None);
     };

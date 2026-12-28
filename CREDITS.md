@@ -72,6 +72,14 @@ They are licensed under the **Apache License 2.0**, Copyright Contributors to th
 
 https://github.com/eclipse-kuksa/kuksa-proto
 
+### iso-codes
+
+This application bundles a list of region codes (`native/crates/livi-core/src/radio/regions.txt`, compiled into `livi-core`), taken from the ISO 3166-2 data of the Debian iso-codes project, shortened and extended by a few German abbreviations.
+
+iso-codes is licensed under the **GNU Lesser General Public License 2.1 or later (LGPL-2.1-or-later)**.
+
+https://salsa.debian.org/iso-codes-team/iso-codes
+
 ### COVESA Vehicle Signal Specification
 
 This application bundles the **Vehicle Signal Specification 6.1** catalogue of COVESA (`native/crates/livi-core-proto/vss/vss-6.1.json`, compiled into `livi-core`), taken unchanged from the official release.

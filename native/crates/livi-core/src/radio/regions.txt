@@ -1,0 +1,624 @@
+BE BRU Bruxelles-Capitale
+BE VAN Antwerpen
+BE VBR Vlaams-Brabant
+BE VLG Vlaams Gewest
+BE VLI Limburg
+BE VOV Oost-Vlaanderen
+BE VWV West-Vlaanderen
+BE WAL wallonne
+BE WBR Brabant wallon
+BE WHT Hainaut
+BE WLG Liège
+BE WLX Luxembourg
+BE WNA Namur
+CH AG Aargau
+CH AI Appenzell Innerrhoden
+CH AR Appenzell Ausserrhoden
+CH BE Berne
+CH BL Basel-Landschaft
+CH BS Basel-Stadt
+CH FR Fribourg
+CH GE Genève
+CH GL Glarus
+CH GR Graubünden
+CH JU Jura
+CH LU Luzern
+CH NE Neuchâtel
+CH NW Nidwalden
+CH OW Obwalden
+CH SG Sankt Gallen
+CH SH Schaffhausen
+CH SO Solothurn
+CH SZ Schwyz
+CH TG Thurgau
+CH TI Ticino
+CH UR Uri
+CH VD Vaud
+CH VS Valais
+CH ZG Zug
+CH ZH Zürich
+DE BB Brandenburg
+DE BE Berlin
+DE BW Baden-Württemberg
+DE BY Bayern
+DE FFM Frankfurt
+DE HB Bremen
+DE HE Hessen
+DE HH Hamburg
+DE LSA Sachsen-Anhalt
+DE MUC München
+DE MV Mecklenburg-Vorpommern
+DE NDS Niedersachsen
+DE NI Niedersachsen
+DE NRW Nordrhein-Westfalen
+DE NW Nordrhein-Westfalen
+DE RP Rheinland-Pfalz
+DE SH Schleswig-Holstein
+DE SL Saarland
+DE SN Sachsen
+DE ST Sachsen-Anhalt
+DE TH Thüringen
+ES AB Albacete
+ES AL Almería
+ES AN Andalucía
+ES AR Aragón
+ES AS Asturias
+ES AV Ávila
+ES BA Badajoz
+ES BI Bizkaia
+ES BU Burgos
+ES CA Cádiz
+ES CB Cantabria
+ES CC Cáceres
+ES CE Ceuta
+ES CL Castilla y León
+ES CM Castilla-La Mancha
+ES CN Canarias
+ES CO Córdoba
+ES CR Ciudad Real
+ES CS Castellón
+ES CT Catalunya
+ES CU Cuenca
+ES EX Extremadura
+ES GA Galicia
+ES GC Las Palmas
+ES GI Girona
+ES GR Granada
+ES GU Guadalajara
+ES HU Huesca
+ES IB Illes Balears
+ES LE León
+ES LO La Rioja
+ES LU Lugo
+ES MA Málaga
+ES MC Murcia
+ES MD Madrid
+ES ML Melilla
+ES MU Murcia
+ES NA Navarra
+ES NC Navarra
+ES OR Ourense
+ES PM Illes Balears
+ES PO Pontevedra
+ES PV País Vasco
+ES RI La Rioja
+ES SA Salamanca
+ES SE Sevilla
+ES SG Segovia
+ES SO Soria
+ES SS Gipuzkoa
+ES TE Teruel
+ES TF Santa Cruz de Tenerife
+ES TO Toledo
+ES VA Valladolid
+ES VC Valenciana
+ES VI Álava
+ES ZA Zamora
+FR ARA Auvergne-Rhône-Alpes
+FR BFC Bourgogne-Franche-Comté
+FR BL Saint-Barthélemy
+FR BRE Bretagne
+FR CP Clipperton
+FR CVL Centre-Val de Loire
+FR GES Grand-Est
+FR HDF Hauts-de-France
+FR IDF Île-de-France
+FR MF Saint-Martin
+FR NAQ Nouvelle-Aquitaine
+FR NC Nouvelle-Calédonie
+FR NOR Normandie
+FR OCC Occitanie
+FR PAC Provence-Alpes-Côte-d’Azur
+FR PDL Pays-de-la-Loire
+FR PF Polynésie française
+FR PM Saint-Pierre-et-Miquelon
+FR TF Terres australes françaises
+FR WF Wallis-et-Futuna
+GB ABC Armagh City
+GB ABD Aberdeenshire
+GB ABE Aberdeen City
+GB AGB Argyll and Bute
+GB AGY Isle of Anglesey
+GB AND Ards and North Down
+GB ANN Antrim and Newtownabbey
+GB ANS Angus
+GB BAS Bath and North East Somerset
+GB BBD Blackburn with Darwen
+GB BCP Bournemouth
+GB BDF Bedford
+GB BDG Barking and Dagenham
+GB BEN Brent
+GB BEX Bexley
+GB BFS Belfast City
+GB BGE Bridgend
+GB BGW Blaenau Gwent
+GB BIR Birmingham
+GB BKM Buckinghamshire
+GB BNE Barnet
+GB BNH Brighton and Hove
+GB BNS Barnsley
+GB BOL Bolton
+GB BPL Blackpool
+GB BRC Bracknell Forest
+GB BRD Bradford
+GB BRY Bromley
+GB BST Bristol
+GB BUR Bury
+GB CAM Cambridgeshire
+GB CAY Caerphilly
+GB CBF Central Bedfordshire
+GB CCG Causeway Coast and Glens
+GB CGN Ceredigion
+GB CHE Cheshire East
+GB CHW Cheshire West and Chester
+GB CLD Calderdale
+GB CLK Clackmannanshire
+GB CMA Cumbria
+GB CMD Camden
+GB CMN Carmarthenshire
+GB CON Cornwall
+GB COV Coventry
+GB CRF Cardiff
+GB CRY Croydon
+GB CWY Conwy
+GB DAL Darlington
+GB DBY Derbyshire
+GB DEN Denbighshire
+GB DER Derby
+GB DEV Devon
+GB DGY Dumfries and Galloway
+GB DNC Doncaster
+GB DND Dundee City
+GB DOR Dorset
+GB DRS Derry and Strabane
+GB DUD Dudley
+GB DUR Durham
+GB EAL Ealing
+GB EAY East Ayrshire
+GB EDH Edinburgh
+GB EDU East Dunbartonshire
+GB ELN East Lothian
+GB ELS Eilean Siar
+GB ENF Enfield
+GB ENG England
+GB ERW East Renfrewshire
+GB ERY East Riding of Yorkshire
+GB ESS Essex
+GB ESX East Sussex
+GB FAL Falkirk
+GB FIF Fife
+GB FLN Flintshire
+GB FMO Fermanagh and Omagh
+GB GAT Gateshead
+GB GLG Glasgow City
+GB GLS Gloucestershire
+GB GRE Greenwich
+GB GWN Gwynedd
+GB HAL Halton
+GB HAM Hampshire
+GB HAV Havering
+GB HCK Hackney
+GB HEF Herefordshire
+GB HIL Hillingdon
+GB HLD Highland
+GB HMF Hammersmith and Fulham
+GB HNS Hounslow
+GB HPL Hartlepool
+GB HRT Hertfordshire
+GB HRW Harrow
+GB HRY Haringey
+GB IOS Isles of Scilly
+GB IOW Isle of Wight
+GB ISL Islington
+GB IVC Inverclyde
+GB KEC Kensington and Chelsea
+GB KEN Kent
+GB KHL Kingston upon Hull
+GB KIR Kirklees
+GB KTT Kingston upon Thames
+GB KWL Knowsley
+GB LAN Lancashire
+GB LBC Lisburn and Castlereagh
+GB LBH Lambeth
+GB LCE Leicester
+GB LDS Leeds
+GB LEC Leicestershire
+GB LEW Lewisham
+GB LIN Lincolnshire
+GB LIV Liverpool
+GB LND London
+GB LUT Luton
+GB MAN Manchester
+GB MDB Middlesbrough
+GB MDW Medway
+GB MEA Mid and East Antrim
+GB MIK Milton Keynes
+GB MLN Midlothian
+GB MON Monmouthshire
+GB MRT Merton
+GB MRY Moray
+GB MTY Merthyr Tydfil
+GB MUL Mid-Ulster
+GB NAY North Ayrshire
+GB NBL Northumberland
+GB NEL North East Lincolnshire
+GB NET Newcastle upon Tyne
+GB NFK Norfolk
+GB NGM Nottingham
+GB NIR Northern Ireland
+GB NLK North Lanarkshire
+GB NLN North Lincolnshire
+GB NMD Newry
+GB NNH North Northamptonshire
+GB NSM North Somerset
+GB NTL Neath Port Talbot
+GB NTT Nottinghamshire
+GB NTY North Tyneside
+GB NWM Newham
+GB NWP Newport
+GB NYK North Yorkshire
+GB OLD Oldham
+GB ORK Orkney Islands
+GB OXF Oxfordshire
+GB PEM Pembrokeshire
+GB PKN Perth and Kinross
+GB PLY Plymouth
+GB POR Portsmouth
+GB POW Powys
+GB PTE Peterborough
+GB RCC Redcar and Cleveland
+GB RCH Rochdale
+GB RCT Rhondda Cynon Taff
+GB RDB Redbridge
+GB RDG Reading
+GB RFW Renfrewshire
+GB RIC Richmond upon Thames
+GB ROT Rotherham
+GB RUT Rutland
+GB SAW Sandwell
+GB SAY South Ayrshire
+GB SCB Scottish Borders
+GB SCT Scotland
+GB SFK Suffolk
+GB SFT Sefton
+GB SGC South Gloucestershire
+GB SHF Sheffield
+GB SHN St. Helens
+GB SHR Shropshire
+GB SKP Stockport
+GB SLF Salford
+GB SLG Slough
+GB SLK South Lanarkshire
+GB SND Sunderland
+GB SOL Solihull
+GB SOM Somerset
+GB SOS Southend-on-Sea
+GB SRY Surrey
+GB STE Stoke-on-Trent
+GB STG Stirling
+GB STH Southampton
+GB STN Sutton
+GB STS Staffordshire
+GB STT Stockton-on-Tees
+GB STY South Tyneside
+GB SWA Swansea
+GB SWD Swindon
+GB SWK Southwark
+GB TAM Tameside
+GB TFW Telford and Wrekin
+GB THR Thurrock
+GB TOB Torbay
+GB TOF Torfaen
+GB TRF Trafford
+GB TWH Tower Hamlets
+GB VGL Vale of Glamorgan
+GB WAR Warwickshire
+GB WBK West Berkshire
+GB WDU West Dunbartonshire
+GB WFT Waltham Forest
+GB WGN Wigan
+GB WIL Wiltshire
+GB WKF Wakefield
+GB WLL Walsall
+GB WLN West Lothian
+GB WLS Wales
+GB WLV Wolverhampton
+GB WND Wandsworth
+GB WNH West Northamptonshire
+GB WNM Windsor and Maidenhead
+GB WOK Wokingham
+GB WOR Worcestershire
+GB WRL Wirral
+GB WRT Warrington
+GB WRX Wrexham
+GB WSM Westminster
+GB WSX West Sussex
+GB YOR York
+GB ZET Shetland Islands
+HU BA Baranya
+HU BC Békéscsaba
+HU BE Békés
+HU BK Bács-Kiskun
+HU BU Budapest
+HU BZ Borsod-Abaúj-Zemplén
+HU CS Csongrád-Csanád
+HU DE Debrecen
+HU DU Dunaújváros
+HU EG Eger
+HU ER Érd
+HU FE Fejér
+HU GS Győr-Moson-Sopron
+HU GY Győr
+HU HB Hajdú-Bihar
+HU HE Heves
+HU HV Hódmezővásárhely
+HU JN Jász-Nagykun-Szolnok
+HU KE Komárom-Esztergom
+HU KM Kecskemét
+HU KV Kaposvár
+HU MI Miskolc
+HU NK Nagykanizsa
+HU NO Nógrád
+HU NY Nyíregyháza
+HU PE Pest
+HU PS Pécs
+HU SD Szeged
+HU SF Székesfehérvár
+HU SH Szombathely
+HU SK Szolnok
+HU SN Sopron
+HU SO Somogy
+HU SS Szekszárd
+HU ST Salgótarján
+HU SZ Szabolcs-Szatmár-Bereg
+HU TB Tatabánya
+HU TO Tolna
+HU VA Vas
+HU VE Veszprém
+HU VM Veszprém
+HU ZA Zala
+HU ZE Zalaegerszeg
+IE CE Clare
+IE CN Cavan
+IE CO Cork
+IE CW Carlow
+IE DL Donegal
+IE KE Kildare
+IE KK Kilkenny
+IE KY Kerry
+IE LD Longford
+IE LH Louth
+IE LK Limerick
+IE LM Leitrim
+IE LS Laois
+IE MH Meath
+IE MN Monaghan
+IE MO Mayo
+IE OY Offaly
+IE RN Roscommon
+IE SO Sligo
+IE TA Tipperary
+IE WD Waterford
+IE WH Westmeath
+IE WW Wicklow
+IE WX Wexford
+IT AG Agrigento
+IT AL Alessandria
+IT AN Ancona
+IT AP Ascoli Piceno
+IT AQ L'Aquila
+IT AR Arezzo
+IT AT Asti
+IT AV Avellino
+IT BA Bari
+IT BG Bergamo
+IT BI Biella
+IT BL Belluno
+IT BN Benevento
+IT BO Bologna
+IT BR Brindisi
+IT BS Brescia
+IT BT Barletta-Andria-Trani
+IT BZ Bolzano
+IT CA Cagliari
+IT CB Campobasso
+IT CE Caserta
+IT CH Chieti
+IT CL Caltanissetta
+IT CN Cuneo
+IT CO Como
+IT CR Cremona
+IT CS Cosenza
+IT CT Catania
+IT CZ Catanzaro
+IT EN Enna
+IT FC Forlì-Cesena
+IT FE Ferrara
+IT FG Foggia
+IT FI Firenze
+IT FR Frosinone
+IT GE Genova
+IT GO Gorizia
+IT GR Grosseto
+IT IM Imperia
+IT IS Isernia
+IT KR Crotone
+IT LC Lecco
+IT LE Lecce
+IT LI Livorno
+IT LO Lodi
+IT LT Latina
+IT LU Lucca
+IT MB Monza e Brianza
+IT MC Macerata
+IT ME Messina
+IT MI Milano
+IT MN Mantova
+IT MO Modena
+IT MS Massa-Carrara
+IT MT Matera
+IT NA Napoli
+IT NO Novara
+IT NU Nuoro
+IT OR Oristano
+IT PA Palermo
+IT PC Piacenza
+IT PD Padova
+IT PE Pescara
+IT PG Perugia
+IT PI Pisa
+IT PN Pordenone
+IT PO Prato
+IT PR Parma
+IT PT Pistoia
+IT PU Pesaro e Urbino
+IT PV Pavia
+IT PZ Potenza
+IT RA Ravenna
+IT RC Reggio Calabria
+IT RE Reggio Emilia
+IT RG Ragusa
+IT RI Rieti
+IT RM Roma
+IT RN Rimini
+IT RO Rovigo
+IT SA Salerno
+IT SI Siena
+IT SO Sondrio
+IT SP La Spezia
+IT SR Siracusa
+IT SS Sassari
+IT SU Sud Sardegna
+IT SV Savona
+IT TA Taranto
+IT TE Teramo
+IT TN Trento
+IT TO Torino
+IT TP Trapani
+IT TR Terni
+IT TS Trieste
+IT UD Udine
+IT VA Varese
+IT VB Verbano-Cusio-Ossola
+IT VC Vercelli
+IT VE Venezia
+IT VI Vicenza
+IT VR Verona
+IT VT Viterbo
+IT VV Vibo Valentia
+LT AL Alytaus apskritis
+LT KL Klaipėdos apskritis
+LT KU Kauno apskritis
+LT MR Marijampolės apskritis
+LT PN Panevėžio apskritis
+LT SA Šiaulių apskritis
+LT TA Tauragės apskritis
+LT TE Telšių apskritis
+LT UT Utenos apskritis
+LT VL Vilniaus apskritis
+LU CA Capellen
+LU CL Clervaux
+LU DI Diekirch
+LU EC Echternach
+LU ES Esch-sur-Alzette
+LU GR Grevenmacher
+LU LU Luxembourg
+LU ME Mersch
+LU RD Redange
+LU RM Remich
+LU VD Vianden
+LU WI Wiltz
+LV DGV Daugavpils
+LV JEL Jelgava
+LV JUR Jūrmala
+LV LPX Liepāja
+LV REZ Rēzekne
+LV RIX Rīga
+LV VEN Ventspils
+NL AW Aruba
+NL CW Curaçao
+NL DR Drenthe
+NL FL Flevoland
+NL FR Fryslân
+NL GE Gelderland
+NL GR Groningen
+NL LI Limburg
+NL NB Noord-Brabant
+NL NH Noord-Holland
+NL OV Overijssel
+NL SX Sint Maarten
+NL UT Utrecht
+NL ZE Zeeland
+NL ZH Zuid-Holland
+RO AB Alba
+RO AG Argeș
+RO AR Arad
+RO BC Bacău
+RO BH Bihor
+RO BN Bistrița-Năsăud
+RO BR Brăila
+RO BT Botoșani
+RO BV Brașov
+RO BZ Buzău
+RO CJ Cluj
+RO CL Călărași
+RO CS Caraș-Severin
+RO CT Constanța
+RO CV Covasna
+RO DB Dâmbovița
+RO DJ Dolj
+RO GJ Gorj
+RO GL Galați
+RO GR Giurgiu
+RO HD Hunedoara
+RO HR Harghita
+RO IF Ilfov
+RO IL Ialomița
+RO IS Iași
+RO MH Mehedinți
+RO MM Maramureș
+RO MS Mureș
+RO NT Neamț
+RO OT Olt
+RO PH Prahova
+RO SB Sibiu
+RO SJ Sălaj
+RO SM Satu Mare
+RO SV Suceava
+RO TL Tulcea
+RO TM Timiș
+RO TR Teleorman
+RO VL Vâlcea
+RO VN Vrancea
+RO VS Vaslui
+SE AB Stockholms län
+SE AC Västerbottens län
+SE BD Norrbottens län
+SK BC Banskobystrický kraj
+SK BL Bratislavský kraj
+SK KI Košický kraj
+SK NI Nitriansky kraj
+SK PV Prešovský kraj
+SK TA Trnavský kraj
+SK TC Trenčiansky kraj
+SK ZI Žilinský kraj

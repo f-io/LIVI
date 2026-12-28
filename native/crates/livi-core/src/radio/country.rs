@@ -11,6 +11,9 @@ const COUNTRIES: [&str; 5] = [
     "MD EE -- -- -- UA XK PT SI AM UZ GE -- TM BA",
 ];
 
+#[cfg(feature = "net")]
+const REGIONS: &str = include_str!("regions.txt");
+
 fn named(row: &str, digit: u16) -> Option<&str> {
     let name = row.split(' ').nth(usize::from(digit).checked_sub(1)?)?;
     (name != "--").then_some(name)
@@ -21,6 +24,20 @@ pub fn iso(code: &str) -> Option<&'static str> {
     let code = u16::from_str_radix(code, 16).ok()?;
     let row = (code as u8).checked_sub(FIRST_ECC)?;
     named(COUNTRIES.get(usize::from(row))?, code >> 8)
+}
+
+#[cfg(feature = "net")]
+pub fn spelled_out(label: &str, country: &str) -> Option<String> {
+    let region = |word: &str| {
+        REGIONS.lines().find_map(|line| {
+            let (code, name) = line.strip_prefix(country)?.trim_start().split_once(' ')?;
+            (code == word).then_some(name)
+        })
+    };
+    let words = label.split_whitespace();
+    let full: Vec<&str> = words.map(|w| region(w).unwrap_or(w)).collect();
+    let full = full.join(" ");
+    (full != label.trim()).then_some(full)
 }
 
 pub fn ecc(country: &str, digit: u16) -> Option<u8> {
@@ -43,6 +60,27 @@ mod tests {
         assert_eq!(iso("ce1"), Some("GB"));
         assert_eq!(iso("4e3"), None);
         assert_eq!(iso("1f0"), None);
+    }
+
+    #[cfg(feature = "net")]
+    #[test]
+    fn region_codes_are_spelled_out_in_their_own_country() {
+        assert_eq!(
+            spelled_out("ROCK ANTENNE HH", "DE").as_deref(),
+            Some("ROCK ANTENNE Hamburg")
+        );
+        assert_eq!(
+            spelled_out("Radio MI", "IT").as_deref(),
+            Some("Radio Milano")
+        );
+        assert_eq!(
+            spelled_out("Radio NRW", "DE").as_deref(),
+            Some("Radio Nordrhein-Westfalen")
+        );
+        assert_eq!(spelled_out("ROCK ANTENNE HH", "IT"), None);
+        assert_eq!(spelled_out("Hh FM", "DE"), None);
+        assert_eq!(spelled_out("NDR 2", "DE"), None);
+        assert_eq!(spelled_out("Radio FM TV", "IT"), None);
     }
 
     #[test]
