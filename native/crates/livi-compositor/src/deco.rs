@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
-use ab_glyph::{Font, FontVec, ScaleFont};
+use ab_glyph::{Font, FontRef, ScaleFont};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::utils::Transform;
 use tiny_skia::{Color, Paint, PathBuilder, Pixmap, Stroke, Transform as SkTransform};
 
 use crate::state::{BTN_W, TITLEBAR_H};
+
+const TITLE_FONT: &[u8] = include_bytes!("../../livi-ui/ui/fonts/Roboto-400.ttf");
 
 pub struct DecoSet {
     pub titlebar: MemoryRenderBuffer,
@@ -102,27 +104,10 @@ pub fn draw_button(sym: BtnSym) -> MemoryRenderBuffer {
     to_buffer(&pm)
 }
 
-fn load_font() -> Option<FontVec> {
-    let mut db = fontdb::Database::new();
-    db.load_system_fonts();
-    let query = fontdb::Query {
-        families: &[fontdb::Family::SansSerif],
-        ..Default::default()
-    };
-    let id = db.query(&query)?;
-    let (source, index) = db.face_source(id)?;
-    let data = match source {
-        fontdb::Source::Binary(data) => data.as_ref().as_ref().to_vec(),
-        fontdb::Source::File(path) => std::fs::read(path).ok()?,
-        fontdb::Source::SharedFile(_, data) => data.as_ref().as_ref().to_vec(),
-    };
-    FontVec::try_from_vec_and_index(data, index).ok()
-}
-
 pub fn draw_title(text: &str) -> (MemoryRenderBuffer, i32) {
     let h = TITLEBAR_H as f32;
     let size = h * 0.55;
-    let Some(font) = load_font() else {
+    let Ok(font) = FontRef::try_from_slice(TITLE_FONT) else {
         let pm = Pixmap::new(1, TITLEBAR_H as u32).unwrap();
         return (to_buffer(&pm), 1);
     };
@@ -174,5 +159,18 @@ pub fn build(role: &str, width: i32) -> DecoSet {
         btn_min: draw_button(BtnSym::Min),
         btn_fs: draw_button(BtnSym::Fs),
         btn_close: draw_button(BtnSym::Close),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_window_title_has_glyphs() {
+        for role in ["main", "cluster", "aux"] {
+            let (_, w) = draw_title(crate::state::role_title(role));
+            assert!(w > TITLEBAR_H / 2, "{role}: {w}");
+        }
     }
 }
