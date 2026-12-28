@@ -8,7 +8,6 @@ use crate::mot::{self, DG_BODY, DG_HEADER, DataGroup, Segments, Trigger};
 
 const OBJECTS: usize = 4;
 const MAX_BYTES: usize = 1 << 20;
-const LATE_SECS: u64 = 10;
 
 pub fn now() -> u64 {
     std::time::SystemTime::now()
@@ -75,16 +74,15 @@ impl Slideshow {
             return None;
         }
         let slide = Slide { mime, data: body };
-        match header.trigger? {
-            Trigger::Now => Some(slide),
-            Trigger::At(t) if t > now => {
+        match header.trigger {
+            Some(Trigger::At(t)) if t > now => {
                 if self.held.len() >= OBJECTS {
                     self.held.remove(0);
                 }
                 self.held.push((t, slide));
                 None
             }
-            Trigger::At(t) => (now - t <= LATE_SECS).then_some(slide),
+            _ => Some(slide),
         }
     }
 }
@@ -159,22 +157,15 @@ mod tests {
     }
 
     #[test]
-    fn the_trigger_time_decides_when_a_slide_shows() {
+    fn only_a_future_trigger_time_holds_a_slide_back() {
+        assert!(slide(&mut Slideshow::default(), 1, &[]).is_some());
         let mut s = Slideshow::default();
-        assert_eq!(
-            slide(&mut s, 1, &[]),
-            None,
-            "no trigger time: held, not shown"
-        );
-        assert!(
-            slide(&mut s, 2, &at(1_000_020)).is_some(),
-            "trigger time reached"
-        );
-        assert_eq!(slide(&mut s, 3, &at(1_000_020 - 120)), None, "long past");
-        assert_eq!(slide(&mut s, 4, &at(1_000_020 + 120)), None, "future: held");
+        assert!(slide(&mut s, 2, &at(1_000_020 - 120)).is_some());
+        assert!(slide(&mut s, 3, &at(1_000_020)).is_some());
+        assert_eq!(slide(&mut s, 4, &at(1_000_020 + 120)), None);
         assert_eq!(s.due(1_000_020 + 60), None);
         assert!(s.due(1_000_020 + 120).is_some());
-        assert_eq!(s.due(1_000_020 + 180), None, "shown once");
+        assert_eq!(s.due(1_000_020 + 180), None);
     }
 
     #[test]
