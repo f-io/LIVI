@@ -241,8 +241,20 @@ fn render_settings(ui: &AppWindow) {
 }
 
 fn apply(ui: &AppWindow, update: Update) {
+    let media = matches!(
+        update,
+        Update::Media(_)
+            | Update::Radio(_)
+            | Update::Line(_)
+            | Update::Cd(_)
+            | Update::Files(_)
+            | Update::Sources(_)
+            | Update::Look(_)
+            | Update::Open(_)
+            | Update::Fonts(_)
+    );
     match update {
-        Update::Media(m) => CLIENT.with_borrow(|c| media_ui::apply_media(ui, c.as_ref(), m)),
+        Update::Media(m) => media_ui::apply_media(ui, m),
         Update::Radio(r) => media_ui::apply_radio(ui, *r),
         Update::Line(l) => media_ui::apply_line(ui, l),
         Update::Cd(c) => media_ui::apply_cd(ui, c),
@@ -295,7 +307,17 @@ fn apply(ui: &AppWindow, update: Update) {
             });
         }
         Update::Settings => render_settings(ui),
-        Update::Spectrum(bands) => spectrum_ui::draw(ui, &bands),
+        Update::Spectrum(bands) => {
+            if ui.get_page() == Page::Media && ui.get_show_spectrum() {
+                spectrum_ui::draw(
+                    ui.window(),
+                    &ui.global::<SpectrumState>(),
+                    ui.global::<Theme>().get_highlight(),
+                    &bands,
+                );
+            }
+            secondary::spectrum(&bands);
+        }
         Update::Open(path) if interaction_ui::open() && ui.get_page() == Page::Interaction => {
             println!("[ui] {path} waits for the open question")
         }
@@ -308,7 +330,10 @@ fn apply(ui: &AppWindow, update: Update) {
         }),
         Update::Volume(level) => overlay_ui::volume(ui, level),
         Update::PhoneName(name) => overlay_ui::phone(ui, &name),
-        Update::Camera(found) => ui.set_camera_found(found),
+        Update::Camera(found) => {
+            ui.set_camera_found(found);
+            secondary::camera(found);
+        }
         Update::MainMask(mask) => ui.set_main_mask(dashboard_ui::mask_data(mask)),
         Update::ViewArea(area) => ui.set_view_area(view_area(area)),
         Update::Video(video) => video_ui::show(ui, video),
@@ -331,6 +356,18 @@ fn apply(ui: &AppWindow, update: Update) {
             }
         }
     }
+    if media {
+        secondary::media(ui);
+    }
+}
+
+pub(crate) fn want_spectrum(ui: &AppWindow) {
+    let on = ui.get_page() == Page::Media && ui.get_show_spectrum() || secondary::spectrum_shown();
+    CLIENT.with_borrow(|c| {
+        if let Some(c) = c {
+            c.spectrum(on);
+        }
+    });
 }
 
 pub(crate) fn view_area(area: livi_core_proto::config::ViewArea) -> ViewArea {
@@ -428,7 +465,7 @@ fn reported(ui: &AppWindow, client: &Client, page: Page) {
     if let Some(path) = path {
         client.path(&path);
     }
-    client.spectrum(page == Page::Media && ui.get_show_spectrum());
+    want_spectrum(ui);
     media_ui::follow(ui);
     if page != Page::Settings {
         settings_ui::leave(ui, client);
@@ -565,8 +602,12 @@ fn wire(ui: &AppWindow, client: &Client) {
     });
     media_ui::wire(ui, client);
     ui.on_spectrum_changed({
-        let c = client.clone();
-        move |on| c.spectrum(on)
+        let weak = weak.clone();
+        move |_| {
+            if let Some(ui) = weak.upgrade() {
+                want_spectrum(&ui);
+            }
+        }
     });
     dashboard_ui::wire(&ui.global::<DashState>(), client);
     ui.global::<DashState>().on_band({

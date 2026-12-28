@@ -65,15 +65,17 @@ export component Nav inherits Rectangle {
     in property <bool> asleep;
     callback select(Page);
 
-    width: Ui.xs-icons ? Ui.nav-width : max(Ui.icon-size + 16px, Ui.show-clock ? clock-text.preferred-width : 0) + 2 * Ui.nav-pad + 1px;
+    property <bool> clock-shown: Ui.show-clock && root.clock != "";
+
+    width: Ui.xs-icons ? Ui.nav-width : max(Ui.icon-size + 16px, root.clock-shown ? clock-text.preferred-width : 0) + 2 * Ui.nav-pad + 1px;
     background: Theme.background;
     opacity: root.asleep ? 0 : 1;
     animate opacity { duration: 220ms; easing: ease; }
 
     VerticalLayout {
         Rectangle {
-            visible: Ui.show-clock;
-            height: Ui.show-clock ? clock-text.preferred-height + 16px : 0;
+            visible: root.clock-shown;
+            height: root.clock-shown ? clock-text.preferred-height + 16px : 0;
             clock-text := Text {
                 x: (parent.width - self.width) / 2;
                 y: 16px;

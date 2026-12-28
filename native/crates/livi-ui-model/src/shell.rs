@@ -4,6 +4,7 @@
 
 use livi_base::hex::rgb;
 use livi_core_proto::config::{Config, HandDriveType};
+use livi_core_proto::state::Screen;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -33,12 +34,12 @@ impl Tab {
         }
     }
 
-    pub fn shown(self, config: &Config) -> bool {
+    pub fn shown(self, config: &Config, screen: Screen) -> bool {
         match self {
-            Self::Projection | Self::Settings => true,
-            Self::Media => config.media.main,
-            Self::Dashboard => config.dashboard.main,
-            Self::Camera => config.camera.main && !config.camera_id.is_empty(),
+            Self::Projection | Self::Settings => screen == Screen::Main,
+            Self::Media => *config.media.get(screen),
+            Self::Dashboard => *config.dashboard.get(screen),
+            Self::Camera => *config.camera.get(screen) && !config.camera_id.is_empty(),
         }
     }
 
@@ -62,12 +63,14 @@ pub struct Look {
     pub language: String,
 }
 
-pub fn tabs(config: &Config) -> Vec<Tab> {
-    TABS.into_iter().filter(|t| t.shown(config)).collect()
+pub fn tabs(config: &Config, screen: Screen) -> Vec<Tab> {
+    TABS.into_iter()
+        .filter(|t| t.shown(config, screen))
+        .collect()
 }
 
 pub fn start_path<'a>(config: &Config, wanted: &'a str) -> &'a str {
-    if tabs(config).iter().any(|t| t.holds(wanted)) {
+    if tabs(config, Screen::Main).iter().any(|t| t.holds(wanted)) {
         wanted
     } else {
         Tab::Projection.path()
@@ -118,7 +121,7 @@ pub fn look(config: &Config) -> Look {
     };
     let positive = |v: u32, fallback: i32| if v > 0 { v as i32 } else { fallback };
     Look {
-        tabs: tabs(config),
+        tabs: tabs(config, Screen::Main),
         right_hand: config.hand == HandDriveType::Rhd,
         dark,
         primary: pick(&config.primary_color_dark, &config.primary_color_light),
@@ -155,13 +158,13 @@ mod tests {
         config.camera.main = true;
         config.camera_id.clear();
         assert_eq!(
-            tabs(&config),
+            tabs(&config, Screen::Main),
             vec![Tab::Projection, Tab::Media, Tab::Settings]
         );
         config.dashboard.main = true;
         config.camera_id = "cam0".into();
         assert_eq!(
-            tabs(&config),
+            tabs(&config, Screen::Main),
             vec![
                 Tab::Projection,
                 Tab::Media,
@@ -169,6 +172,22 @@ mod tests {
                 Tab::Camera,
                 Tab::Settings
             ]
+        );
+    }
+
+    #[test]
+    fn the_other_screens_show_only_what_is_routed_there() {
+        let mut config = defaults();
+        config.media.aux = true;
+        config.dashboard.aux = false;
+        config.camera.aux = true;
+        config.camera_id.clear();
+        assert_eq!(tabs(&config, Screen::Aux), vec![Tab::Media]);
+        config.dashboard.aux = true;
+        config.camera_id = "cam0".into();
+        assert_eq!(
+            tabs(&config, Screen::Aux),
+            vec![Tab::Media, Tab::Dashboard, Tab::Camera]
         );
     }
 

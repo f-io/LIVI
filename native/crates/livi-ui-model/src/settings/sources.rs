@@ -296,7 +296,7 @@ fn start_pages(state: &Value, t: &Strings) -> Vec<Offer> {
             Tab::Settings => ("settings.startPageSettings", "Settings"),
         };
         let name = t.t(key, text);
-        let shown = tab.shown(&config);
+        let shown = tab.shown(&config, livi_core_proto::state::Screen::Main);
         add(name.clone(), tab.path().to_string(), shown);
         if tab == Tab::Media {
             let below = |source: &str| format!("{name} \u{b7} {source}");

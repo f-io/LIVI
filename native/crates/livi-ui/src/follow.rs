@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use livi_core_proto::state::{Cd, Files, Front, Line, Protocol, State, VideoPlayback};
-use livi_ui_model::shell::{Look, look};
+use livi_ui_model::shell::{Look, Tab, look};
 use livi_ui_model::sources::{Source, sources};
 
 use crate::PhoneState;
@@ -235,7 +235,7 @@ impl Follow {
             }
             self.others
                 .retain(|(screen, _)| wanted.iter().any(|w| w.screen == *screen));
-            for w in wanted.iter().filter(|w| w.dashboard) {
+            for w in wanted.iter().filter(|w| w.tabs.contains(&Tab::Dashboard)) {
                 let reader = match self.others.iter_mut().position(|(s, _)| *s == w.screen) {
                     Some(i) => &mut self.others[i].1,
                     None => {

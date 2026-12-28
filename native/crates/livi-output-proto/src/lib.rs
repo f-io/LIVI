@@ -85,6 +85,9 @@ pub const PLANE_MAIN: u32 = 0x7a00_0001;
 pub const PLANE_VIDEO: u32 = 0x7a00_0002;
 pub const PLANE_CAMERA: u32 = 0x7a00_0003;
 pub const PLANE_AIRPLAY: u32 = 0x7a00_0004;
+pub const PLANE_CAMERA_CLUSTER: u32 = 0x7a00_0005;
+pub const PLANE_CAMERA_AUX: u32 = 0x7a00_0006;
+pub const CAMERA_PLANES: [u32; 3] = [PLANE_CAMERA, PLANE_CAMERA_CLUSTER, PLANE_CAMERA_AUX];
 pub const PLANE_CLUSTER_RECV: u32 = 0x7a00_0010;
 pub const CLUSTER_RECV_ID: u32 = 0x7a00_0010;
 pub const CLUSTER_PLANE_MIN: u32 = 0x7a00_0011;
@@ -125,6 +128,14 @@ pub fn cluster_tag(screen: &str) -> String {
     format!("cluster-{screen}")
 }
 
+pub fn camera_tag(screen: &str) -> String {
+    if screen == SCREENS[0] {
+        CAMERA_TAG.into()
+    } else {
+        format!("{CAMERA_TAG}-{screen}")
+    }
+}
+
 pub fn video_app_id(tag: &str) -> String {
     format!("{VIDEO_APP_ID}:{tag}")
 }
@@ -140,8 +151,8 @@ pub fn plane_place(id: u32) -> Option<(String, &'static str)> {
     if id == PLANE_VIDEO {
         return Some((VIDEO_TAG.into(), SCREENS[0]));
     }
-    if id == PLANE_CAMERA {
-        return Some((CAMERA_TAG.into(), SCREENS[0]));
+    if let Some(i) = CAMERA_PLANES.iter().position(|&p| p == id) {
+        return Some((camera_tag(SCREENS[i]), SCREENS[i]));
     }
     if id == PLANE_AIRPLAY {
         return Some((AIRPLAY_TAG.into(), SCREENS[0]));
@@ -480,6 +491,14 @@ mod tests {
         assert_eq!(plane_place(PLANE_VIDEO), Some(("video".into(), "main")));
         assert_eq!(plane_place(PLANE_CAMERA), Some(("camera".into(), "main")));
         assert_eq!(plane_place(PLANE_AIRPLAY), Some(("airplay".into(), "main")));
+        assert_eq!(
+            plane_place(PLANE_CAMERA_CLUSTER),
+            Some(("camera-cluster".into(), "cluster"))
+        );
+        assert_eq!(
+            plane_place(PLANE_CAMERA_AUX),
+            Some(("camera-aux".into(), "aux"))
+        );
         assert_eq!(
             plane_place(CLUSTER_PLANE_MIN + 1),
             Some(("cluster-cluster".into(), "cluster"))

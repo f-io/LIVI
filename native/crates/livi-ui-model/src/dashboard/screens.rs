@@ -5,6 +5,8 @@
 use livi_core_proto::config::{ViewArea, WindowBounds};
 use livi_core_proto::state::{Screen, State};
 
+use crate::shell::{Tab, tabs};
+
 const MIN_SIZE: u32 = 200;
 const MAX_SIZE: u32 = 7680;
 
@@ -15,7 +17,7 @@ pub struct Secondary {
     pub height: u32,
     pub bounds: Option<WindowBounds>,
     pub kiosk: bool,
-    pub dashboard: bool,
+    pub tabs: Vec<Tab>,
     pub view_area: ViewArea,
 }
 
@@ -54,7 +56,7 @@ pub fn secondary(state: &State) -> Vec<Secondary> {
         height: size(h),
         bounds: bounds.filter(|b| b.width >= MIN_SIZE && b.height >= MIN_SIZE),
         kiosk: *c.kiosk.get(screen),
-        dashboard: *c.dashboard.get(screen),
+        tabs: tabs(c, screen),
         view_area: *c.view_area.get(screen),
     })
     .collect()

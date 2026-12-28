@@ -4,9 +4,10 @@
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use livi_core_proto::state::Screen;
 use livi_output_proto::{
-    AIRPLAY_TAG, CAMERA_TAG, CLUSTER_PLANE_MIN, CameraOrder, MAIN_TAG, PLANE_AIRPLAY, PLANE_CAMERA,
-    PLANE_MAIN, PLANE_VIDEO, SCREENS, VIDEO_TAG,
+    AIRPLAY_TAG, CAMERA_PLANES, CLUSTER_PLANE_MIN, CameraOrder, MAIN_TAG, PLANE_AIRPLAY,
+    PLANE_MAIN, PLANE_VIDEO, SCREENS, VIDEO_TAG, camera_tag,
 };
 use tokio::sync::broadcast;
 
@@ -312,16 +313,19 @@ impl CameraPlane {
         Arc::new(Self { gst, comp })
     }
 
-    pub fn open(&self, order: &CameraOrder) {
+    pub fn open(&self, screen: Screen, order: &CameraOrder) {
+        let i = screen as usize;
+        let tag = camera_tag(SCREENS[i]);
         self.comp
-            .videocfg(CAMERA_TAG, SCREEN, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-        self.comp.videoshow(CAMERA_TAG, true);
-        self.gst.open_camera(PLANE_CAMERA, order);
+            .videocfg(&tag, SCREENS[i], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        self.comp.videoshow(&tag, true);
+        self.gst.open_camera(CAMERA_PLANES[i], order);
     }
 
-    pub fn close(&self) {
-        self.comp.videoshow(CAMERA_TAG, false);
-        self.gst.stop(PLANE_CAMERA);
+    pub fn close(&self, screen: Screen) {
+        let i = screen as usize;
+        self.comp.videoshow(&camera_tag(SCREENS[i]), false);
+        self.gst.stop(CAMERA_PLANES[i]);
     }
 }
 

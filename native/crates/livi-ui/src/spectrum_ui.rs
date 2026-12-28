@@ -4,24 +4,23 @@
 
 use std::cell::{Cell, RefCell};
 
-use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
+use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer, Window};
 
-use crate::{AppWindow, SpectrumState, Theme};
+use crate::SpectrumState;
 
 thread_local! {
     static BUFFERS: RefCell<[Option<SharedPixelBuffer<Rgba8Pixel>>; 2]> = const { RefCell::new([None, None]) };
     static NEXT: Cell<usize> = const { Cell::new(0) };
 }
 
-pub fn draw(ui: &AppWindow, bands: &[f32]) {
-    let state = ui.global::<SpectrumState>();
-    let scale = ui.window().scale_factor();
+pub fn draw(window: &Window, state: &SpectrumState<'_>, highlight: Color, bands: &[f32]) {
+    let scale = window.scale_factor();
     let w = (state.get_width() * scale).round().max(0.0) as usize;
     let h = (state.get_height() * scale).round().max(0.0) as usize;
     if w == 0 || h == 0 || bands.is_empty() {
         return;
     }
-    let fill = rgba(ui.global::<Theme>().get_highlight());
+    let fill = rgba(highlight);
     let slot = NEXT.replace(NEXT.get() ^ 1);
     let image = BUFFERS.with_borrow_mut(|buffers| {
         let buffer = &mut buffers[slot];

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use livi_core_proto::state::{CameraView, Front, State};
+use livi_core_proto::state::{CameraView, Front, Screen, State};
 use livi_media::output::{Output, OutputEvent};
 use livi_media::planes::CameraPlane;
 use livi_output_proto::{CameraOrder, CameraSeen};
@@ -29,8 +29,11 @@ fn fallback(saved: &str, cameras: &[CameraView]) -> Option<String> {
     (!cameras.iter().any(|c| c.id == saved)).then(|| first.id.clone())
 }
 
-fn wanted(s: &State) -> Option<CameraOrder> {
-    if s.front.main != Front::Camera || s.cameras.is_empty() {
+fn wanted(s: &State) -> Option<(Screen, CameraOrder)> {
+    let screen = Screen::ALL
+        .into_iter()
+        .find(|&on| *s.front.get(on) == Front::Camera)?;
+    if s.cameras.is_empty() {
         return None;
     }
     let device = s
@@ -40,11 +43,12 @@ fn wanted(s: &State) -> Option<CameraOrder> {
         .unwrap_or(&s.cameras[0])
         .id
         .clone();
-    Some(CameraOrder {
+    let order = CameraOrder {
         device,
         rotation: s.config.camera_rotation,
         mirror: s.config.camera_mirror,
-    })
+    };
+    Some((screen, order))
 }
 
 pub async fn run(
@@ -61,7 +65,7 @@ pub async fn run(
     let mut events = gst.subscribe();
     gst.watch_cameras();
     let mut state: watch::Receiver<State> = hub.watch();
-    let mut shown: Option<CameraOrder> = None;
+    let mut shown: Option<(Screen, CameraOrder)> = None;
     loop {
         tokio::select! {
             event = events.recv() => match event {
@@ -86,16 +90,16 @@ pub async fn run(
         if next == shown {
             continue;
         }
-        if shown.is_some() {
+        if let Some((screen, _)) = shown {
             println!("[core] camera off");
-            plane.close();
+            plane.close(screen);
         }
-        if let Some(order) = next.clone() {
+        if let Some((screen, order)) = &next {
             println!(
-                "[core] camera {} on, rotation {} mirror {}",
+                "[core] camera {} on {screen:?}, rotation {} mirror {}",
                 order.device, order.rotation, order.mirror
             );
-            plane.open(&order);
+            plane.open(*screen, order);
         }
         shown = next;
     }
@@ -161,20 +165,28 @@ mod tests {
     }
 
     #[test]
-    fn the_camera_runs_only_while_main_shows_it() {
+    fn the_camera_runs_on_the_first_screen_that_shows_it() {
         assert_eq!(wanted(&state(Front::Livi, cams(&["a", "b"]))), None);
         assert_eq!(wanted(&state(Front::Camera, vec![])), None);
         assert_eq!(
             wanted(&state(Front::Camera, cams(&["a", "b"]))),
-            Some(CameraOrder {
-                device: "b".into(),
-                rotation: 180,
-                mirror: true
-            })
+            Some((
+                Screen::Main,
+                CameraOrder {
+                    device: "b".into(),
+                    rotation: 180,
+                    mirror: true
+                }
+            ))
         );
         assert_eq!(
-            wanted(&state(Front::Camera, cams(&["a"]))).map(|o| o.device),
+            wanted(&state(Front::Camera, cams(&["a"]))).map(|(_, o)| o.device),
             Some("a".into())
         );
+        let mut both = state(Front::Livi, cams(&["a"]));
+        both.front.aux = Front::Camera;
+        assert_eq!(wanted(&both).map(|(s, _)| s), Some(Screen::Aux));
+        both.front.main = Front::Camera;
+        assert_eq!(wanted(&both).map(|(s, _)| s), Some(Screen::Main));
     }
 }
