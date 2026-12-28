@@ -93,6 +93,7 @@ impl Regs {
     }
 
     pub fn i2c_repeater(&self, on: bool) -> Result<(), Error> {
+        self.demod_read(0x0a, 0x01)?;
         self.demod_write(1, 0x01, if on { 0x18 } else { 0x10 }, 1)
     }
 }
