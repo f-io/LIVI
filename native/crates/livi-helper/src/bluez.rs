@@ -47,6 +47,7 @@ pub fn session_cp(cp: &CpConfig, dongle_ap: bool) -> CpConfig {
         return cp.clone();
     }
     CpConfig {
+        wifi_iface: crate::ap_iface(livi_link_host::link::CHOICE),
         ap_mac: livi_link_host::ap::mac().or_else(|| cp.ap_mac.clone()),
         av_address: livi_link_host::link::address(),
         ..cp.clone()
@@ -127,11 +128,16 @@ pub async fn serve(b: Bluetooth, mut stop: watch::Receiver<bool>) -> Result<(), 
         conn.clone(),
         adapter.clone(),
     ));
+    let chosen = if b.dongle_ap {
+        livi_link_host::link::CHOICE.to_string()
+    } else {
+        b.cp.wifi_iface.clone()
+    };
     tokio::spawn(reconnect::run(
         reconnect::Bluez {
             conn: conn.clone(),
             adapter: adapter.clone(),
-            ap_iface: b.cp.wifi_iface.clone(),
+            ap_iface: Box::new(move || crate::ap_iface(&chosen)),
         },
         b.state.clone(),
     ));

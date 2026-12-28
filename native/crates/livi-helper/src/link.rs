@@ -17,15 +17,15 @@ const WATCH_RETRY: Duration = Duration::from_secs(2);
 const MFI_RETRY: Duration = Duration::from_secs(2);
 
 #[cfg(target_os = "linux")]
-async fn ask_for_address(asked: &mut bool) {
-    if *asked {
-        return;
-    }
+async fn ask_for_address(asked: &mut Option<String>) {
     let Some(iface) = livi_link_host::link::host_iface() else {
         return;
     };
-    *asked = true;
+    if asked.as_ref() == Some(&iface) {
+        return;
+    }
     let name = iface.clone();
+    *asked = Some(iface.clone());
     let taken = tokio::task::spawn_blocking(move || livi_link_host::link::take_address(&iface))
         .await
         .unwrap_or(false);
@@ -39,7 +39,7 @@ async fn ask_for_address(asked: &mut bool) {
 }
 
 #[cfg(not(target_os = "linux"))]
-async fn ask_for_address(_asked: &mut bool) {}
+async fn ask_for_address(_asked: &mut Option<String>) {}
 
 pub struct LinkPresence {
     on_bus: AtomicBool,
@@ -103,7 +103,7 @@ impl LinkPresence {
     ) {
         loop {
             self.wait_for(|l| l.on_bus.load(Ordering::SeqCst)).await;
-            let mut asked = false;
+            let mut asked = None;
             let up = loop {
                 if !self.on_bus.load(Ordering::SeqCst) {
                     break false;

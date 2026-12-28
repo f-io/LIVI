@@ -136,13 +136,13 @@ pub async fn run(radio: impl Paging, state: Arc<HelperState>) {
 pub struct Bluez {
     pub conn: Connection,
     pub adapter: String,
-    pub ap_iface: String,
+    pub ap_iface: Box<dyn Fn() -> String + Send + Sync>,
 }
 
 #[cfg(feature = "bluez")]
 impl Paging for Bluez {
     fn ready(&self) -> bool {
-        crate::net::wlan_link_local(&self.ap_iface).is_some()
+        crate::net::wlan_link_local(&(self.ap_iface)()).is_some()
     }
 
     async fn link(&self, mac: &str) -> Link {
