@@ -39,7 +39,7 @@ pub trait AaMedia: Send + Sync + 'static {
     fn feed_path(&self) -> impl Future<Output = String> + Send;
     fn video_feed(&self, session: SessionId, cluster: bool) -> u32;
     fn prime_video(&self, session: SessionId, cluster: bool, codec: VideoCodec);
-    fn video_started(&self, cluster: bool, width: u32, height: u32);
+    fn video_started(&self, session: SessionId, cluster: bool, width: u32, height: u32);
     fn audio_feed(&self, session: SessionId, stream: u32) -> u32;
     fn set_active(&self, session: SessionId, active: bool);
     fn release(&self, session: SessionId);
@@ -107,7 +107,7 @@ pub(crate) mod tests {
             self.note(json!({ "primeVideo": cluster }));
         }
 
-        fn video_started(&self, cluster: bool, width: u32, height: u32) {
+        fn video_started(&self, _: SessionId, cluster: bool, width: u32, height: u32) {
             self.note(json!({ "videoStarted": [cluster, width, height] }));
         }
 

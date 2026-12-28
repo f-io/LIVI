@@ -81,6 +81,7 @@ struct Feeds {
     active: bool,
     video: BTreeMap<bool, u32>,
     codecs: BTreeMap<bool, VideoCodec>,
+    tiers: BTreeMap<bool, (u32, u32)>,
     audio: BTreeMap<u32, u32>,
 }
 
@@ -294,6 +295,22 @@ impl GstAaMedia {
         }
     }
 
+    fn place(&self, cluster: bool, tier: (u32, u32)) {
+        if cluster {
+            self.place_cluster(tier);
+        } else {
+            self.place_main(tier);
+        }
+    }
+
+    fn place_cluster(&self, tier: (u32, u32)) {
+        let cfg = self.state.borrow().config.clone();
+        if crate::projection::carplay::cluster_displayed(&cfg) {
+            self.clusters
+                .set_crop(crop_for(tier, (cfg.cluster_width, cfg.cluster_height)));
+        }
+    }
+
     fn place_main(&self, tier: (u32, u32)) {
         let cfg = self.state.borrow().config.clone();
         let crop = crop_for(tier, (cfg.projection_width, cfg.projection_height));
@@ -337,20 +354,18 @@ impl AaMedia for GstAaMedia {
         }
     }
 
-    fn video_started(&self, cluster: bool, width: u32, height: u32) {
+    fn video_started(&self, session: SessionId, cluster: bool, width: u32, height: u32) {
         if width == 0 || height == 0 {
             return;
         }
-        if !cluster {
-            self.place_main((width, height));
-            return;
-        }
-        let cfg = self.state.borrow().config.clone();
-        if crate::projection::carplay::cluster_displayed(&cfg) {
-            self.clusters.set_crop(crop_for(
-                (width, height),
-                (cfg.cluster_width, cfg.cluster_height),
-            ));
+        let active = {
+            let mut sessions = self.sessions();
+            let feeds = sessions.feeds.entry(session).or_default();
+            feeds.tiers.insert(cluster, (width, height));
+            feeds.active
+        };
+        if active {
+            self.place(cluster, (width, height));
         }
     }
 
@@ -359,7 +374,7 @@ impl AaMedia for GstAaMedia {
     }
 
     fn set_active(&self, session: SessionId, active: bool) {
-        let (feeds, codecs, front) = {
+        let (feeds, codecs, tiers, front) = {
             let mut sessions = self.sessions();
             let feeds = sessions.feeds.entry(session).or_default();
             feeds.active = active;
@@ -370,12 +385,13 @@ impl AaMedia for GstAaMedia {
                 .copied()
                 .collect();
             let codecs = feeds.codecs.clone();
+            let tiers = feeds.tiers.clone();
             if active {
                 sessions.front = Some(session);
             } else if sessions.front == Some(session) {
                 sessions.front = None;
             }
-            (ids, codecs, sessions.front.is_some())
+            (ids, codecs, tiers, sessions.front.is_some())
         };
         for feed in feeds {
             self.gst.set_active_feeder(feed, active);
@@ -387,9 +403,8 @@ impl AaMedia for GstAaMedia {
         for (cluster, codec) in codecs {
             self.prepare(cluster, codec);
         }
-        let crop = *self.crop.borrow();
-        if let Some(c) = crop {
-            self.place_main((c.tier_w as u32, c.tier_h as u32));
+        for (cluster, tier) in tiers {
+            self.place(cluster, tier);
         }
     }
 
@@ -726,9 +741,10 @@ mod tests {
         media.set_host_volume(AudioKind::Media, 0.9, 0);
         assert_eq!(host.next().await, (OP_AUDIO_VOLUME, id, volume(0.3, 200)));
         let crop = media.crop();
-        media.video_started(false, 0, 720);
+        media.set_active(1, true);
+        media.video_started(1, false, 0, 720);
         assert!(crop.borrow().is_none());
-        media.video_started(false, 1280, 720);
+        media.video_started(1, false, 1280, 720);
         assert_eq!(*crop.borrow(), crop_for((1280, 720), (1280, 600)));
         assert!(media.open_mic_tap("/tmp/mic", 16000, 1, "").is_some());
     }
@@ -786,6 +802,49 @@ mod tests {
         media.release(2);
         assert_eq!(host.next().await, (OP_FEED_CLOSE, usb, vec![]));
         assert_eq!(host.next().await, (OP_FEED_CLOSE, usb_cluster, vec![]));
+    }
+
+    #[tokio::test]
+    async fn the_cluster_gets_its_crop_back_when_the_phone_returns() {
+        let dir = TempDir::new();
+        let listener = tokio::net::UnixListener::bind(dir.0.join("ctrl")).unwrap();
+        let gst = Output::new(dir.0.join("gst.sock"));
+        let ctrl = CompositorControl::connect(dir.0.join("ctrl"));
+        let plane = MainPlane::new(gst.clone(), ctrl.clone());
+        let clusters = ClusterPlanes::new(gst.clone(), ctrl);
+        let mut wide = state();
+        wide.config.cluster_width = 1920;
+        wide.config.cluster_height = 720;
+        wide.config.dashboard.cluster = true;
+        let (_state_tx, state_rx) = watch::channel(wide);
+        let mic = dir.0.join("aa-sco.mic");
+        let media = GstAaMedia::new(gst, plane, clusters.clone(), state_rx, mic);
+        let (sock, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(sock));
+        let mut placed = async |region: &str| {
+            let want = format!("videocfg cluster-cluster cluster {region}");
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while lines.next_line().await.unwrap().unwrap() != want {}
+            })
+            .await
+            .unwrap();
+        };
+
+        clusters.show_on([false, true, false]);
+        media.set_active(1, true);
+        media.prime_video(1, true, AaCodec::H265);
+        media.video_started(1, true, 1920, 1080);
+        placed("0 180 1920 720 1920 1080").await;
+
+        media.set_active(1, false);
+        clusters.set_crop(crop_for((1920, 720), (1920, 720)));
+        placed("0 0 1920 720 1920 720").await;
+
+        media.set_active(1, true);
+        placed("0 180 1920 720 1920 1080").await;
     }
 
     #[tokio::test]
