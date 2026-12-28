@@ -182,7 +182,9 @@ component PhonePlayer inherits Rectangle {
                             font-size: geo.title-px * 1px;
                             font-weight: 800;
                             letter-spacing: 0.2px;
+                            wrap: geo.tiny ? no-wrap : word-wrap;
                             overflow: elide;
+                            height: min(self.preferred-height, geo.title-px * 2.5px);
                         }
                         if geo.two-col: Text {
                             text: root.artist;

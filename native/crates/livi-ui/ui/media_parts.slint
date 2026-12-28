@@ -173,7 +173,8 @@ export component MediaGeometry {
     out property <float> ctrl-gap: round(clampf(w * 0.03, 16, 32));
     out property <float> progress-h: max(6, round(progress-h-raw * (tiny ? 0.85 : 1)));
     out property <float> progress-box-h: max(20, round(progress-h * 2.4));
-    out property <float> title-px: max(12, round(round(clampf(max(min-side * 0.07, top-h * 0.14), 18, 48)) * text-scale));
+    property <float> title-chars-px: (left-w - text-side-pad * 2) / (24 * 0.54);
+    out property <float> title-px: max(12, round(round(min(clampf(max(min-side * 0.07, top-h * 0.14), 18, 48), max(18, title-chars-px))) * text-scale));
     out property <float> artist-px: max(11, round(round(clampf(max(min-side * 0.034, top-h * 0.075), 14, 24)) * text-scale));
     out property <float> album-px: max(10, round(round(clampf(max(min-side * 0.028, top-h * 0.06), 13, 20)) * text-scale));
     out property <float> app-px: max(10, round(12 * text-scale));

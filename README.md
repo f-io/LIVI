@@ -253,8 +253,9 @@ Settings → General → Tab Settings.
 </p>
 
 <p align="center">
-  <img src="docs/media/multi-display/auxilary.png" alt="Aux Screen" width="34%" align="top" />
-  <img src="docs/media/multi-display/main.png" alt="Main Screen" width="34%" align="top" />
+  <img src="docs/media/multi-display/auxilary.png" alt="Aux Screen" width="32.4%" align="top" />
+  &ensp;
+  <img src="docs/media/multi-display/main.png" alt="Main Screen" width="36%" align="top" />
 </p>
 
 ## Images
