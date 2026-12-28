@@ -37,8 +37,10 @@ export component Battery inherits Rectangle {
         background: root.pct < 10 ? #ff3b30 : root.pct < 20 ? #ffcc00 : #34c759;
     }
     Text {
-        x: 39px - self.width;
-        y: 12px - self.height / 2;
+        x: 1px;
+        y: 12px - self.font-metrics.ascent + self.font-metrics.cap-height / 2;
+        width: 45px;
+        horizontal-alignment: center;
         text: root.pct;
         font-size: 10.5px;
         font-weight: 700;
