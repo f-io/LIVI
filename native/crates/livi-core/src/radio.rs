@@ -6,6 +6,8 @@ pub(crate) mod audio;
 #[cfg(all(usb_host, feature = "sdr"))]
 mod chip;
 #[cfg(all(usb_host, feature = "sdr"))]
+mod country;
+#[cfg(all(usb_host, feature = "sdr"))]
 mod dab;
 #[cfg(all(usb_host, feature = "sdr"))]
 mod fm;
@@ -28,7 +30,9 @@ use tokio::sync::mpsc;
 pub use receiver::{now, run};
 
 /// One stick, so one band at a time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Band {
     Dab,
@@ -175,6 +179,7 @@ pub fn fm_now(fm: &Fm) -> NowPlaying {
         title,
         artist,
         album: khz.map(mhz_label),
+        artwork: khz.and_then(|k| fm.logo(k)).cloned(),
         playing: Some(fm.playing),
         player: Some(Player::Fm),
         can: STEPS,

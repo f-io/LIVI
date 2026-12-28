@@ -8,6 +8,8 @@ use reqwest::{Client, Url};
 
 use super::logos::{Image, MAX_LOGO, Trouble, get, head, image};
 use crate::dns;
+use crate::radio::Band;
+use crate::radio::country::iso;
 
 const MAX_ANSWER: usize = 1 << 20;
 const CANDIDATES: usize = 8;
@@ -16,14 +18,6 @@ const GOOD_PX: u32 = 180;
 const LEAST_PX: u32 = 96;
 const LEAST_BYTES: usize = 1000;
 const MOST_PX: u32 = 4096;
-
-const COUNTRIES: [&str; 5] = [
-    "DE DZ AD IL IT BE RU PS AL AT HU MT DE ES EG",
-    "GR CY SM CH JO FI LU BG DK GI IQ GB LY RO FR",
-    "MA CZ PL VA SK SY TN PT LI IS MC LT RS ES NO",
-    "ME IE TR -- TJ -- -- NL LV LB AZ HR KZ SE BY",
-    "MD EE -- -- -- UA XK PT SI AM UZ GE -- TM BA",
-];
 
 #[derive(serde::Deserialize)]
 struct Entry {
@@ -34,7 +28,12 @@ struct Entry {
     homepage: String,
 }
 
-pub async fn find(client: &Client, label: &str, country: &str) -> Result<Option<Image>, Trouble> {
+pub async fn find(
+    client: &Client,
+    band: Band,
+    label: &str,
+    country: &str,
+) -> Result<Option<Image>, Trouble> {
     let Some(country) = iso(country) else {
         return Ok(None);
     };
@@ -60,7 +59,10 @@ pub async fn find(client: &Client, label: &str, country: &str) -> Result<Option<
         return Ok(None);
     };
     let entries = serde_json::from_slice(&answer).map_err(|e| Trouble::Later(e.to_string()))?;
-    let (same, related) = by_name(entries, label);
+    let (same, related) = match band {
+        Band::Dab => by_name(entries, label),
+        Band::Fm => (by_whole_name(entries, label), Vec::new()),
+    };
 
     let mut best = Best::default();
     for url in public(same.iter().map(|e| &e.favicon)).take(CANDIDATES) {
@@ -104,13 +106,6 @@ impl Best {
     }
 }
 
-fn iso(country: &str) -> Option<&'static str> {
-    let code = usize::from_str_radix(country, 16).ok()?;
-    let row = COUNTRIES.get((code & 0xff).checked_sub(0xe0)?)?;
-    let name = row.split(' ').nth((code >> 8).checked_sub(1)?)?;
-    (name != "--").then_some(name)
-}
-
 fn words(name: &str) -> impl Iterator<Item = String> {
     name.split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -138,6 +133,12 @@ fn by_name(entries: Vec<Entry>, label: &str) -> (Vec<Entry>, Vec<Entry>) {
     same.extend(others.extract_if(.., |e| distinct(&e.name) == own));
     others.retain(|e| plain(&e.name).starts_with(&all));
     (same, others)
+}
+
+fn by_whole_name(mut entries: Vec<Entry>, label: &str) -> Vec<Entry> {
+    let all = plain(label);
+    entries.retain(|e| plain(&e.name) == all && !distinct(label).is_empty());
+    entries
 }
 
 fn public(urls: impl Iterator<Item = impl AsRef<str>>) -> impl Iterator<Item = Url> {
@@ -201,22 +202,23 @@ mod tests {
     }
 
     #[test]
-    fn the_country_comes_from_the_signal() {
-        assert_eq!(iso("de0"), Some("DE"));
-        assert_eq!(iso("1e0"), Some("DE"));
-        assert_eq!(iso("8e3"), Some("NL"));
-        assert_eq!(iso("ce1"), Some("GB"));
-        assert_eq!(iso("4e3"), None);
-        assert_eq!(iso("1f0"), None);
-    }
-
-    #[test]
     fn only_the_station_itself_matches() {
         let list = ["JAM FM Black Label", "Jam", "Jam FM", "Jamaica FM"];
         let (same, related) = by_name(list.map(entry).into(), "JAM FM");
         let names = |list: &[Entry]| list.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
         assert_eq!(names(&same), ["Jam FM", "Jam"]);
         assert_eq!(names(&related), ["JAM FM Black Label"]);
+    }
+
+    #[test]
+    fn an_fm_name_matches_only_as_a_whole() {
+        let names = |label: &str| {
+            let list = ["NDR 2", "NDR 2 Niedersachsen", "Radio NDR 2", "Radio"];
+            let found = by_whole_name(list.map(entry).into(), label);
+            found.into_iter().map(|e| e.name).collect::<Vec<_>>()
+        };
+        assert_eq!(names("NDR 2"), ["NDR 2"]);
+        assert!(names("RADIO").is_empty());
     }
 
     #[test]

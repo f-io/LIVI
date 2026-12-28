@@ -44,7 +44,9 @@ pub fn rows(page: CustomPage, state: &Value, t: &Strings, facts: &Facts) -> Opti
     Some(match page {
         CustomPage::DabReceiver => radio::receiver(&radio::dab(state), t),
         CustomPage::DabStations => radio::stations(&radio::dab(state), t),
-        CustomPage::FmReceiver => radio::fm_receiver(&radio::fm(state), t),
+        CustomPage::FmReceiver => {
+            radio::fm_receiver(&radio::fm(state), radio::dab(state).logo_load, t)
+        }
         CustomPage::FmStations => radio::fm_stations(&radio::fm(state), t),
         CustomPage::ApiToken => api::rows(state, t),
         CustomPage::About => system::about(t, facts),

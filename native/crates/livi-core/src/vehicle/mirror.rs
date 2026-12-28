@@ -203,6 +203,14 @@ fn bare(st: &DabStation) -> DabStation {
     }
 }
 
+fn bare_fm(st: &FmStation) -> FmStation {
+    FmStation {
+        logo: None,
+        name: st.name.clone(),
+        ..*st
+    }
+}
+
 #[derive(Default)]
 pub struct Mirror {
     playing: Option<NowPlaying>,
@@ -242,12 +250,13 @@ impl Mirror {
             );
             self.dab = dab;
         }
-        if self.fm.as_ref() != Some(&s.fm.stations) {
+        let fm = Some(s.fm.stations.iter().map(bare_fm).collect());
+        if self.fm != fm {
             out.insert(
                 Radio::FmStations.into(),
-                fitted(Radio::FmStations, &json!(s.fm.stations)),
+                fitted(Radio::FmStations, &json!(fm)),
             );
-            self.fm = Some(s.fm.stations.clone());
+            self.fm = fm;
         }
     }
 }
@@ -267,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn dab_stations_go_out_without_their_logo() {
+    fn stations_go_out_without_their_logo() {
         let mut s = State::default();
         s.dab.last_station = Some(7);
         s.dab.stations = vec![DabStation {
@@ -282,14 +291,22 @@ mod tests {
             logo: Some("AAAA".into()),
             ..Default::default()
         }];
+        s.fm.stations = vec![FmStation {
+            khz: 98_100,
+            logo: Some("AAAA".into()),
+            ..Default::default()
+        }];
         let mut mirror = Mirror::default();
         let mut out = Snapshot::new();
         mirror.changed(&s, &mut out);
         assert_eq!(out[Radio::DabStation], 7);
         let station = out[Radio::DabStations][0].as_str().unwrap();
         assert!(station.contains("\"favorite\":true") && !station.contains("AAAA"));
+        let station = out[Radio::FmStations][0].as_str().unwrap();
+        assert!(station.contains("98100") && !station.contains("AAAA"));
         let mut out = Snapshot::new();
         mirror.changed(&s, &mut out);
         assert!(!out.contains_key(Radio::DabStations), "nothing new");
+        assert!(!out.contains_key(Radio::FmStations), "nothing new");
     }
 }

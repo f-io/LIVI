@@ -354,6 +354,7 @@ pub fn fm(state: &State) -> Radio {
         out.ensemble = format!("{} MHz", mhz(khz));
         out.stereo = out.active && f.signal.stereo;
         out.tuned_favorite = listed.is_some_and(|st| st.favorite);
+        out.tuned_logo = f.logo(khz).cloned();
     }
     let shown = name.or_else(|| tuned.map(mhz));
     out.tuned_initials = shown.as_deref().map_or("FM".into(), fm_initials);
@@ -371,7 +372,7 @@ pub fn fm(state: &State) -> Radio {
                 number: i + 1,
                 favorite: st.favorite,
                 tuned: Some(khz) == tuned,
-                logo: None,
+                logo: st.logo.clone(),
                 initials: fm_initials(&label),
                 badge: badge(&label),
                 label,

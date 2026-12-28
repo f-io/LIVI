@@ -64,8 +64,8 @@ fn logos(load: LogoLoad, t: &Strings) -> Row {
     }
 }
 
-pub fn fm_receiver(f: &Fm, t: &Strings) -> Vec<Row> {
-    band_receiver(
+pub fn fm_receiver(f: &Fm, load: LogoLoad, t: &Strings) -> Vec<Row> {
+    let mut out = band_receiver(
         &f.receiver,
         Band {
             scan: &f.scan,
@@ -74,7 +74,11 @@ pub fn fm_receiver(f: &Fm, t: &Strings) -> Vec<Row> {
             scan_action: Action::FmScan,
         },
         t,
-    )
+    );
+    if !f.stations.is_empty() {
+        out.push(logos(load, t));
+    }
+    out
 }
 
 fn band_receiver(receiver: &Option<String>, band: Band, t: &Strings) -> Vec<Row> {
@@ -210,7 +214,7 @@ pub fn fm_stations(f: &Fm, t: &Strings) -> Vec<Row> {
         };
         Item {
             label,
-            logo: None,
+            logo: st.logo.clone(),
             favorite: st.favorite,
             hidden: st.hidden,
             star: Action::FmFavorite {
@@ -406,7 +410,7 @@ mod tests {
             "dab": { "receiver": "RTL2838", "stations": [], "active": false, "playing": false,
                 "signal": { "locked": false, "quality": 0 }, "gainsDb": [] },
             "fm": { "receiver": "RTL2838", "stations": [
-                { "khz": 98100, "name": "NDR 2", "favorite": true },
+                { "khz": 98100, "name": "NDR 2", "favorite": true, "logo": "AAAA" },
                 { "khz": 104000, "name": "" }
             ], "active": false, "playing": false,
                 "signal": { "quality": 0, "stereo": false, "rds": false },
@@ -421,6 +425,10 @@ mod tests {
         .unwrap();
         assert_eq!(r[1].label, "Scanning 99.2");
         assert!((r[2].level - 0.5).abs() < 1e-6);
+        assert_eq!(
+            r.last().and_then(|r| r.action.clone()),
+            Some(Action::DabRefreshLogos)
+        );
         let list = rows(
             CustomPage::FmStations,
             &state,
@@ -430,6 +438,8 @@ mod tests {
         .unwrap();
         assert_eq!(list[0].label, "NDR 2 · 98.1 MHz");
         assert_eq!(list[1].label, "104.0 MHz");
+        let logo = |row: &Row| row.badge.as_ref().unwrap().logo.is_some();
+        assert!(logo(&list[0]) && !logo(&list[1]));
         assert_eq!(
             list[0].tools[0].action,
             Action::FmFavorite {

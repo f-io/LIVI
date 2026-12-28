@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use base64::Engine;
-use livi_core_proto::state::{Dab, DabStation, Fm, NowPlaying, Player, State, VolumeKind};
+use livi_core_proto::state::{Dab, Fm, NowPlaying, Player, State, VolumeKind};
 use livi_cp::manager::{CpCmd, CpHandle};
 use livi_cp::vehicle_state::{Radio, RadioBand, RadioCommand, RadioSource, RadioStation, Source};
 
@@ -73,10 +73,6 @@ fn picture(base64: Option<&str>) -> Option<Vec<u8>> {
     base64.and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
 }
 
-fn logo(st: &DabStation) -> Option<Vec<u8>> {
-    picture(st.logo.as_deref())
-}
-
 fn show(r: &mut Radio, now: &NowPlaying) {
     r.title = now.title.clone().unwrap_or_default();
     r.artist = now.artist.clone().unwrap_or_default();
@@ -108,7 +104,7 @@ fn radio(dab: &Dab, fm: &Fm, before: RadioBand) -> Radio {
                     short_name: s.short_label.clone(),
                     ensemble: s.ensemble.clone(),
                     frequency: None,
-                    image: logo(s),
+                    image: picture(s.logo.as_deref()),
                 })
                 .collect(),
             current: dab.station.or(dab.last_station).map(station_id),
@@ -125,7 +121,7 @@ fn radio(dab: &Dab, fm: &Fm, before: RadioBand) -> Radio {
                     short_name: fm_name(s),
                     ensemble: String::new(),
                     frequency: Some(s.khz),
-                    image: None,
+                    image: picture(s.logo.as_deref()),
                 })
                 .collect(),
             current: fm_khz.map(|k| k.to_string()),
@@ -276,7 +272,7 @@ pub async fn run(hub: Arc<Hub>, cp: CpHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use livi_core_proto::state::{Cd, FmStation};
+    use livi_core_proto::state::{Cd, DabStation, FmStation};
 
     fn station(id: u32, label: &str) -> DabStation {
         DabStation {
@@ -519,9 +515,7 @@ mod tests {
         FmStation {
             khz,
             name: name.into(),
-            pi: None,
-            favorite: false,
-            hidden: false,
+            ..Default::default()
         }
     }
 

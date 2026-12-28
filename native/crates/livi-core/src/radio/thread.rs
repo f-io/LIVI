@@ -745,8 +745,8 @@ impl Thread {
                     khz,
                     name: self.fm.steady_name().unwrap_or("").trim().to_string(),
                     pi: self.fm.pi(),
-                    favorite: false,
-                    hidden: false,
+                    ecc: self.fm.ecc(),
+                    ..Default::default()
                 };
                 let noise_db = self.fm.measured().noise_db;
                 println!(
@@ -813,6 +813,12 @@ impl Thread {
         self.fm.set_audio(true);
         self.fm_announced = false;
         self.send(Radio::FmTuned(khz));
+        if let Some(pi) = self.fm.pi() {
+            self.send(Radio::Rds(Rds::Pi(pi)));
+        }
+        if let Some(ecc) = self.fm.ecc() {
+            self.send(Radio::Rds(Rds::Ecc(ecc)));
+        }
         if let Some(name) = self.fm.name() {
             self.send(Radio::Rds(Rds::Name(name.to_string())));
         }

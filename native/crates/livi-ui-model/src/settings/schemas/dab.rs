@@ -73,6 +73,11 @@ pub fn fm_schema() -> Node {
                 )],
             )
             .icon("dabStationList"),
+            Node::checkbox(
+                Label::new("settings.dabLogosOnline", "Load station logos online"),
+                "dabLogosOnline",
+            )
+            .icon("dabLogos"),
             Node::select(
                 Label::new("settings.fmDeemphasis", "De-emphasis"),
                 "fmDeemphasisUs",

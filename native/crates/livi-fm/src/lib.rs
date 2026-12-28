@@ -200,6 +200,10 @@ impl Receiver {
         self.decoder.known_pi()
     }
 
+    pub fn ecc(&self) -> Option<u8> {
+        self.decoder.known_ecc()
+    }
+
     pub fn name(&self) -> Option<&str> {
         self.decoder.name()
     }

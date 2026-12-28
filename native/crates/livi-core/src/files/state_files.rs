@@ -82,6 +82,7 @@ pub struct Sdr {
     pub logos_answered: std::collections::BTreeSet<u32>,
     pub fm_stations: Vec<livi_core_proto::state::FmStation>,
     pub last_fm: Option<u32>,
+    pub fm_logos_answered: std::collections::BTreeSet<u32>,
 }
 
 #[cfg(all(usb_host, feature = "sdr"))]
@@ -815,8 +816,11 @@ mod tests {
                 pi: Some(0xd3c2),
                 favorite: true,
                 hidden: false,
+                ecc: Some(0xe0),
+                logo: None,
             }],
             last_fm: Some(98_100),
+            fm_logos_answered: [0xd3c2].into(),
         };
         save_sdr(&dir.0, &sdr);
         let file = read(&dir, "sdr.json");

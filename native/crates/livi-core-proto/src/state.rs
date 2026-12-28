@@ -288,13 +288,23 @@ pub struct Fm {
     pub playing: bool,
     pub name: Option<String>,
     pub text: Option<String>,
+    #[serde(default)]
+    pub pi: Option<u16>,
     pub signal: FmSignal,
     pub error: Option<String>,
     /// Last, so comparing two states stops at a changed small field before the logos.
     pub stations: Vec<FmStation>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+impl Fm {
+    pub fn logo(&self, khz: u32) -> Option<&Picture> {
+        let listed = self.stations.iter().find(|st| st.khz == khz)?;
+        let heard = self.pi.is_none() || self.pi == listed.pi;
+        listed.logo.as_ref().filter(|_| heard)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FmStation {
     pub khz: u32,
@@ -305,6 +315,10 @@ pub struct FmStation {
     pub favorite: bool,
     #[serde(default)]
     pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ecc: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<Picture>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]

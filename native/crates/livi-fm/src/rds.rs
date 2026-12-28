@@ -174,6 +174,7 @@ fn position_of(offset: u16) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Rds {
     Pi(u16),
+    Ecc(u8),
     Pty(u8),
     Name(String),
     Text(String),
@@ -203,6 +204,8 @@ pub struct Decoder {
     total: u32,
     pi: Option<u16>,
     pi_known: Option<u16>,
+    ecc: Option<u8>,
+    ecc_known: Option<u8>,
     pty_said: Option<u8>,
     ps: [u8; 8],
     ps_segments: u8,
@@ -248,6 +251,8 @@ impl Decoder {
             total: 0,
             pi: None,
             pi_known: None,
+            ecc: None,
+            ecc_known: None,
             pty_said: None,
             ps: [b' '; 8],
             ps_segments: 0,
@@ -278,6 +283,10 @@ impl Decoder {
 
     pub fn known_pi(&self) -> Option<u16> {
         self.pi_known
+    }
+
+    pub fn known_ecc(&self) -> Option<u8> {
+        self.ecc_known
     }
 
     pub fn name(&self) -> Option<&str> {
@@ -386,6 +395,8 @@ impl Decoder {
             if self.pi == Some(pi) && self.pi_known != Some(pi) {
                 self.pi_known = Some(pi);
                 out.push(Rds::Pi(pi));
+                self.ecc = None;
+                self.ecc_known = None;
                 self.clear_texts();
             }
             self.pi = Some(pi);
@@ -407,6 +418,11 @@ impl Decoder {
                     self.name_segment((b & 3) as usize, d, out);
                 }
             }
+            1 => {
+                if let Some(c) = c.filter(|c| !version_b && (c >> 12) & 7 == 0) {
+                    self.country(c as u8, out);
+                }
+            }
             2 => {
                 let ab = b & 0x10 != 0;
                 if self.rt_ab.is_some_and(|was| was != ab) {
@@ -426,6 +442,14 @@ impl Decoder {
             }
             _ => {}
         }
+    }
+
+    fn country(&mut self, ecc: u8, out: &mut Vec<Rds>) {
+        if ecc != 0 && self.ecc == Some(ecc) && self.ecc_known != Some(ecc) {
+            self.ecc_known = Some(ecc);
+            out.push(Rds::Ecc(ecc));
+        }
+        self.ecc = Some(ecc);
     }
 
     fn clear_texts(&mut self) {
@@ -633,6 +657,20 @@ pub(crate) mod tests {
         assert!(out.contains(&Rds::Pty(10)));
         assert!(out.contains(&Rds::Name("LIVI FM".into())));
         assert!(out.contains(&Rds::Text("Hello RDS".into())));
+    }
+
+    #[test]
+    fn the_country_counts_once_it_came_twice() {
+        let mut dec = Decoder::new();
+        let mut out = Vec::new();
+        let label = |c: u16| group_bits(0xd3c2, (1 << 12) | (10 << 5), c, 0);
+        dec.push(&stream(0xd3c2, b"LIVI FM ", b"Hello RDS\r"), &mut out);
+        dec.push(&label(0x00e0), &mut out);
+        assert_eq!(dec.known_ecc(), None);
+        dec.push(&label(0x3123), &mut out);
+        dec.push(&label(0x00e0), &mut out);
+        assert_eq!(dec.known_ecc(), Some(0xe0));
+        assert_eq!(out.last(), Some(&Rds::Ecc(0xe0)));
     }
 
     fn names(pi: u16, shown: &[(&[u8; 8], usize)]) -> Vec<bool> {

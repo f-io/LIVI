@@ -4,8 +4,11 @@
 
 use tokio::sync::mpsc;
 
+use super::Band;
+
 pub struct Wanted {
-    pub service: u32,
+    pub band: Band,
+    pub id: u32,
     pub name: String,
     pub search: Option<String>,
 }
@@ -13,7 +16,11 @@ pub struct Wanted {
 pub type Image = (&'static str, Vec<u8>);
 
 pub enum Found {
-    Answer { service: u32, logo: Option<Image> },
+    Answer {
+        band: Band,
+        id: u32,
+        logo: Option<Image>,
+    },
     Done(Outcome),
 }
 
@@ -46,7 +53,7 @@ mod web {
     use std::collections::HashMap;
     use std::time::Duration;
 
-    use super::{Found, Image, Outcome, Wanted, mpsc};
+    use super::{Band, Found, Image, Outcome, Wanted, mpsc};
     use crate::dns;
     use crate::radio::web_logos;
 
@@ -97,15 +104,16 @@ mod web {
         };
         let (mut logos, mut open, total) = (0, 0, wanted.len());
         for Wanted {
-            service,
+            band,
+            id,
             name,
             search,
         } in wanted
         {
-            let mut logo = lookup.logo(&name).await;
+            let mut logo = lookup.logo(band, &name).await;
             if let (Ok(None) | Err(Trouble::Later(_)), Some(label)) = (&logo, &search) {
                 let country = name.rsplit('.').next().unwrap_or_default();
-                match web_logos::find(&lookup.client, label, country).await {
+                match web_logos::find(&lookup.client, band, label, country).await {
                     Ok(None) => {}
                     other => logo = other,
                 }
@@ -113,7 +121,7 @@ mod web {
             match logo {
                 Ok(logo) => {
                     logos += u32::from(logo.is_some());
-                    if found.send(Found::Answer { service, logo }).is_err() {
+                    if found.send(Found::Answer { band, id, logo }).is_err() {
                         return Outcome::Complete;
                     }
                 }
@@ -136,8 +144,12 @@ mod web {
     }
 
     impl Lookup {
-        async fn logo(&mut self, name: &str) -> Result<Option<Image>, Trouble> {
-            let Some(owner) = dns::cname(&format!("{name}.dab.radiodns.org")).await? else {
+        async fn logo(&mut self, band: Band, name: &str) -> Result<Option<Image>, Trouble> {
+            let zone = match band {
+                Band::Dab => "dab",
+                Band::Fm => "fm",
+            };
+            let Some(owner) = dns::cname(&format!("{name}.{zone}.radiodns.org")).await? else {
                 return Ok(None);
             };
             if !self.sites.contains_key(&owner) {
@@ -152,7 +164,10 @@ mod web {
                 let list = list.and_then(|l| String::from_utf8(l).ok());
                 self.lists.insert(site.clone(), list);
             }
-            let Some(url) = self.lists[site].as_deref().and_then(|l| logo_url(l, name)) else {
+            let Some(url) = self.lists[site]
+                .as_deref()
+                .and_then(|l| logo_url(l, band, name))
+            else {
                 return Ok(None);
             };
             Ok(get(&self.client, &url, MAX_LOGO).await?.and_then(image))
@@ -216,17 +231,26 @@ mod web {
         Ok(Some(data))
     }
 
-    fn logo_url(list: &str, name: &str) -> Option<String> {
-        let mut parts = name.split('.');
-        let (component, service) = (parts.next()?, parts.next()?);
-        let (ensemble, country) = (parts.next()?, parts.next()?);
-        let bearer = format!("dab:{country}.{ensemble}.{service}.{component}");
+    fn is_bearer(id: &str, band: Band, name: &str) -> bool {
+        let turned: Vec<&str> = name.rsplit('.').collect();
+        match (band, turned.as_slice()) {
+            (Band::Dab, _) => id.eq_ignore_ascii_case(&format!("dab:{}", turned.join("."))),
+            (Band::Fm, [country, pi, _]) => {
+                let programme = format!("fm:{country}.{pi}.");
+                id.get(..programme.len())
+                    .is_some_and(|start| start.eq_ignore_ascii_case(&programme))
+            }
+            _ => false,
+        }
+    }
+
+    fn logo_url(list: &str, band: Band, name: &str) -> Option<String> {
         let doc = roxmltree::Document::parse(list).ok()?;
         let entry = doc.descendants().filter(|n| n.is("service")).find(|s| {
             s.children().any(|b| {
                 b.is("bearer")
                     && b.attribute("id")
-                        .is_some_and(|id| id.eq_ignore_ascii_case(&bearer))
+                        .is_some_and(|id| is_bearer(id, band, name))
             })
         })?;
         entry
@@ -279,21 +303,36 @@ mod web {
 <mediaDescription><multimedia type="logo_unrestricted" width="128" height="128" url="128"/></mediaDescription>
 <mediaDescription><multimedia type="logo_unrestricted" width="320" height="240" url="wide"/></mediaDescription>
 <mediaDescription><multimedia type="logo_unrestricted" width="600" height="600" url="600"/></mediaDescription></service>
-<service><bearer id="dab:DE0.10BC.D220.0"/>
+<service><bearer id="dab:DE0.10BC.D220.0"/><bearer id="fm:de0.d220.08910"/>
 <mediaDescription><multimedia type="logo_colour_square" url="small"/></mediaDescription>
 <mediaDescription><multimedia type="logo_unrestricted" width="128" height="128" url="better"/></mediaDescription></service>
 </services></serviceInformation>"#;
 
         #[test]
         fn the_square_logo_nearest_above_the_wanted_size_wins() {
-            assert_eq!(logo_url(LIST, "0.d210.10bc.de0").as_deref(), Some("600"));
-            assert_eq!(logo_url(LIST, "0.d220.10bc.de0").as_deref(), Some("better"));
+            assert_eq!(
+                logo_url(LIST, Band::Dab, "0.d210.10bc.de0").as_deref(),
+                Some("600")
+            );
+            assert_eq!(
+                logo_url(LIST, Band::Dab, "0.d220.10bc.de0").as_deref(),
+                Some("better")
+            );
+        }
+
+        #[test]
+        fn an_fm_station_is_listed_by_country_and_programme() {
+            let url = |name| logo_url(LIST, Band::Fm, name);
+            assert_eq!(url("08910.d220.de0").as_deref(), Some("better"));
+            assert_eq!(url("09640.d220.de0").as_deref(), Some("better"));
+            assert_eq!(url("08910.d210.de0"), None);
+            assert_eq!(url("08910.d220.1e0"), None);
         }
 
         #[test]
         fn an_unlisted_station_has_no_logo() {
-            assert_eq!(logo_url(LIST, "0.d230.10bc.de0"), None);
-            assert_eq!(logo_url("no xml", "0.d210.10bc.de0"), None);
+            assert_eq!(logo_url(LIST, Band::Dab, "0.d230.10bc.de0"), None);
+            assert_eq!(logo_url("no xml", Band::Dab, "0.d210.10bc.de0"), None);
         }
     }
 }

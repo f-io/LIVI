@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use livi_core_proto::state::{FmSignal, FmStation};
 use livi_fm::{HIGHEST_KHZ, LOWEST_KHZ, STEP_KHZ, Signal};
 
+use super::country;
+
 /// About 100 ms of the band at one frequency pick the frequencies worth a closer listen.
 pub const MEASURE_BLOCKS: usize = 6;
 /// Empty channels measure about −6 dB.
@@ -27,6 +29,24 @@ pub fn count() -> usize {
 
 pub fn khz_at(index: usize) -> u32 {
     LOWEST_KHZ + index as u32 * STEP_KHZ
+}
+
+pub fn radio_dns(khz: u32, pi: u16, ecc: u8) -> String {
+    format!("{:05}.{pi:04x}.{:x}{ecc:02x}", khz / 10, pi >> 12)
+}
+
+pub fn ecc(st: &FmStation, list: &[FmStation], country: &str) -> Option<u8> {
+    let digit = st.pi? >> 12;
+    let here = |o: &FmStation| o.ecc.filter(|_| o.pi.is_some_and(|pi| pi >> 12 == digit));
+    st.ecc
+        .or_else(|| list.iter().find_map(here))
+        .or_else(|| country::ecc(country, digit))
+}
+
+pub fn logo_id(khz: u32, pi: u16) -> u32 {
+    let local = pi & 0x0f00 == 0;
+    let channel = khz.saturating_sub(LOWEST_KHZ) / STEP_KHZ + 1;
+    u32::from(pi) | if local { channel << 16 } else { 0 }
 }
 
 pub fn in_band(khz: u32) -> bool {
@@ -150,6 +170,9 @@ pub fn merged(own: &[FmStation], mut found: Vec<FmStation>) -> Vec<FmStation> {
         {
             st.name = old.name.clone();
         }
+        if st.ecc.is_none() && st.pi.is_some() {
+            st.ecc = own.iter().find(|o| o.pi == st.pi).and_then(|o| o.ecc);
+        }
         st.hidden = own.iter().any(|o| o.khz == st.khz && o.hidden);
     }
     let mut out: Vec<FmStation> = Vec::new();
@@ -182,10 +205,8 @@ mod tests {
     fn station(khz: u32, pi: Option<u16>) -> FmStation {
         FmStation {
             khz,
-            name: String::new(),
             pi,
-            favorite: false,
-            hidden: false,
+            ..Default::default()
         }
     }
 
@@ -216,6 +237,31 @@ mod tests {
         assert!(!in_band(90_350));
         assert!(!in_band(87_400));
         assert!(!in_band(108_100));
+    }
+
+    #[test]
+    fn a_programme_keeps_its_logo_on_every_frequency_unless_it_is_local() {
+        assert_eq!(radio_dns(88_700, 0xd210, 0xe0), "08870.d210.de0");
+        assert_eq!(radio_dns(102_900, 0xd210, 0xe0), "10290.d210.de0");
+        assert_eq!(logo_id(88_700, 0xd210), 0xd210, "the same as on DAB");
+        assert_eq!(logo_id(88_700, 0xd210), logo_id(102_900, 0xd210));
+        assert_ne!(logo_id(88_700, 0xd010), logo_id(102_900, 0xd010));
+    }
+
+    #[test]
+    fn the_country_comes_from_rds_then_a_neighbour_then_the_settings() {
+        let german = station(88_700, Some(0xd210));
+        let danish = station(90_100, Some(0x9201));
+        let heard = FmStation {
+            ecc: Some(0xe1),
+            ..danish.clone()
+        };
+        let list = [german.clone(), danish.clone(), heard.clone()];
+        assert_eq!(ecc(&heard, &[], "DE"), Some(0xe1));
+        assert_eq!(ecc(&danish, &list, "DE"), Some(0xe1));
+        assert_eq!(ecc(&german, &list, "DE"), Some(0xe0));
+        assert_eq!(ecc(&danish, &[german], "DE"), None);
+        assert_eq!(ecc(&station(93_000, None), &list, "DE"), None);
     }
 
     #[test]
