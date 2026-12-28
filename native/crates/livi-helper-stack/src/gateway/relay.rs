@@ -110,6 +110,26 @@ pub fn ways_out() -> Vec<String> {
     defaults(&table).map(String::from).collect()
 }
 
+pub fn detour(uplink: &str) -> Option<Ipv6Addr> {
+    let table = std::fs::read_to_string("/proc/net/ipv6_route").unwrap_or_default();
+    router_beside(&table, uplink)
+}
+
+fn router_beside(table: &str, uplink: &str) -> Option<Ipv6Addr> {
+    let mut routes: Vec<(u32, &str, Ipv6Addr)> = table
+        .lines()
+        .filter(|line| defaults(line).any(|iface| iface != "lo"))
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split_whitespace().collect();
+            let router = u128::from_str_radix(f[4], 16).ok()?;
+            Some((u32::from_str_radix(f[5], 16).ok()?, f[9], router.into()))
+        })
+        .collect();
+    routes.sort_by_key(|(metric, ..)| *metric);
+    let at = routes.iter().position(|(_, iface, _)| *iface == uplink)?;
+    (at > 0).then(|| routes[at].2)
+}
+
 fn defaults(table: &str) -> impl Iterator<Item = &str> {
     table.lines().filter_map(|line| {
         let f: Vec<&str> = line.split_whitespace().collect();
@@ -301,9 +321,8 @@ fn listener(index: u32, prefix: Prefix) -> io::Result<OwnedFd> {
     Ok(sock)
 }
 
-fn ip(args: &[&str]) -> bool {
+pub(super) fn ip(args: &[&str]) -> bool {
     Command::new(livi_base::sys::tool("ip"))
-        .arg("-6")
         .args(args)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -330,6 +349,7 @@ impl Phones {
         }
         let routed = self.route(phone)
             && ip(&[
+                "-6",
                 "neigh",
                 "replace",
                 "proxy",
@@ -354,7 +374,14 @@ impl Phones {
     }
 
     fn route(&self, phone: Ipv6Addr) -> bool {
-        ip(&["route", "replace", &format!("{phone}/128"), "dev", &self.ap])
+        ip(&[
+            "-6",
+            "route",
+            "replace",
+            &format!("{phone}/128"),
+            "dev",
+            &self.ap,
+        ])
     }
 
     fn restore_routes(&self) {
@@ -373,8 +400,8 @@ impl Phones {
 
     fn leave(&self, phone: Ipv6Addr) {
         let (text, host) = (phone.to_string(), format!("{phone}/128"));
-        ip(&["neigh", "del", "proxy", &text, "dev", &self.uplink]);
-        ip(&["route", "del", &host, "dev", &self.ap]);
+        ip(&["-6", "neigh", "del", "proxy", &text, "dev", &self.uplink]);
+        ip(&["-6", "route", "del", &host, "dev", &self.ap]);
         let group = solicited_node(phone);
         if self.known.iter().all(|p| solicited_node(*p) != group) {
             let _ = self.groups.leave_multicast_v6(&group, self.uplink_index);
@@ -687,6 +714,20 @@ mod tests {
             solicited_node(addr("2001:db8::12:3456")),
             addr("ff02::1:ff12:3456")
         );
+    }
+
+    #[test]
+    fn ipv6_takes_a_detour_only_beside_the_hosts_own_way() {
+        let line = |metric: &str, iface: &str| {
+            let zero = "0".repeat(32);
+            format!(
+                "{zero} 00 {zero} 00 fe800000000000000000000000000001 {metric} 00000001 00000000 00000003 {iface}\n"
+            )
+        };
+        let table = line("00000259", "wlan1") + &line("00000065", "eth0") + &line("ffffffff", "lo");
+        assert_eq!(router_beside(&table, "wlan1"), Some(addr("fe80::1")));
+        assert_eq!(router_beside(&table, "eth0"), None);
+        assert_eq!(router_beside(&table, "wlan2"), None);
     }
 
     #[test]

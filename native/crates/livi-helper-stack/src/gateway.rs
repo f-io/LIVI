@@ -3,7 +3,7 @@
 // Additional terms: see NOTICE
 
 use std::io::Write;
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,17 +21,20 @@ const RESOLV: [&str; 2] = ["/run/systemd/resolve/resolv.conf", "/etc/resolv.conf
 pub struct Table {
     name: &'static str,
     former: &'static str,
+    routes: &'static str,
     ipv6: bool,
 }
 
 pub const WIFI: Table = Table {
     name: "livi_gateway",
     former: "/run/livi-gateway",
+    routes: "5277",
     ipv6: true,
 };
 pub const BLUETOOTH: Table = Table {
     name: "livi_pan",
     former: "/run/livi-pan",
+    routes: "5278",
     ipv6: false,
 };
 
@@ -57,26 +60,70 @@ pub struct Phones {
     pub address: Ipv4Addr,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Detour {
+    v4: Option<Ipv4Addr>,
+    v6: Option<Ipv6Addr>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Uplink {
     iface: String,
+    detour: Detour,
     dns: Vec<Ipv4Addr>,
     dns6: Vec<Ipv6Addr>,
 }
 
-fn default_route(table: &str) -> Option<&str> {
-    table
+fn default_routes(table: &str) -> Vec<(&str, Ipv4Addr)> {
+    let mut found: Vec<_> = table
         .lines()
         .skip(1)
         .filter_map(|line| {
             let f: Vec<&str> = line.split_whitespace().collect();
             let hex = |i: usize| u32::from_str_radix(f.get(i)?, 16).ok();
             let up = hex(3)? & 1 != 0;
-            (hex(1)? == 0 && hex(7)? == 0 && up)
-                .then_some((f.get(6)?.parse::<u32>().ok()?, *f.first()?))
+            let metric = f.get(6)?.parse::<u32>().ok()?;
+            (hex(1)? == 0 && hex(7)? == 0 && up).then_some((
+                metric,
+                *f.first()?,
+                Ipv4Addr::from(hex(2)?.swap_bytes()),
+            ))
         })
-        .min_by_key(|(metric, _)| *metric)
-        .map(|(_, iface)| iface)
+        .collect();
+    found.sort_by_key(|(metric, ..)| *metric);
+    found
+        .into_iter()
+        .map(|(_, iface, via)| (iface, via))
+        .collect()
+}
+
+fn way_out(
+    table: &str,
+    shares: &Shares,
+    phones: &Phones,
+    router: impl Fn(&str) -> Option<Ipv4Addr>,
+) -> Option<(String, Option<Ipv4Addr>)> {
+    let routes = default_routes(table);
+    let at = routes
+        .iter()
+        .position(|(iface, _)| *iface != phones.iface && shares.allow(iface));
+    match at {
+        Some(0) => Some((routes[0].0.to_string(), None)),
+        Some(at) => Some((routes[at].0.to_string(), Some(routes[at].1))),
+        None => {
+            let wifi = shares.wifi.clone().filter(|w| *w != phones.iface)?;
+            let router = router(&wifi)?;
+            Some((wifi, Some(router)))
+        }
+    }
+}
+
+fn router_in(options: &str) -> Option<Ipv4Addr> {
+    options.split(['\n', '|']).find_map(|option| {
+        let (key, value) = option.split_once('=')?;
+        (key.trim() == "routers").then_some(())?;
+        value.split_whitespace().next()?.parse().ok()
+    })
 }
 
 fn own_network(table: &str, phones: &Phones, uplink: &str) -> bool {
@@ -124,9 +171,9 @@ fn in_resolv_conf(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn nm_servers(iface: &str) -> String {
+fn nm(fields: &str, iface: &str) -> String {
     Command::new(livi_base::sys::tool("nmcli"))
-        .args(["-g", "IP4.DNS,IP6.DNS", "-e", "no", "device", "show", iface])
+        .args(["-g", fields, "-e", "no", "device", "show", iface])
         .stderr(Stdio::null())
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
@@ -134,7 +181,7 @@ fn nm_servers(iface: &str) -> String {
 }
 
 fn uplink_servers(iface: &str) -> (Vec<Ipv4Addr>, Vec<Ipv6Addr>) {
-    let named = nm_servers(iface);
+    let named = nm("IP4.DNS,IP6.DNS", iface);
     let found = servers(named.split(['\n', '|']).map(str::trim));
     if !found.0.is_empty() {
         return found;
@@ -208,19 +255,69 @@ impl Table {
         std::fs::write(path, value)
     }
 
-    fn open(self, phones: &Phones, uplink: &str) -> Result<(), String> {
+    fn open(self, phones: &Phones, uplink: &Uplink) -> Result<(), String> {
+        let Uplink {
+            iface: uplink,
+            detour,
+            ..
+        } = uplink;
         std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(self.former)
             .map_err(|e| format!("{}: {e}", self.former))?;
         nft(&rules(self.name, phones, uplink))?;
-        for iface in [phones.iface.as_str(), uplink] {
+        self.lead(&phones.iface, uplink, detour)?;
+        for iface in [&phones.iface, uplink] {
             let path = forwarding(iface);
             self.switch(&path, "1")
                 .map_err(|e| format!("{path}: {e}"))?;
         }
         Ok(())
+    }
+
+    fn lead(self, phones: &str, uplink: &str, detour: &Detour) -> Result<(), String> {
+        self.forget_routes();
+        let ways = [
+            ("-4", detour.v4.map(IpAddr::from)),
+            ("-6", detour.v6.map(IpAddr::from)),
+        ];
+        for (family, router) in ways {
+            let Some(router) = router else { continue };
+            let via = router.to_string();
+            let mut route = vec![family, "route", "replace", "default", "dev", uplink];
+            if !router.is_unspecified() {
+                route.extend(["via", &via, "onlink"]);
+            }
+            route.extend(["table", self.routes]);
+            let rule = [
+                family,
+                "rule",
+                "add",
+                "iif",
+                phones,
+                "lookup",
+                self.routes,
+                "priority",
+                self.routes,
+            ];
+            if !relay::ip(&route) || !relay::ip(&rule) {
+                return Err(format!("no route for the phones over {uplink}"));
+            }
+        }
+        let path = format!("/proc/sys/net/ipv4/conf/{uplink}/rp_filter");
+        if detour.v4.is_some() && std::fs::read_to_string(&path).is_ok_and(|v| v.trim() == "1") {
+            self.switch(&path, "2")
+                .map_err(|e| format!("{path}: {e}"))?;
+        }
+        Ok(())
+    }
+
+    fn forget_routes(self) {
+        for family in ["-4", "-6"] {
+            relay::ip(&[family, "rule", "del", "lookup", self.routes]);
+            relay::ip(&[family, "route", "flush", "table", self.routes]);
+        }
     }
 
     fn holds(self, uplink: &str) -> bool {
@@ -230,6 +327,9 @@ impl Table {
 
     pub fn clear(self) {
         let _ = nft(&format!("delete table inet {}\n", self.name));
+        if Path::new(self.former).exists() {
+            self.forget_routes();
+        }
         let noted = std::fs::read_to_string(self.former).unwrap_or_default();
         for line in noted.lines().rev() {
             if let Some((path, value)) = line.split_once(' ') {
@@ -293,10 +393,12 @@ fn seen(shares: &Shares, phones: Option<&Phones>) -> String {
 
 fn find(shares: &Shares, phones: &Phones) -> Option<Uplink> {
     let table = std::fs::read_to_string("/proc/net/route").ok()?;
-    let iface = default_route(&table)?;
-    if iface == phones.iface || !shares.allow(iface) {
+    let asked = |iface: &str| router_in(&nm("DHCP4.OPTION", iface));
+    let Some((iface, v4)) = way_out(&table, shares, phones, asked) else {
+        eprintln!("[gateway] nothing that is shared leads to the internet");
         return None;
-    }
+    };
+    let iface = iface.as_str();
     if own_network(&table, phones, iface) {
         eprintln!(
             "[gateway] {iface} uses the same addresses as the access point, it is not shared"
@@ -310,13 +412,17 @@ fn find(shares: &Shares, phones: &Phones) -> Option<Uplink> {
     }
     Some(Uplink {
         iface: iface.to_string(),
+        detour: Detour {
+            v4,
+            v6: relay::detour(iface),
+        },
         dns,
         dns6,
     })
 }
 
 fn share(table: Table, phones: Phones, uplink: Uplink) -> Option<Open> {
-    if let Err(e) = table.open(&phones, &uplink.iface) {
+    if let Err(e) = table.open(&phones, &uplink) {
         eprintln!("[gateway] {} is not shared: {e}", uplink.iface);
         table.clear();
         return None;
@@ -482,16 +588,47 @@ wlan0\t00000A0A\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0
 
     #[test]
     fn the_way_out_is_the_default_route_the_host_prefers() {
-        assert_eq!(default_route(ROUTES), Some("eth0"));
+        let first = |table: &str| {
+            default_routes(table)
+                .first()
+                .map(|(iface, _)| iface.to_string())
+        };
+        assert_eq!(first(ROUTES).as_deref(), Some("eth0"));
         let cellular =
             format!("{ROUTES}wwan0\t00000000\t00000000\t0001\t0\t0\t50\t00000000\t0\t0\t0\n");
-        assert_eq!(default_route(&cellular), Some("wwan0"));
+        assert_eq!(first(&cellular).as_deref(), Some("wwan0"));
         let local: String = ROUTES
             .lines()
             .filter(|l| !l.contains("\t0003\t"))
             .map(|l| format!("{l}\n"))
             .collect();
-        assert_eq!(default_route(&local), None);
+        assert_eq!(first(&local), None);
+    }
+
+    #[test]
+    fn the_shared_wifi_leads_out_even_when_the_host_goes_another_way() {
+        let wifi = Shares {
+            ethernet: false,
+            wifi: Some("wlan1".into()),
+        };
+        let router = Ipv4Addr::new(192, 168, 20, 1);
+        let shared = |table: &str, router| way_out(table, &wifi, &phones(), |_| router);
+        assert_eq!(shared(ROUTES, None), Some(("wlan1".into(), Some(router))));
+        let alone = ROUTES.replace("eth0\t00000000", "eth0\t0002A8C0");
+        assert_eq!(shared(&alone, None), Some(("wlan1".into(), None)));
+        let unlisted = ROUTES.replace("wlan1", "wlan2");
+        assert_eq!(
+            shared(&unlisted, Some(router)),
+            Some(("wlan1".into(), Some(router)))
+        );
+        assert_eq!(shared(&unlisted, None), None);
+    }
+
+    #[test]
+    fn the_lease_names_the_router() {
+        let lease = "requested_routers = 1 | ip_address = 10.0.0.9 | routers = 10.0.0.1 10.0.0.2";
+        assert_eq!(router_in(lease), Some(Ipv4Addr::new(10, 0, 0, 1)));
+        assert_eq!(router_in("requested_routers = 1"), None);
     }
 
     #[test]
