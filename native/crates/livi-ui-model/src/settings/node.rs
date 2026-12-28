@@ -130,7 +130,6 @@ pub enum CustomPage {
     EqFilter,
     EqFilterCurve,
     EqFilters,
-    EqFiltersCurve,
     EqProfile,
     EqProfiles,
     FmReceiver,

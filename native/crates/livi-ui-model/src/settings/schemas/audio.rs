@@ -175,7 +175,7 @@ fn eq() -> Node {
                             Node::custom(
                                 Label::new("settings.eqCurve", "Curve"),
                                 "eqCurve",
-                                CustomPage::EqFiltersCurve,
+                                CustomPage::EqCurve,
                             ),
                             Node::custom(
                                 Label::new("settings.eqFilters", "Filters"),

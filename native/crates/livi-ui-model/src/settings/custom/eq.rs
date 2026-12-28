@@ -88,13 +88,6 @@ fn y(db: f64) -> f64 {
     ((TOP_DB - db) / (TOP_DB - BOTTOM_DB) * HEIGHT).clamp(0.0, HEIGHT)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Dots {
-    Off,
-    All,
-    Picked,
-}
-
 fn ys(profile: &EqProfile) -> Vec<f64> {
     response(
         &profile.dsp(),
@@ -129,29 +122,25 @@ fn on_line(ys: &[f64], freq: f64) -> (f64, f64) {
     (at, y / HEIGHT)
 }
 
-pub fn curve(state: &Value, dots: Dots) -> Vec<Row> {
+pub fn curve(state: &Value, mark_picked: bool) -> Vec<Row> {
     edited_profile(state)
         .map(|(_, p)| {
             let ys = ys(&p);
             let picked = state["config"]["eqFilter"].as_str();
-            let points = if dots == Dots::Off {
-                Vec::new()
-            } else {
-                ordered(&p)
-                    .into_iter()
-                    .enumerate()
-                    .map(|(n, (id, f))| {
-                        let (x, y) = on_line(&ys, f.freq);
-                        Point {
-                            x: x as f32,
-                            y: y as f32,
-                            label: (n + 1).to_string(),
-                            on: f.on,
-                            picked: dots == Dots::Picked && picked == Some(id.as_str()),
-                        }
-                    })
-                    .collect()
-            };
+            let points = ordered(&p)
+                .into_iter()
+                .enumerate()
+                .map(|(n, (id, f))| {
+                    let (x, y) = on_line(&ys, f.freq);
+                    Point {
+                        x: x as f32,
+                        y: y as f32,
+                        label: (n + 1).to_string(),
+                        on: f.on,
+                        picked: mark_picked && picked == Some(id.as_str()),
+                    }
+                })
+                .collect();
             Row {
                 kind: RowKind::Curve,
                 value: curve_path(&p),
@@ -403,10 +392,9 @@ mod tests {
             NAME: "Car",
             "eqFilter": "3",
         }));
-        assert!(curve(&s, Dots::Off)[0].points.is_empty());
-        let all = &curve(&s, Dots::All)[0].points;
+        let all = &curve(&s, false)[0].points;
         assert_eq!((all[0].label.as_str(), all[0].picked), ("1", false));
-        let dot = &curve(&s, Dots::Picked)[0].points[0];
+        let dot = &curve(&s, true)[0].points[0];
         assert!(dot.picked);
         assert!((dot.x - 0.5663).abs() < 1e-3);
         assert!((dot.y - 60.0 / 360.0).abs() < 1e-3);

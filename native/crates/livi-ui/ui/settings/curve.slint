@@ -1,0 +1,117 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
+import { Theme } from "../theme.slint";
+import { CurvePoint } from "row.slint";
+
+struct Tick {
+    at: float,
+    label: string,
+    major: bool,
+}
+
+export component EqCurve inherits Rectangle {
+    in property <string> path;
+    in property <[CurvePoint]> points;
+
+    property <float> font: min(13, floor(root.height / 1px / 11));
+    property <length> char-w: root.font * 0.56px;
+    property <bool> labels: root.font >= 9 && root.width >= 40 * root.char-w;
+    property <length> plot-x: root.labels ? 5 * root.char-w : 0px;
+    property <length> plot-w: root.width - root.plot-x;
+    property <length> plot-h: root.height - (root.labels ? (root.font + 5) * 1px : 0px);
+    property <bool> every-hz: root.labels && root.plot-w * 0.1 >= 5.5 * root.char-w;
+    property <bool> every-db: root.labels && root.plot-h / 6 >= root.font * 1.4px;
+
+    property <[Tick]> hz: [
+        { at: 0, label: "20", major: true },
+        { at: 50, label: "50", major: false },
+        { at: 100, label: "100", major: true },
+        { at: 200, label: "200", major: false },
+        { at: 500, label: "500", major: false },
+        { at: 1000, label: "1k", major: true },
+        { at: 2000, label: "2k", major: false },
+        { at: 5000, label: "5k", major: false },
+        { at: 10000, label: "10k", major: true },
+        { at: 20000, label: "20k", major: true },
+    ];
+    property <[Tick]> db: [
+        { at: 12, label: "+12", major: true },
+        { at: 6, label: "+6", major: false },
+        { at: 0, label: "0 dB", major: true },
+        { at: -6, label: "−6", major: false },
+        { at: -12, label: "−12", major: true },
+        { at: -18, label: "−18", major: false },
+        { at: -24, label: "−24", major: true },
+    ];
+
+    pure function hz-x(freq: float) -> length {
+        return root.plot-w * (freq <= 20 ? 0 : log(freq / 20, 10) / 3);
+    }
+
+    pure function db-y(level: float) -> length {
+        return root.plot-h * ((12 - level) / 36);
+    }
+
+    for t in root.hz: Rectangle {
+        x: root.plot-x + root.hz-x(t.at);
+        y: 0;
+        width: 1px;
+        height: root.plot-h;
+        visible: t.at > 0 && t.at < 20000 && (t.major || root.every-hz);
+        background: t.major ? Theme.divider : Theme.divider.with-alpha(0.08);
+    }
+    for t in root.db: Rectangle {
+        x: root.plot-x;
+        y: root.db-y(t.at);
+        width: root.plot-w;
+        height: 1px;
+        background: t.at == 0 ? Theme.text-disabled : Theme.divider;
+    }
+    for t in root.hz: Text {
+        x: root.plot-x + clamp(root.hz-x(t.at) - self.width / 2, 0px, root.plot-w - self.width);
+        y: root.plot-h + 5px;
+        visible: root.every-hz || (root.labels && t.major && t.at != 10000);
+        text: t.label;
+        color: Theme.text-secondary;
+        font-size: root.font * 1px;
+    }
+    for t in root.db: Text {
+        x: root.plot-x - self.width - root.char-w * 0.8;
+        y: root.db-y(t.at) - self.height / 2;
+        visible: root.labels && (t.major || root.every-db);
+        text: t.label;
+        color: Theme.text-secondary;
+        font-size: root.font * 1px;
+    }
+    Path {
+        x: root.plot-x;
+        y: 0;
+        width: root.plot-w;
+        height: root.plot-h;
+        viewbox-width: 1000;
+        viewbox-height: 360;
+        fit: fill;
+        stroke: Theme.primary;
+        stroke-width: 2px;
+        commands: root.path;
+    }
+    for p in root.points: Rectangle {
+        property <length> d: p.picked ? 24px : 20px;
+        x: root.plot-x + p.x * root.plot-w - self.d / 2;
+        y: p.y * root.plot-h - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: !p.on ? Theme.paper : p.picked ? Theme.primary : Theme.primary.with-alpha(0.75);
+        border-width: p.picked ? 2px : 1px;
+        border-color: p.on ? (p.picked ? Theme.text : Theme.primary) : Theme.text-disabled;
+        Text {
+            text: p.label;
+            color: p.on ? #ffffff : Theme.text-disabled;
+            font-size: 11px;
+            font-weight: 700;
+        }
+    }
+}

@@ -3,6 +3,7 @@
 // Additional terms: see NOTICE
 
 use super::*;
+use crate::media::{self, Pixels};
 
 pub(super) fn color(c: [u8; 3]) -> Color {
     Color::from_rgb_u8(c[0], c[1], c[2])
@@ -29,11 +30,11 @@ pub(super) fn row_kind(k: ModelRowKind) -> RowKind {
     }
 }
 
-pub(super) fn logo(b64: &str) -> Option<Image> {
+fn cached(b64: &str, decode: fn(&str) -> Option<Pixels>) -> Option<Image> {
     LOGOS.with_borrow_mut(|cache| {
         cache
             .entry(b64.to_string())
-            .or_insert_with(|| crate::media::decode(b64).map(Image::from_rgba8))
+            .or_insert_with(|| decode(b64).map(Image::from_rgba8))
             .clone()
     })
 }
@@ -42,7 +43,7 @@ pub(super) fn row_data(r: &Row, focus_at: i32) -> RowData {
     let dev = r.device.as_ref();
     let picture = r.kind == ModelRowKind::Picture;
     let image = if picture {
-        logo(&r.value)
+        cached(&r.value, media::decode)
     } else {
         dev.map_or(r.icon, |d| Some(d.protocol_icon)).and_then(icon)
     };
@@ -52,7 +53,7 @@ pub(super) fn row_data(r: &Row, focus_at: i32) -> RowData {
         .badge
         .as_ref()
         .and_then(|b| b.logo.as_deref())
-        .and_then(logo);
+        .and_then(|b64| cached(b64, media::decode_logo));
     let tools: Vec<ToolData> = r
         .tools
         .iter()
@@ -153,7 +154,6 @@ pub(super) fn custom_name(page: CustomPage) -> &'static str {
         CustomPage::EqCurve => "EQ curve",
         CustomPage::EqFilter => "EQ filter",
         CustomPage::EqFilterCurve => "EQ filter curve",
-        CustomPage::EqFiltersCurve => "EQ filters curve",
         CustomPage::EqFilters => "EQ filters",
         CustomPage::EqProfile => "EQ profile",
         CustomPage::EqProfiles => "EQ profiles",
