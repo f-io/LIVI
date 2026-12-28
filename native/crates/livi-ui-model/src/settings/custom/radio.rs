@@ -4,7 +4,7 @@
 
 use livi_core_proto::message::Action;
 use livi_core_proto::picture::Picture;
-use livi_core_proto::state::{Dab, DabScan, Fm};
+use livi_core_proto::state::{Dab, DabScan, Fm, LogoLoad};
 use serde_json::Value;
 
 use super::{FAVORITE_TINT, info};
@@ -30,7 +30,7 @@ struct Band<'a> {
 }
 
 pub fn receiver(d: &Dab, t: &Strings) -> Vec<Row> {
-    band_receiver(
+    let mut out = band_receiver(
         &d.receiver,
         Band {
             scan: &d.scan,
@@ -39,7 +39,29 @@ pub fn receiver(d: &Dab, t: &Strings) -> Vec<Row> {
             scan_action: Action::DabScan,
         },
         t,
-    )
+    );
+    if !d.stations.is_empty() {
+        out.push(logos(d.logo_load, t));
+    }
+    out
+}
+
+fn logos(load: LogoLoad, t: &Strings) -> Row {
+    Row {
+        kind: RowKind::Button,
+        label: match load {
+            LogoLoad::Idle => t.t("settings.dabLogos", "Station logos"),
+            LogoLoad::Loading => t.t("settings.dabLogosLoading", "Loading station logos"),
+            LogoLoad::Offline => t.t("settings.dabLogosOffline", "Station logos: not reachable"),
+            LogoLoad::ScanNeeded => t.t("settings.dabLogosScan", "Station logos: scan first"),
+        },
+        icon: settings_icon("dabLogos"),
+        button: t.t("softwareUpdate.refresh", "Refresh"),
+        outlined: true,
+        action: Some(Action::DabRefreshLogos),
+        enabled: load != LogoLoad::Loading,
+        ..Row::default()
+    }
 }
 
 pub fn fm_receiver(f: &Fm, t: &Strings) -> Vec<Row> {
@@ -312,6 +334,26 @@ mod tests {
         .unwrap();
         assert!(some[1].enabled);
         assert_eq!(some[1].action, Some(Action::DabScan));
+    }
+
+    #[test]
+    fn logos_refresh_once_there_are_stations_and_not_while_loading() {
+        let page = |load: &str| {
+            let state = json!({ "dab": { "receiver": null, "active": false, "playing": false,
+                "signal": { "locked": false, "quality": 0 }, "gainsDb": [], "logoLoad": load, "stations": [
+                { "serviceId": 1, "label": "One", "shortLabel": "", "ensemble": "", "channel": "7D", "frequencyHz": 1 }
+            ] } });
+            rows(
+                CustomPage::DabReceiver,
+                &state,
+                &strings(),
+                &Facts::default(),
+            )
+            .unwrap()
+        };
+        assert_eq!(page("idle")[2].action, Some(Action::DabRefreshLogos));
+        assert!(page("idle")[2].enabled);
+        assert!(!page("loading")[2].enabled);
     }
 
     #[test]

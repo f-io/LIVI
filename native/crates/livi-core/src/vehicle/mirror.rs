@@ -198,6 +198,7 @@ fn bare(st: &DabStation) -> DabStation {
         short_label: st.short_label.clone(),
         ensemble: st.ensemble.clone(),
         channel: st.channel.clone(),
+        radio_dns: st.radio_dns.clone(),
         ..*st
     }
 }
@@ -279,6 +280,7 @@ mod tests {
             favorite: true,
             hidden: false,
             logo: Some("AAAA".into()),
+            ..Default::default()
         }];
         let mut mirror = Mirror::default();
         let mut out = Snapshot::new();

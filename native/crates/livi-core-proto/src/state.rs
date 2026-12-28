@@ -139,11 +139,23 @@ pub struct Dab {
     pub error: Option<String>,
     pub gains_db: Vec<f64>,
     pub slide: Option<Picture>,
+    #[serde(default)]
+    pub logo_load: LogoLoad,
     /// Last, so comparing two states stops at a changed small field before the logos.
     pub stations: Vec<DabStation>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LogoLoad {
+    #[default]
+    Idle,
+    Loading,
+    Offline,
+    ScanNeeded,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DabStation {
     pub service_id: u32,
@@ -156,6 +168,8 @@ pub struct DabStation {
     pub favorite: bool,
     #[serde(default)]
     pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radio_dns: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<Picture>,
 }

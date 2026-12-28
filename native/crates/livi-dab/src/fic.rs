@@ -71,6 +71,7 @@ impl Service {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ensemble {
     pub id: Option<u16>,
+    pub ecc: Option<u8>,
     pub label: Option<String>,
     pub subchannels: BTreeMap<u8, Subchannel>,
     pub services: BTreeMap<u32, Service>,
@@ -178,6 +179,7 @@ fn fig0(e: &mut Ensemble, body: &[u8]) {
         1 => fig0_1(e, data),
         2 => fig0_2(e, data, long_sid),
         3 => fig0_3(e, data),
+        9 if data.len() >= 2 => e.ecc = Some(data[1]),
         13 => fig0_13(e, data, long_sid),
         _ => {}
     }
@@ -372,6 +374,13 @@ mod tests {
         assert_eq!(s.short_label.as_deref(), Some("SWR3"));
         assert_eq!(s.dab_plus_subchannel(), Some(5));
         assert_eq!(e.dab_plus_services().count(), 1);
+    }
+
+    #[test]
+    fn reads_the_country_code() {
+        let mut e = Ensemble::default();
+        parse_fib(&mut e, &[0x04, 0x09, 0x02, 0xe0, 0x01, 0xff]);
+        assert_eq!(e.ecc, Some(0xe0));
     }
 
     #[test]

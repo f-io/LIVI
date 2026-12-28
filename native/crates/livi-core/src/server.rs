@@ -418,6 +418,7 @@ impl Core {
             }
             Action::FmScan => self.ask_radio(RadioAsk::Scan(Band::Fm)),
             Action::DabStopScan => self.ask_radio(RadioAsk::StopScan),
+            Action::DabRefreshLogos => self.ask_radio(RadioAsk::RefreshLogos),
             Action::DabPlay { service_id } => {
                 self.ask_radio(RadioAsk::Play(Station::dab(service_id)))
             }

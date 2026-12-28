@@ -1,0 +1,263 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
+use std::collections::HashSet;
+
+use reqwest::{Client, Url};
+
+use super::logos::{Image, MAX_LOGO, Trouble, get, head, image};
+use crate::dns;
+
+const MAX_ANSWER: usize = 1 << 20;
+const CANDIDATES: usize = 8;
+const PAGES: usize = 3;
+const GOOD_PX: u32 = 180;
+const LEAST_PX: u32 = 96;
+const LEAST_BYTES: usize = 1000;
+const MOST_PX: u32 = 4096;
+
+const COUNTRIES: [&str; 5] = [
+    "DE DZ AD IL IT BE RU PS AL AT HU MT DE ES EG",
+    "GR CY SM CH JO FI LU BG DK GI IQ GB LY RO FR",
+    "MA CZ PL VA SK SY TN PT LI IS MC LT RS ES NO",
+    "ME IE TR -- TJ -- -- NL LV LB AZ HR KZ SE BY",
+    "MD EE -- -- -- UA XK PT SI AM UZ GE -- TM BA",
+];
+
+#[derive(serde::Deserialize)]
+struct Entry {
+    name: String,
+    #[serde(default)]
+    favicon: String,
+    #[serde(default)]
+    homepage: String,
+}
+
+pub async fn find(client: &Client, label: &str, country: &str) -> Result<Option<Image>, Trouble> {
+    let Some(country) = iso(country) else {
+        return Ok(None);
+    };
+    let Some(server) = dns::srv("_api._tcp.radio-browser.info").await? else {
+        return Ok(None);
+    };
+    let url = Url::parse_with_params(
+        &format!(
+            "https://{}:{}/json/stations/search",
+            server.host, server.port
+        ),
+        [
+            ("name", label.trim()),
+            ("countrycode", country),
+            ("hidebroken", "true"),
+            ("order", "votes"),
+            ("reverse", "true"),
+            ("limit", "50"),
+        ],
+    )
+    .map_err(|e| Trouble::Later(e.to_string()))?;
+    let Some(answer) = get(client, url.as_str(), MAX_ANSWER).await? else {
+        return Ok(None);
+    };
+    let entries = serde_json::from_slice(&answer).map_err(|e| Trouble::Later(e.to_string()))?;
+    let (same, related) = by_name(entries, label);
+
+    let mut best = Best::default();
+    for url in public(same.iter().map(|e| &e.favicon)).take(CANDIDATES) {
+        if best.try_url(client, url).await {
+            return Ok(best.logo);
+        }
+    }
+    let pages = same.iter().chain(&related).map(|e| &e.homepage);
+    for page in public(pages).take(PAGES) {
+        let Ok(Some(html)) = head(client, page.as_str(), MAX_ANSWER).await else {
+            continue;
+        };
+        for url in public(touch_icons(&String::from_utf8_lossy(&html), &page)) {
+            if best.try_url(client, url).await {
+                return Ok(best.logo);
+            }
+        }
+    }
+    Ok(best.logo)
+}
+
+#[derive(Default)]
+struct Best {
+    side: u32,
+    logo: Option<Image>,
+}
+
+impl Best {
+    async fn try_url(&mut self, client: &Client, url: Url) -> bool {
+        let Ok(Some(data)) = get(client, url.as_str(), MAX_LOGO).await else {
+            return false;
+        };
+        let Some((side, logo)) = image(data).and_then(|i| Some((usable(&i.1)?, i))) else {
+            return false;
+        };
+        if side > self.side {
+            self.side = side;
+            self.logo = Some(logo);
+        }
+        self.side >= GOOD_PX
+    }
+}
+
+fn iso(country: &str) -> Option<&'static str> {
+    let code = usize::from_str_radix(country, 16).ok()?;
+    let row = COUNTRIES.get((code & 0xff).checked_sub(0xe0)?)?;
+    let name = row.split(' ').nth((code >> 8).checked_sub(1)?)?;
+    (name != "--").then_some(name)
+}
+
+fn words(name: &str) -> impl Iterator<Item = String> {
+    name.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+}
+
+fn plain(name: &str) -> String {
+    words(name).collect()
+}
+
+fn distinct(name: &str) -> String {
+    const COMMON: [&str; 6] = ["radio", "fm", "dab", "live", "stream", "webradio"];
+    words(name)
+        .filter(|w| !COMMON.contains(&w.as_str()))
+        .collect()
+}
+
+fn by_name(entries: Vec<Entry>, label: &str) -> (Vec<Entry>, Vec<Entry>) {
+    let (all, own) = (plain(label), distinct(label));
+    let (mut same, mut others): (Vec<_>, Vec<_>) =
+        entries.into_iter().partition(|e| plain(&e.name) == all);
+    if own.is_empty() {
+        return (same, Vec::new());
+    }
+    same.extend(others.extract_if(.., |e| distinct(&e.name) == own));
+    others.retain(|e| plain(&e.name).starts_with(&all));
+    (same, others)
+}
+
+fn public(urls: impl Iterator<Item = impl AsRef<str>>) -> impl Iterator<Item = Url> {
+    let mut seen = HashSet::new();
+    urls.filter_map(|u| Url::parse(u.as_ref()).ok())
+        .filter(|u| matches!(u.scheme(), "http" | "https"))
+        .filter(|u| {
+            u.domain()
+                .is_some_and(|d| d.contains('.') && !d.ends_with(".local"))
+        })
+        .filter(move |u| seen.insert(u.clone()))
+}
+
+fn touch_icons(html: &str, page: &Url) -> std::vec::IntoIter<String> {
+    let mut icons: Vec<String> = html
+        .split('<')
+        .filter(|tag| {
+            tag.get(..5)
+                .is_some_and(|t| t.eq_ignore_ascii_case("link "))
+        })
+        .filter_map(|tag| {
+            let tag = tag.split('>').next()?;
+            let rel = attribute(tag, "rel")?.to_ascii_lowercase();
+            let icon = rel.starts_with("apple-touch-icon");
+            let href = attribute(tag, "href").filter(|_| icon)?;
+            Some(page.join(&href.replace("&amp;", "&")).ok()?.to_string())
+        })
+        .collect();
+    icons.reverse();
+    icons.into_iter()
+}
+
+fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let (_, rest) = tag.split_once(&format!(" {name}="))?;
+    let quote = rest.chars().next()?;
+    if matches!(quote, '"' | '\'') {
+        rest[1..].split(quote).next()
+    } else {
+        rest.split_whitespace().next()
+    }
+}
+
+fn usable(data: &[u8]) -> Option<u32> {
+    let size = imagesize::blob_size(data).ok()?;
+    let short = u32::try_from(size.width.min(size.height)).ok()?;
+    let long = u32::try_from(size.width.max(size.height)).ok()?;
+    let drawn = data.len() >= LEAST_BYTES;
+    (drawn && short >= LEAST_PX && long <= MOST_PX && long <= short * 2).then_some(short)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(name: &str) -> Entry {
+        Entry {
+            name: name.into(),
+            favicon: String::new(),
+            homepage: String::new(),
+        }
+    }
+
+    #[test]
+    fn the_country_comes_from_the_signal() {
+        assert_eq!(iso("de0"), Some("DE"));
+        assert_eq!(iso("1e0"), Some("DE"));
+        assert_eq!(iso("8e3"), Some("NL"));
+        assert_eq!(iso("ce1"), Some("GB"));
+        assert_eq!(iso("4e3"), None);
+        assert_eq!(iso("1f0"), None);
+    }
+
+    #[test]
+    fn only_the_station_itself_matches() {
+        let list = ["JAM FM Black Label", "Jam", "Jam FM", "Jamaica FM"];
+        let (same, related) = by_name(list.map(entry).into(), "JAM FM");
+        let names = |list: &[Entry]| list.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&same), ["Jam FM", "Jam"]);
+        assert_eq!(names(&related), ["JAM FM Black Label"]);
+    }
+
+    #[test]
+    fn addresses_in_the_home_network_are_left_out() {
+        let urls = [
+            "http://192.168.1.1/x.png",
+            "http://localhost/x.png",
+            "http://box.local/x.png",
+            "ftp://a.org/x.png",
+            "https://a.org/x.png",
+            "https://a.org/x.png",
+        ];
+        let left: Vec<_> = public(urls.iter()).map(String::from).collect();
+        assert_eq!(left, ["https://a.org/x.png"]);
+    }
+
+    #[test]
+    fn touch_icons_of_a_page_are_found() {
+        let html = r#"<head><link rel="icon" href="/f.ico"><LINK rel='apple-touch-icon' sizes="57x57" href='/a.png'>
+            <link href="b.png?x=1&amp;y=2" rel="apple-touch-icon-precomposed"/></head>"#;
+        let page = Url::parse("https://a.org/live/").unwrap();
+        let icons: Vec<_> = touch_icons(html, &page).collect();
+        assert_eq!(
+            icons,
+            ["https://a.org/live/b.png?x=1&y=2", "https://a.org/a.png"]
+        );
+    }
+
+    #[test]
+    fn small_and_narrow_pictures_are_left_out() {
+        let png = |w: u32, h: u32| {
+            let mut data = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+            data.extend(w.to_be_bytes());
+            data.extend(h.to_be_bytes());
+            data.resize(2000, 0);
+            data
+        };
+        assert_eq!(usable(&png(180, 180)[..900]), None);
+        assert_eq!(usable(&png(180, 180)), Some(180));
+        assert_eq!(usable(&png(32, 32)), None);
+        assert_eq!(usable(&png(600, 120)), None);
+        assert_eq!(usable(&png(9000, 9000)), None);
+    }
+}

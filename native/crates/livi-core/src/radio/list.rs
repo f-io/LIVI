@@ -144,7 +144,7 @@ mod tests {
             frequency_hz: 1,
             favorite,
             hidden: false,
-            logo: None,
+            ..Default::default()
         }
     }
 

@@ -74,6 +74,7 @@ pub enum Radio {
         mime: &'static str,
         data: Vec<u8>,
     },
+    Names(Vec<(u32, String)>),
     Error(String),
 }
 
@@ -611,7 +612,13 @@ impl Thread {
                         }));
                     }
                 }
-                Event::Ensemble(_) => ensemble_changed = true,
+                Event::Ensemble(e) => {
+                    ensemble_changed = true;
+                    let names = dab::radio_dns_names(&e);
+                    if matches!(self.mode, Mode::Play { .. }) && !names.is_empty() {
+                        self.send(Radio::Names(names));
+                    }
+                }
                 Event::Format { format, asc } => self.send(Radio::Format(
                     Band::Dab,
                     Format {

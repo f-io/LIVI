@@ -25,6 +25,11 @@ pub fn schema() -> Node {
             )
             .icon("dabStationList"),
             Node::checkbox(
+                Label::new("settings.dabLogosOnline", "Load station logos online"),
+                "dabLogosOnline",
+            )
+            .icon("dabLogos"),
+            Node::checkbox(
                 Label::new("settings.dabGainAuto", "Automatic gain"),
                 "dabGainAuto",
             )

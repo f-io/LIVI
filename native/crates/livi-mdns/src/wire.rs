@@ -13,7 +13,7 @@ pub(crate) const QTYPE_A: u16 = 1;
 pub(crate) const QTYPE_AAAA: u16 = 28;
 const QTYPE_NSEC: u16 = 47;
 pub(crate) const QTYPE_ANY: u16 = 255;
-pub(crate) const CLASS_IN: u16 = 1;
+pub const CLASS_IN: u16 = 1;
 pub(crate) const CACHE_FLUSH: u16 = 0x8000;
 pub(crate) const UNICAST_REPLY: u16 = 0x8000;
 
@@ -24,7 +24,11 @@ impl Name {
         Self::of(&[host, "local"])
     }
 
-    pub(crate) fn of(labels: &[&str]) -> Self {
+    pub fn wire(&self) -> &[u8] {
+        &self.0
+    }
+
+    pub fn of(labels: &[&str]) -> Self {
         let mut wire = Vec::new();
         for label in labels {
             let bytes = &label.as_bytes()[..label.len().min(63)];
@@ -128,7 +132,7 @@ pub(crate) fn put_rr(b: &mut Vec<u8>, name: &Name, rtype: u16, class: u16, ttl: 
     b.extend_from_slice(data);
 }
 
-pub(crate) fn read_name(pkt: &[u8], pos: usize) -> Option<(Vec<u8>, usize)> {
+pub fn read_name(pkt: &[u8], pos: usize) -> Option<(Vec<u8>, usize)> {
     let (mut i, mut end, mut hops) = (pos, None, 0);
     let mut out = Vec::new();
     loop {

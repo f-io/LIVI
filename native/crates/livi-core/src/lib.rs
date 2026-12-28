@@ -19,6 +19,8 @@ mod camera;
 mod cd;
 mod color_profile;
 mod devices;
+#[cfg(all(usb_host, feature = "sdr", feature = "net"))]
+mod dns;
 mod dongle;
 mod files;
 #[cfg(feature = "net")]

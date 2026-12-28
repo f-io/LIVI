@@ -150,6 +150,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("dabGainAuto", "BrightnessAutoOutlined"),
     ("dabGain", "EqualizerOutlined"),
     ("dabPpm", "TuneOutlined"),
+    ("dabLogos", "ImageOutlined"),
     ("fm", "RadioOutlined"),
     ("fmDeemphasis", "GraphicEqOutlined"),
     ("mainVideo", "MonitorOutlined"),

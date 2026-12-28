@@ -288,7 +288,7 @@ mod tests {
             frequency_hz: 178_352_000,
             favorite: false,
             hidden: false,
-            logo: None,
+            ..Default::default()
         }
     }
 

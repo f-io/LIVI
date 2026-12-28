@@ -1,0 +1,299 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
+use tokio::sync::mpsc;
+
+pub struct Wanted {
+    pub service: u32,
+    pub name: String,
+    pub search: Option<String>,
+}
+
+pub type Image = (&'static str, Vec<u8>);
+
+pub enum Found {
+    Answer { service: u32, logo: Option<Image> },
+    Done(Outcome),
+}
+
+pub enum Outcome {
+    Complete,
+    SomeOpen,
+    Offline,
+}
+
+pub async fn fetch(wanted: Vec<Wanted>, found: mpsc::UnboundedSender<Found>) {
+    let outcome = web::fetch(wanted, &found).await;
+    let _ = found.send(Found::Done(outcome));
+}
+
+#[cfg(not(feature = "net"))]
+mod web {
+    pub async fn fetch(
+        _: Vec<super::Wanted>,
+        _: &super::mpsc::UnboundedSender<super::Found>,
+    ) -> super::Outcome {
+        super::Outcome::Complete
+    }
+}
+
+#[cfg(feature = "net")]
+pub(super) use web::{MAX_LOGO, Trouble, get, head, image};
+
+#[cfg(feature = "net")]
+mod web {
+    use std::collections::HashMap;
+    use std::time::Duration;
+
+    use super::{Found, Image, Outcome, Wanted, mpsc};
+    use crate::dns;
+    use crate::radio::web_logos;
+
+    const USER_AGENT: &str = "LIVI";
+    const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+    const TIMEOUT: Duration = Duration::from_secs(20);
+    const MAX_LIST: usize = 8 << 20;
+    pub const MAX_LOGO: usize = 1 << 20;
+    const WANTED_PX: u32 = 256;
+
+    pub enum Trouble {
+        Offline(String),
+        Later(String),
+    }
+
+    impl From<dns::Error> for Trouble {
+        fn from(e: dns::Error) -> Self {
+            match e {
+                dns::Error::Offline(e) => Trouble::Offline(e),
+                dns::Error::Refused(code) => Trouble::Later(format!("DNS error {code}")),
+            }
+        }
+    }
+
+    struct Lookup {
+        client: reqwest::Client,
+        sites: HashMap<String, Option<String>>,
+        lists: HashMap<String, Option<String>>,
+    }
+
+    pub async fn fetch(wanted: Vec<Wanted>, found: &mpsc::UnboundedSender<Found>) -> Outcome {
+        let client = crate::http::builder()
+            .user_agent(USER_AGENT)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(TIMEOUT)
+            .build();
+        let client = match client {
+            Ok(client) => client,
+            Err(e) => {
+                eprintln!("[radio] station logos: {e}");
+                return Outcome::Complete;
+            }
+        };
+        let mut lookup = Lookup {
+            client,
+            sites: HashMap::new(),
+            lists: HashMap::new(),
+        };
+        let (mut logos, mut open, total) = (0, 0, wanted.len());
+        for Wanted {
+            service,
+            name,
+            search,
+        } in wanted
+        {
+            let mut logo = lookup.logo(&name).await;
+            if let (Ok(None) | Err(Trouble::Later(_)), Some(label)) = (&logo, &search) {
+                let country = name.rsplit('.').next().unwrap_or_default();
+                match web_logos::find(&lookup.client, label, country).await {
+                    Ok(None) => {}
+                    other => logo = other,
+                }
+            }
+            match logo {
+                Ok(logo) => {
+                    logos += u32::from(logo.is_some());
+                    if found.send(Found::Answer { service, logo }).is_err() {
+                        return Outcome::Complete;
+                    }
+                }
+                Err(Trouble::Later(e)) => {
+                    eprintln!("[radio] station logo {name}: {e}");
+                    open += 1;
+                }
+                Err(Trouble::Offline(e)) => {
+                    println!("[radio] station logos wait for a connection: {e}");
+                    return Outcome::Offline;
+                }
+            }
+        }
+        println!("[radio] station logos: {logos} for {total} stations, {open} open");
+        if open == 0 {
+            Outcome::Complete
+        } else {
+            Outcome::SomeOpen
+        }
+    }
+
+    impl Lookup {
+        async fn logo(&mut self, name: &str) -> Result<Option<Image>, Trouble> {
+            let Some(owner) = dns::cname(&format!("{name}.dab.radiodns.org")).await? else {
+                return Ok(None);
+            };
+            if !self.sites.contains_key(&owner) {
+                self.sites.insert(owner.clone(), site(&owner).await?);
+            }
+            let Some(site) = &self.sites[&owner] else {
+                return Ok(None);
+            };
+            if !self.lists.contains_key(site) {
+                let url = format!("{site}/radiodns/spi/3.1/SI.xml");
+                let list = get(&self.client, &url, MAX_LIST).await?;
+                let list = list.and_then(|l| String::from_utf8(l).ok());
+                self.lists.insert(site.clone(), list);
+            }
+            let Some(url) = self.lists[site].as_deref().and_then(|l| logo_url(l, name)) else {
+                return Ok(None);
+            };
+            Ok(get(&self.client, &url, MAX_LOGO).await?.and_then(image))
+        }
+    }
+
+    async fn site(owner: &str) -> Result<Option<String>, dns::Error> {
+        for (service, scheme) in [("_radiospi", "https"), ("_radioepg", "http")] {
+            if let Some(t) = dns::srv(&format!("{service}._tcp.{owner}")).await? {
+                return Ok(Some(format!("{scheme}://{}:{}", t.host, t.port)));
+            }
+        }
+        Ok(None)
+    }
+
+    pub fn image(data: Vec<u8>) -> Option<Image> {
+        let mime = if data.starts_with(b"\x89PNG") {
+            "image/png"
+        } else if data.starts_with(b"\xff\xd8") {
+            "image/jpeg"
+        } else {
+            return None;
+        };
+        Some((mime, data))
+    }
+
+    pub async fn get(
+        client: &reqwest::Client,
+        url: &str,
+        limit: usize,
+    ) -> Result<Option<Vec<u8>>, Trouble> {
+        let data = head(client, url, limit).await?;
+        if data.as_ref().is_some_and(|d| d.len() > limit) {
+            println!("[radio] {url}: too large");
+            return Ok(None);
+        }
+        Ok(data)
+    }
+
+    pub async fn head(
+        client: &reqwest::Client,
+        url: &str,
+        limit: usize,
+    ) -> Result<Option<Vec<u8>>, Trouble> {
+        let later = |e: reqwest::Error| Trouble::Later(e.to_string());
+        let mut res = client.get(url).send().await.map_err(later)?;
+        if res.status().is_server_error() {
+            return Err(Trouble::Later(format!("{url}: {}", res.status())));
+        }
+        if !res.status().is_success() {
+            println!("[radio] {url}: {}", res.status());
+            return Ok(None);
+        }
+        let mut data = Vec::new();
+        while let Some(part) = res.chunk().await.map_err(later)? {
+            data.extend_from_slice(&part);
+            if data.len() > limit {
+                break;
+            }
+        }
+        Ok(Some(data))
+    }
+
+    fn logo_url(list: &str, name: &str) -> Option<String> {
+        let mut parts = name.split('.');
+        let (component, service) = (parts.next()?, parts.next()?);
+        let (ensemble, country) = (parts.next()?, parts.next()?);
+        let bearer = format!("dab:{country}.{ensemble}.{service}.{component}");
+        let doc = roxmltree::Document::parse(list).ok()?;
+        let entry = doc.descendants().filter(|n| n.is("service")).find(|s| {
+            s.children().any(|b| {
+                b.is("bearer")
+                    && b.attribute("id")
+                        .is_some_and(|id| id.eq_ignore_ascii_case(&bearer))
+            })
+        })?;
+        entry
+            .descendants()
+            .filter(|n| n.is("multimedia"))
+            .filter_map(|m| {
+                let (w, h) = match m.attribute("type")? {
+                    "logo_colour_square" => (32, 32),
+                    "logo_colour_rectangle" => (112, 32),
+                    "logo_unrestricted" => (size(&m, "width")?, size(&m, "height")?),
+                    _ => return None,
+                };
+                Some(((w == h, fit(w.max(h))), m.attribute("url")?))
+            })
+            .max_by_key(|(rank, _)| *rank)
+            .map(|(_, url)| url.to_string())
+    }
+
+    fn size(m: &roxmltree::Node, side: &str) -> Option<u32> {
+        m.attribute(side)?.parse().ok()
+    }
+
+    fn fit(px: u32) -> (bool, i64) {
+        let px_rank = i64::from(px);
+        if px >= WANTED_PX {
+            (true, -px_rank)
+        } else {
+            (false, px_rank)
+        }
+    }
+
+    trait Named {
+        fn is(&self, name: &str) -> bool;
+    }
+
+    impl Named for roxmltree::Node<'_, '_> {
+        fn is(&self, name: &str) -> bool {
+            self.is_element() && self.tag_name().name() == name
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        const LIST: &str = r#"<serviceInformation xmlns="http://www.worlddab.org/schemas/spi/31"><services>
+<serviceProvider><mediaDescription><multimedia type="logo_unrestricted" width="600" height="600" url="provider"/></mediaDescription></serviceProvider>
+<service><bearer id="dab:de0.10bc.d210.0"/>
+<mediaDescription><multimedia type="logo_colour_square" url="32"/></mediaDescription>
+<mediaDescription><multimedia type="logo_unrestricted" width="128" height="128" url="128"/></mediaDescription>
+<mediaDescription><multimedia type="logo_unrestricted" width="320" height="240" url="wide"/></mediaDescription>
+<mediaDescription><multimedia type="logo_unrestricted" width="600" height="600" url="600"/></mediaDescription></service>
+<service><bearer id="dab:DE0.10BC.D220.0"/>
+<mediaDescription><multimedia type="logo_colour_square" url="small"/></mediaDescription>
+<mediaDescription><multimedia type="logo_unrestricted" width="128" height="128" url="better"/></mediaDescription></service>
+</services></serviceInformation>"#;
+
+        #[test]
+        fn the_square_logo_nearest_above_the_wanted_size_wins() {
+            assert_eq!(logo_url(LIST, "0.d210.10bc.de0").as_deref(), Some("600"));
+            assert_eq!(logo_url(LIST, "0.d220.10bc.de0").as_deref(), Some("better"));
+        }
+
+        #[test]
+        fn an_unlisted_station_has_no_logo() {
+            assert_eq!(logo_url(LIST, "0.d230.10bc.de0"), None);
+            assert_eq!(logo_url("no xml", "0.d210.10bc.de0"), None);
+        }
+    }
+}

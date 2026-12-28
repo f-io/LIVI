@@ -153,6 +153,7 @@ pub enum Action {
     AbortUpdate,
     DabScan,
     DabStopScan,
+    DabRefreshLogos,
     WifiScan,
     WifiConnect {
         ssid: String,

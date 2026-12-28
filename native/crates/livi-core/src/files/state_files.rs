@@ -79,6 +79,7 @@ const SDR: Kind = Kind {
 pub struct Sdr {
     pub stations: Vec<livi_core_proto::state::DabStation>,
     pub last_station: Option<u32>,
+    pub logos_answered: std::collections::BTreeSet<u32>,
     pub fm_stations: Vec<livi_core_proto::state::FmStation>,
     pub last_fm: Option<u32>,
 }
@@ -803,9 +804,11 @@ mod tests {
                 frequency_hz: 178_352_000,
                 favorite: false,
                 hidden: false,
+                radio_dns: Some("0.d210.10bc.de0".into()),
                 logo: None,
             }],
             last_station: Some(0xd210),
+            logos_answered: [0xd210].into(),
             fm_stations: vec![FmStation {
                 khz: 98_100,
                 name: "NDR 2".into(),

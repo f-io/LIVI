@@ -13,9 +13,13 @@ pub(crate) mod focus;
 #[cfg(all(usb_host, feature = "sdr"))]
 mod list;
 #[cfg(all(usb_host, feature = "sdr"))]
+mod logos;
+#[cfg(all(usb_host, feature = "sdr"))]
 mod receiver;
 #[cfg(all(usb_host, feature = "sdr"))]
 mod thread;
+#[cfg(all(usb_host, feature = "sdr", feature = "net"))]
+mod web_logos;
 
 use livi_core_proto::state::{Dab, Fm, FmStation, MediaCaps, NowPlaying, Player, Protocol};
 use tokio::sync::mpsc;
@@ -80,6 +84,7 @@ pub enum RadioAsk {
         station: Station,
         by: i32,
     },
+    RefreshLogos,
 }
 
 pub type RadioAsks = mpsc::UnboundedReceiver<RadioAsk>;
@@ -197,6 +202,7 @@ mod tests {
                 favorite: false,
                 hidden: false,
                 logo: Some("logo".into()),
+                ..Default::default()
             }],
             playing: true,
             ..Dab::default()
