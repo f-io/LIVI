@@ -58,6 +58,7 @@ pub fn rows(page: CustomPage, state: &Value, t: &Strings, facts: &Facts) -> Opti
         CustomPage::WifiNetworks => wifi::networks(state, t),
         CustomPage::Ethernet => wifi::ethernet(state, t),
         CustomPage::CarReadings => car::readings(state, t),
+        CustomPage::CarService => car::service(state, t),
         CustomPage::DashboardLayouts => car::layouts(state, t),
         CustomPage::GpsInfo => gps::data(state, t),
         CustomPage::GpsHwInfo => gps::hardware(state, t),

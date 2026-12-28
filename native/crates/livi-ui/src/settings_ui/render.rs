@@ -25,6 +25,7 @@ pub(super) fn row_kind(k: ModelRowKind) -> RowKind {
         ModelRowKind::Picture => RowKind::Picture,
         ModelRowKind::Pick => RowKind::Pick,
         ModelRowKind::Curve => RowKind::Curve,
+        ModelRowKind::Gauge => RowKind::Gauge,
     }
 }
 
@@ -112,6 +113,11 @@ pub(super) fn row_data(r: &Row, focus_at: i32) -> RowData {
         },
         checked: r.checked,
         level: r.level,
+        health: match r.health {
+            Health::Good => 0,
+            Health::Low => 1,
+            Health::Critical => 2,
+        },
         enabled: r.enabled,
         has_swatch: swatch.is_some(),
         swatch: swatch.map(color).unwrap_or_default(),
@@ -137,6 +143,7 @@ pub(super) fn custom_name(page: CustomPage) -> &'static str {
         CustomPage::AudioInfo => "Audio info",
         CustomPage::BtDevices => "Bluetooth devices",
         CustomPage::CarReadings => "Car readings",
+        CustomPage::CarService => "Car service",
         CustomPage::ColorCalibration(_) => "Color calibration",
         CustomPage::ColorProfile(_) => "Color profile",
         CustomPage::ContrastGammaCalibration(_) => "Contrast / Gamma",

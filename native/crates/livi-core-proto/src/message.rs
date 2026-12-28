@@ -145,6 +145,7 @@ pub enum Action {
     },
     CreateApiToken,
     DeleteApiToken,
+    ResetService,
     ApplySettings,
     CheckUpdate,
     DownloadUpdate,

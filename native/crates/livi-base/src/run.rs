@@ -5,6 +5,7 @@
 //! Files under /tmp that more than one program reads or writes.
 
 pub const BT_MAC: &str = "/tmp/livi/bt-mac";
+pub const CLOCK_CONFIRMED: &str = "/tmp/livi-clock-confirmed-";
 pub const GPS_CLOCK: &str = "/tmp/livi-gps-clock";
 pub const DHCP_LEASES: &str = "/tmp/livi/leases";
 pub const GATEWAY: &str = "/tmp/livi/gateway";

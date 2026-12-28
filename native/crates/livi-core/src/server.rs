@@ -32,6 +32,7 @@ use crate::local::FilesAsk;
 use crate::media::Activity;
 use crate::projection::{UiCommand, UiSenders};
 use crate::radio::{Band, RadioAsk, Station};
+use crate::service::Service;
 use crate::system::bluetooth;
 use crate::update::UpdateAsk;
 
@@ -78,6 +79,7 @@ pub struct Core {
     mfi_dir: PathBuf,
     jwt_dir: PathBuf,
     profile_dir: PathBuf,
+    pub service: Service,
     pub shared: Shared,
 }
 
@@ -112,6 +114,7 @@ impl Core {
             mfi_dir: PathBuf::new(),
             jwt_dir: PathBuf::new(),
             profile_dir: PathBuf::new(),
+            service: Service::default(),
             shared: Shared::new(PathBuf::new()),
         }
     }
@@ -131,6 +134,11 @@ impl Core {
 
     pub fn with_jwt(mut self, dir: PathBuf) -> Self {
         self.jwt_dir = dir;
+        self
+    }
+
+    pub fn with_service(mut self, dir: PathBuf) -> Self {
+        self.service = Service::new(dir);
         self
     }
 
@@ -399,6 +407,7 @@ impl Core {
                 self.hub.update(|s| s.api_token = None);
                 Ok(())
             }
+            Action::ResetService => self.service.reset(&self.hub),
             Action::DabScan => self.ask_radio(RadioAsk::Scan(Band::Dab)),
             Action::WifiScan => self.ask_wifi(crate::system::wifi_client::WifiAsk::Scan),
             Action::WifiConnect { ssid, password } => {

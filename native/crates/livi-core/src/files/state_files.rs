@@ -18,6 +18,7 @@ use tokio::task::JoinHandle;
 
 use crate::radio::Band;
 use crate::server::Core;
+use crate::service::Serviced;
 
 static CLIMATE: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(climate_paths);
 
@@ -60,6 +61,11 @@ const VEHICLE: Kind = Kind {
     version: 2,
     pace: Duration::from_secs(1),
 };
+const SERVICE: Kind = Kind {
+    name: "service.json",
+    version: 1,
+    pace: QUICK,
+};
 #[cfg(all(usb_host, feature = "sdr"))]
 const SDR: Kind = Kind {
     name: "sdr.json",
@@ -89,6 +95,19 @@ pub fn save_sdr(user_data: &Path, sdr: &Sdr) {
     write(
         &user_data.join(DIR).join(SDR.name),
         &render(SDR.version, sdr, SystemTime::now()),
+    );
+}
+
+pub fn load_service(user_data: &Path) -> Serviced {
+    payload_of(user_data, &SERVICE)
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_service(user_data: &Path, serviced: &Serviced) {
+    write(
+        &user_data.join(DIR).join(SERVICE.name),
+        &render(SERVICE.version, serviced, SystemTime::now()),
     );
 }
 

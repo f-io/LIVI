@@ -10,6 +10,7 @@ impl Projection {
         if let Some(at) = self.clock.take(now_s()) {
             tokio::spawn(async move {
                 if crate::gnss::clock::set(at).await {
+                    livi_base::time::confirm_clock();
                     println!("[clock] set by hand");
                 }
             });

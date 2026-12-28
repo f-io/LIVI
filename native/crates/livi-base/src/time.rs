@@ -31,6 +31,39 @@ pub fn set_clock(_secs: i64) -> std::io::Result<()> {
     Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
 }
 
+#[cfg(target_os = "linux")]
+fn confirmed_file() -> Option<String> {
+    let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+    Some(format!("{}{}", crate::run::CLOCK_CONFIRMED, boot.trim()))
+}
+
+#[cfg(target_os = "linux")]
+pub fn confirm_clock() {
+    if let Some(file) = confirmed_file() {
+        let _ = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(file);
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn clock_confirmed() -> bool {
+    // SAFETY: an all-zero timex is valid and only reads the clock state.
+    let mut at: libc::timex = unsafe { std::mem::zeroed() };
+    // SAFETY: at is a valid timex for the call.
+    let ntp = unsafe { libc::adjtimex(&mut at) } >= 0 && at.status & libc::STA_UNSYNC == 0;
+    ntp || confirmed_file().is_some_and(|file| std::path::Path::new(&file).exists())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn confirm_clock() {}
+
+#[cfg(not(target_os = "linux"))]
+pub fn clock_confirmed() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Local {
     pub year: i32,

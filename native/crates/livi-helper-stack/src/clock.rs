@@ -38,11 +38,13 @@ pub fn step_to(secs: i64) {
     let offset = secs - now_unix();
     if offset.abs() <= STEP_THRESHOLD_S {
         println!("[cp] device time: offset {offset}s, keeping the system clock");
+        livi_base::time::confirm_clock();
         return;
     }
     if let Err(e) = livi_base::time::set_clock(secs) {
         eprintln!("[cp] device time: setting the clock failed: {e}");
         return;
     }
+    livi_base::time::confirm_clock();
     println!("[cp] device time: system clock stepped by {offset}s");
 }

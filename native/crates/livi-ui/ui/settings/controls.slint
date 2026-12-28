@@ -136,3 +136,44 @@ export component Slider inherits Rectangle {
         }
     }
 }
+
+export global HealthColor {
+    pure public function of(health: int, good: color) -> color {
+        return health == 2 ? #f44336 : health == 1 ? #ffa726 : good;
+    }
+}
+
+export component Gauge inherits Rectangle {
+    in property <float> level;
+    in property <int> health;
+    in property <string> text;
+
+    property <color> tint: HealthColor.of(root.health, Theme.primary);
+    property <length> bar: self.width - Metrics.row-font * 3.4;
+
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: root.bar;
+        height: 8px;
+        border-radius: 4px;
+        background: root.tint.with-alpha(Theme.dark ? 0.26 : 0.18);
+        clip: true;
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.level, 0, 1);
+            border-radius: 4px;
+            background: root.tint;
+        }
+    }
+    Text {
+        x: root.bar;
+        width: parent.width - root.bar;
+        height: 100%;
+        text: root.text;
+        color: HealthColor.of(root.health, Theme.text);
+        font-size: Metrics.row-font;
+        vertical-alignment: center;
+        horizontal-alignment: right;
+    }
+}

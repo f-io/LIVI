@@ -461,6 +461,12 @@ pub struct System {
     pub interfaces: Vec<NetInterface>,
     #[serde(default)]
     pub ap_ssid: Option<String>,
+    #[serde(default)]
+    pub clock_confirmed: bool,
+    #[serde(default)]
+    pub service_days: Option<u32>,
+    #[serde(default)]
+    pub service_odometer_m: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

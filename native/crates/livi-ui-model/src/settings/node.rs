@@ -119,6 +119,7 @@ pub enum CustomPage {
     AudioInfo,
     BtDevices,
     CarReadings,
+    CarService,
     ColorCalibration(Screen),
     ColorProfile(Screen),
     ContrastGammaCalibration(Screen),

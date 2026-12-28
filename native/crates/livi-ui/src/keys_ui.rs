@@ -318,7 +318,11 @@ fn activate(ui: &AppWindow, target: Target) {
                     }
                 }
                 RowKind::KeyBinding => s.invoke_capture(i as i32),
-                RowKind::Slider | RowKind::Devices => {}
+                RowKind::Slider
+                | RowKind::Devices
+                | RowKind::Info
+                | RowKind::Item
+                | RowKind::Gauge => {}
                 _ => {
                     let depth = crate::settings_ui::depth();
                     s.invoke_open(node);

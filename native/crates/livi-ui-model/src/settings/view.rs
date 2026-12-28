@@ -36,6 +36,15 @@ pub enum RowKind {
     Picture,
     Pick,
     Curve,
+    Gauge,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Health {
+    #[default]
+    Good,
+    Low,
+    Critical,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -65,6 +74,7 @@ pub struct Row {
     pub value: String,
     pub checked: bool,
     pub level: f32,
+    pub health: Health,
     pub enabled: bool,
     pub swatch: Option<String>,
     pub custom: Option<CustomPage>,
@@ -134,10 +144,11 @@ pub struct Facts {
 
 impl Row {
     pub fn focusable(&self) -> bool {
-        !matches!(
-            self.kind,
-            RowKind::Info | RowKind::Progress | RowKind::Curve | RowKind::Item
-        )
+        match self.kind {
+            RowKind::Progress | RowKind::Curve => false,
+            RowKind::Item => self.tools.is_empty(),
+            _ => true,
+        }
     }
 
     pub fn stops(&self) -> usize {
@@ -809,6 +820,17 @@ mod tests {
 
     use super::*;
     use crate::settings::schema;
+
+    #[test]
+    fn a_row_without_a_control_still_takes_the_focus() {
+        for kind in [RowKind::Info, RowKind::Gauge, RowKind::Item] {
+            let row = Row {
+                kind,
+                ..Row::default()
+            };
+            assert_eq!(row.stops(), 1, "{kind:?}");
+        }
+    }
 
     #[test]
     fn every_tool_of_a_row_is_a_focus_stop() {

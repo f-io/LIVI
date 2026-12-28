@@ -4,12 +4,12 @@
 
 import { Theme, Ui } from "../theme.slint";
 import { Metrics } from "metrics.slint";
-import { Switch, Slider } from "controls.slint";
+import { Switch, Slider, Gauge, HealthColor } from "controls.slint";
 import { RowButton, ToolButton } from "actions.slint";
 import { StationBadge } from "../dab.slint";
 import { Battery, SignalBars, StatusDot } from "device.slint";
 
-export enum RowKind { route, value, toggle, slider, key-binding, custom, devices, info, button, progress, item, device, picture, pick, curve }
+export enum RowKind { route, value, toggle, slider, key-binding, custom, devices, info, button, progress, item, device, picture, pick, curve, gauge }
 
 export struct ToolData {
     icon: image,
@@ -36,6 +36,7 @@ export struct RowData {
     value: string,
     checked: bool,
     level: float,
+    health: int,
     enabled: bool,
     swatch: color,
     has-swatch: bool,
@@ -230,9 +231,15 @@ export component SettingsRow inherits RowFrame {
         moved(v) => { root.slide(v); }
         released(v) => { root.slide-done(v); }
     }
-    if root.data.value != "" && root.data.kind != RowKind.slider: Text {
+    if root.data.kind == RowKind.gauge: Gauge {
+        width: 40%;
+        level: root.data.level;
+        health: root.data.health;
         text: root.data.value;
-        color: Theme.text;
+    }
+    if root.data.value != "" && root.data.kind != RowKind.slider && root.data.kind != RowKind.gauge: Text {
+        text: root.data.value;
+        color: HealthColor.of(root.data.health, Theme.text);
         font-family: root.data.mono ? "monospace" : "Roboto";
         font-size: Metrics.row-font;
         vertical-alignment: center;

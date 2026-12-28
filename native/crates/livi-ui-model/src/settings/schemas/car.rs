@@ -124,12 +124,26 @@ fn destinations() -> Node {
     .icon("destinations")
 }
 
+fn maintenance() -> Node {
+    Node::route(
+        "maintenance",
+        Label::new("settings.maintenance", "Maintenance"),
+        vec![Node::custom(
+            Label::new("settings.maintenance", "Maintenance"),
+            "",
+            CustomPage::CarService,
+        )],
+    )
+    .icon("maintenance")
+}
+
 pub fn schema() -> Node {
     Node::route(
         "car",
         Label::new("settings.car", "Car"),
         vec![
             destinations(),
+            maintenance(),
             Node::select(
                 Label::new("settings.carType", "Fuel Type"),
                 "carType",

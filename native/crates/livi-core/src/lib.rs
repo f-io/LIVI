@@ -40,6 +40,7 @@ mod radio;
 pub mod removable;
 pub mod resources;
 mod server;
+mod service;
 mod services;
 mod system;
 #[cfg(feature = "uart-module")]
@@ -174,6 +175,7 @@ pub async fn run(
             .with_mfi(user_data.join("mfi"))
             .with_jwt(user_data.join("api/jwt"))
             .with_profiles(user_data.join("color-profiles"))
+            .with_service(user_data.clone())
             .with_shared(Shared::new(&paths.helper.shared)),
     );
     if let Err(e) = core.refresh_mfi().await {
@@ -188,6 +190,7 @@ pub async fn run(
 
     tokio::spawn(dongle::run(core.hub.clone(), dongle_asks));
     tokio::spawn(core.clone().save_on_apply());
+    tokio::spawn(service::follow(core.clone()));
     tokio::spawn(system::wifi_options::follow(core.clone()));
     let (inside, inside_rx) = tokio::sync::mpsc::unbounded_channel();
     let (outside, outside_rx) = tokio::sync::mpsc::unbounded_channel();

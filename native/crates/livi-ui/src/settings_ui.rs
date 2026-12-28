@@ -19,8 +19,8 @@ use livi_ui_model::settings::custom::{Watch, set_binding};
 use livi_ui_model::settings::node::{CustomPage, Radio};
 use livi_ui_model::settings::schema;
 use livi_ui_model::settings::view::{
-    Change, Facts, Local, Presence, Row, RowKind as ModelRowKind, Screen, Settings, number_text,
-    typed_number,
+    Change, Facts, Health, Local, Presence, Row, RowKind as ModelRowKind, Screen, Settings,
+    number_text, typed_number,
 };
 use serde_json::Value;
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel, Weak};
