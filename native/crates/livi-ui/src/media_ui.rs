@@ -1006,6 +1006,17 @@ pub fn wire(ui: &AppWindow, client: &Client) {
         let c = client.clone();
         move || c.act(Action::CdEject)
     });
+    d.on_station_list({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let path = match ui.global::<DabState>().get_view() {
+                MediaSource::Fm => "/settings/general/fm/fm-stations",
+                _ => "/settings/general/dab/dab-stations",
+            };
+            crate::open_path(&ui, path);
+        }
+    });
     d.on_to_picker({
         let weak = weak.clone();
         move || {

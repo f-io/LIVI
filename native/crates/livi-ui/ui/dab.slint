@@ -81,6 +81,7 @@ export global DabState {
     callback track-shuffle-toggle();
     callback track-repeat-cycle();
     callback cd-eject();
+    callback station-list();
 }
 
 export component StationBadge inherits Rectangle {
@@ -93,7 +94,7 @@ export component StationBadge inherits Rectangle {
     height: size;
     border-radius: round(size * 0.18 / 1px) * 1px;
     clip: true;
-    background: has-logo ? #ffffff : badge;
+    background: has-logo ? transparent : badge;
     if root.has-logo: Image {
         width: parent.width;
         height: parent.height;

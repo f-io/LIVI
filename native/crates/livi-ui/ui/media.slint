@@ -298,7 +298,7 @@ export component MediaPage inherits Rectangle {
     callback seek(float);
     callback spectrum-changed(bool);
 
-    property <int> base: (DabState.can-pick ? 1 : 0) + (header.can-eject || header.can-browse ? 1 : 0);
+    property <int> base: (DabState.can-pick ? 1 : 0) + (header.can-eject || header.can-browse || header.can-list ? 1 : 0);
     property <bool> browsing: root.files-shown && DabState.files-browsing;
     property <bool> dab-shown: DabState.receiver && (DabState.view == MediaSource.dab || DabState.view == MediaSource.fm);
     property <bool> line-shown: DabState.view == MediaSource.line;

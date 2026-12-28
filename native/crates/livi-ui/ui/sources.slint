@@ -37,6 +37,7 @@ export component SourceHeader inherits Rectangle {
     in property <length> size: 28px;
     out property <bool> can-eject: DabState.view == MediaSource.cd;
     out property <bool> can-browse: DabState.view == MediaSource.files;
+    out property <bool> can-list: DabState.receiver && (DabState.view == MediaSource.dab || DabState.view == MediaSource.fm);
     width: row.preferred-width;
     height: root.size + 12px;
     row := HorizontalLayout {
@@ -69,6 +70,12 @@ export component SourceHeader inherits Rectangle {
             icon: @image-url("icons/Eject.svg");
             focused: Focus.main(DabState.can-pick ? 1 : 0);
             clicked => { DabState.cd-eject(); }
+        }
+        if root.can-list: HeaderButton {
+            size: root.size;
+            icon: @image-url("icons/FormatListNumberedOutlined.svg");
+            focused: Focus.main(DabState.can-pick ? 1 : 0);
+            clicked => { DabState.station-list(); }
         }
     }
 }

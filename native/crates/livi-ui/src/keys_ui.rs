@@ -53,6 +53,7 @@ enum Target {
     SourceBack,
     Eject,
     Browse,
+    StationList,
     FolderUp,
     File(usize),
     Shuffle,
@@ -138,6 +139,7 @@ fn targets(ui: &AppWindow) -> Vec<Target> {
                 }
             }
             if d.get_receiver() && matches!(view, MediaSource::Dab | MediaSource::Fm) {
+                out.push(Target::StationList);
                 if d.get_art_shown() {
                     out.extend([Target::Artwork, Target::Favorite]);
                 }
@@ -355,6 +357,11 @@ fn activate(ui: &AppWindow, target: Target) {
         Target::SourceBack => d.invoke_to_picker(),
         Target::Eject => d.invoke_cd_eject(),
         Target::Browse => d.invoke_files_browse(),
+        Target::StationList => {
+            d.invoke_station_list();
+            TRAIL.with_borrow_mut(Vec::clear);
+            enter_main(ui);
+        }
         Target::FolderUp => d.invoke_files_up(),
         Target::File(i) => d.invoke_files_open(i as i32),
         Target::Shuffle => d.invoke_track_shuffle_toggle(),
