@@ -376,8 +376,31 @@ livi_apply_hdmi_pr() {
   fi
   if ! bash "$script" --edid "$edid"; then
     echo "   display setup did not complete, the panel stays as it is"
+    return 0
   fi
-  return 0
+  livi_apply_color_profile "$appimage" "${LIVI_HDMI_PR_EDID%.edid}.icc"
+}
+
+livi_apply_color_profile() {
+  local appimage="$1" name="$2" icc core current profile cfg
+  icc="$LIVI_LIB_DIR/../../assets/$LIVI_DISPLAYS_DIR/$name"
+  [ -f "$icc" ] || icc="$(livi_fetch_resource "$appimage" "$LIVI_DISPLAYS_DIR/$name" \
+    "assets/$LIVI_DISPLAYS_DIR/$name")" || return 0
+
+  livi_require_jq || return 1
+  current="$(livi_app_config_jq '.displayProfile.main.name? // ""' -r)"
+  case "$current" in
+    ""|"$name") ;;
+    *) echo "   keeping the color profile $current"; return 0 ;;
+  esac
+
+  echo "→ Setting the color profile $name"
+  core="$(livi_fetch_resource "$appimage" core/livi-core core/livi-core)" \
+    && profile="$("$core" color-profile "$icc")" \
+    && cfg="$(livi_app_config_jq '.displayProfile.main = $p' --argjson p "$profile")" \
+    || { echo "   the color profile could not be set, import it in the settings"; return 0; }
+  mkdir -p "$(dirname "$LIVI_APP_CONFIG")"
+  printf '%s\n' "$cfg" > "$LIVI_APP_CONFIG"
 }
 
 LIVI_SKIPPED=()

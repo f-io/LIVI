@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{Exit, Instance, Paths, Resources, api_cli, log_file, power};
+use crate::{Exit, Instance, Paths, Resources, api_cli, color_profile, log_file, power};
 use livi_core_proto::LIFELINE_ENV;
 use tokio::sync::Notify;
 
@@ -17,8 +17,11 @@ pub fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         None => {}
         Some("api") => return api_cli::run(&args[1..]),
+        Some("color-profile") => return color_profile::run(&args[1..]),
         Some(arg) => {
-            eprintln!("livi-core: unknown argument {arg}, livi-core takes none or api");
+            eprintln!(
+                "livi-core: unknown argument {arg}, livi-core takes none, api or color-profile"
+            );
             return ExitCode::FAILURE;
         }
     }

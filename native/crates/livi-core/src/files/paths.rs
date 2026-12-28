@@ -18,9 +18,7 @@ pub struct Paths {
 
 impl Paths {
     pub fn from_env(uid: u32) -> Result<Self, String> {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .ok_or("HOME is not set")?;
+        let home = home()?;
         let user_data = user_data_dir(&home);
         Ok(Self {
             config: user_data.join("config.json"),
@@ -46,6 +44,16 @@ impl Paths {
     pub fn lock(&self) -> PathBuf {
         self.runtime.join("core.lock")
     }
+}
+
+fn home() -> Result<PathBuf, String> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| "HOME is not set".into())
+}
+
+pub fn user_data() -> Result<PathBuf, String> {
+    home().map(|home| user_data_dir(&home))
 }
 
 #[cfg(target_os = "macos")]

@@ -17,6 +17,7 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use serde_json::{Map, Value, json};
 
+use crate::files::paths::user_data;
 use crate::vehicle::api::{full, list_of};
 use crate::vehicle::viss::auth::Keys;
 use crate::vehicle::viss::{FEED, PORT, tls, to_viss};
@@ -87,12 +88,7 @@ struct Order {
 }
 
 fn local_dir() -> PathBuf {
-    // SAFETY: geteuid has no preconditions.
-    let uid = unsafe { libc::geteuid() };
-    crate::Paths::from_env(uid)
-        .ok()
-        .and_then(|paths| paths.config.parent().map(|d| d.join("api")))
-        .unwrap_or_default()
+    user_data().map(|dir| dir.join("api")).unwrap_or_default()
 }
 
 pub fn run(args: &[String]) -> ExitCode {

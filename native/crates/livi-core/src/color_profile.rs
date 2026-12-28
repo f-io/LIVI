@@ -4,17 +4,43 @@
 
 use std::fs;
 use std::path::Path;
+use std::process::ExitCode;
 
 use livi_base::fs::{PRIVATE, write_atomic};
 use livi_core_proto::config::ColorProfile;
 use livi_core_proto::state::{PerScreen, Screen};
+
+use crate::files::paths::user_data;
 
 #[cfg(all(target_os = "linux", feature = "icc"))]
 mod bake;
 
 pub const SUPPORTED: bool = cfg!(all(target_os = "linux", feature = "icc"));
 
+pub const DIR: &str = "color-profiles";
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
+
+pub fn run(args: &[String]) -> ExitCode {
+    let profile = match args {
+        [source] => imported(Path::new(source)),
+        _ => Err("usage: livi-core color-profile <file.icc>".into()),
+    };
+    match profile {
+        Ok(profile) => {
+            println!("{profile}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("livi-core color-profile: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn imported(source: &Path) -> Result<String, String> {
+    let profile = import(&user_data()?.join(DIR), source)?;
+    serde_json::to_string(&profile).map_err(|e| e.to_string())
+}
 
 pub fn import(dir: &Path, source: &Path) -> Result<ColorProfile, String> {
     let failed = |e: std::io::Error| format!("{}: {e}", source.display());

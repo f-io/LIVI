@@ -176,7 +176,7 @@ pub async fn run(
         Core::new(hub, config_file, uid, quit.clone(), asks_tx)
             .with_mfi(user_data.join("mfi"))
             .with_jwt(user_data.join("api/jwt"))
-            .with_profiles(user_data.join("color-profiles"))
+            .with_profiles(user_data.join(color_profile::DIR))
             .with_service(user_data.clone())
             .with_shared(Shared::new(&paths.helper.shared)),
     );

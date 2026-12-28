@@ -412,7 +412,7 @@ impl Services {
             host_ready,
         ));
         tokio::spawn(follow_profiles(
-            user_data.join("color-profiles"),
+            user_data.join(crate::color_profile::DIR),
             state.clone(),
             ctrl.clone(),
         ));
