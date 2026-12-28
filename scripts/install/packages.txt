@@ -25,8 +25,8 @@ core|mesa-va-drivers|file:/usr/lib/*/dri/radeonsi_drv_video.so|VA-API GPU backen
 core|libssh-4|file:/usr/lib/*/libssh.so.4|Host libssh, the bundled FFmpeg protocol layer links it|libssh|libssh
 core|libfontconfig1|file:/usr/lib/*/libfontconfig.so.1|Font lookup for the UI|fontconfig|fontconfig
 core|libxkbcommon0|file:/usr/lib/*/libxkbcommon.so.0|Keyboard layouts for the UI|libxkbcommon|libxkbcommon
+core|libseat1|file:/usr/lib/*/libseat.so.1|Seat access, the compositor links it on every host|libseat|seatd
 core|fuse3|cmd:fusermount3|FUSE runtime the AppImage mounts itself through|fuse3|fuse3
-lite|libseat1|file:/usr/lib/*/libseat.so.1|Seat access for driving the display directly||seatd
 lite|libinput10|file:/usr/lib/*/libinput.so.10|Touch, keyboard and mouse input without a desktop|libinput|libinput
 lite|libgbm1|file:/usr/lib/*/libgbm.so.1|Display buffers without a desktop|mesa-libgbm|mesa
 lite|libegl1|file:/usr/lib/*/libEGL.so.1|EGL for rendering without a desktop|mesa-libEGL|libglvnd
