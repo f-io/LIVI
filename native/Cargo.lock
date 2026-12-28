@@ -4586,6 +4586,7 @@ dependencies = [
  "libc 1.0.0-alpha.5",
  "livi-base",
  "livi-cfg",
+ "livi-mdns",
  "livi-net",
  "livi-netstack",
  "livi-session-io",

@@ -3,12 +3,11 @@
 // Additional terms: see NOTICE
 
 use std::io;
-#[cfg(target_os = "android")]
 use std::net::Ipv4Addr;
 #[cfg(target_os = "android")]
 use std::net::Ipv6Addr;
 use std::net::ToSocketAddrs;
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -19,7 +18,25 @@ use livi_netstack::host::Lease4;
 #[cfg(target_os = "android")]
 static LEASE: Mutex<Option<Lease4>> = Mutex::new(None);
 
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "linux")]
+static FOUND: Mutex<Option<(Ipv4Addr, Ipv4Addr)>> = Mutex::new(None);
+#[cfg(target_os = "linux")]
+const FIND_WAIT: Duration = Duration::from_secs(1);
+
+#[cfg(target_os = "linux")]
+pub fn name() -> Option<String> {
+    let iface = host_iface()?;
+    let own = own_ipv4().into_iter().find(|(name, _)| *name == iface)?.1;
+    let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, link)) = found.filter(|(asked_from, _)| *asked_from == own) {
+        return Some(link.to_string());
+    }
+    let link = livi_mdns::finder::find(CHOICE, own, FIND_WAIT).ok();
+    *found = link.map(|link| (own, link));
+    Some(link.map_or_else(|| "livi-link.local".into(), |link| link.to_string()))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 pub fn name() -> Option<String> {
     Some("livi-link.local".into())
 }
@@ -76,6 +93,10 @@ pub(crate) fn watching() {
 
 pub(crate) fn set_on_bus(on: bool) {
     ON_BUS.store(on, Ordering::SeqCst);
+    #[cfg(target_os = "linux")]
+    if !on {
+        *FOUND.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
 }
 
 pub fn absent() -> bool {
@@ -143,16 +164,16 @@ pub fn attached() -> bool {
 
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 pub fn attached() -> bool {
-    own_ipv4().into_iter().any(on_link)
+    own_ipv4().into_iter().any(|(_, ip)| on_link(ip))
 }
 
 #[cfg_attr(any(target_os = "linux", target_os = "android"), allow(dead_code))]
-fn on_link(ip: std::net::Ipv4Addr) -> bool {
+fn on_link(ip: Ipv4Addr) -> bool {
     matches!(ip.octets(), [10, 10, 10, _])
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn own_ipv4() -> Vec<std::net::Ipv4Addr> {
+#[cfg(not(target_os = "android"))]
+fn own_ipv4() -> Vec<(String, Ipv4Addr)> {
     let mut out = Vec::new();
     let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: getifaddrs fills the list or fails, every entry is read before freeifaddrs.
@@ -165,7 +186,9 @@ fn own_ipv4() -> Vec<std::net::Ipv4Addr> {
             let addr = (*cur).ifa_addr;
             if !addr.is_null() && i32::from((*addr).sa_family) == libc::AF_INET {
                 let sin = &*(addr as *const libc::sockaddr_in);
-                out.push(std::net::Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr)));
+                let name = std::ffi::CStr::from_ptr((*cur).ifa_name).to_string_lossy();
+                let ip = Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr));
+                out.push((name.into_owned(), ip));
             }
             cur = (*cur).ifa_next;
         }

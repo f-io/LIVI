@@ -13,6 +13,9 @@ livi-wifi.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "macros", "time", "sync", "io-util", "net"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+livi-mdns.workspace = true
+
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 livi-session-io.workspace = true
 

@@ -4,6 +4,7 @@
 
 #[cfg(any(target_os = "android", target_os = "linux"))]
 pub mod daemon;
+pub mod finder;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 pub mod responder;
 #[cfg(any(target_os = "android", target_os = "linux", test))]
