@@ -34,7 +34,7 @@ component HeaderButton inherits Rectangle {
 }
 
 export component SourceHeader inherits Rectangle {
-    in property <length> size: 28px;
+    in property <length> size: Metrics.icon-px / 0.8;
     out property <bool> can-eject: DabState.view == MediaSource.cd;
     out property <bool> can-browse: DabState.view == MediaSource.files;
     out property <bool> can-list: DabState.receiver && (DabState.view == MediaSource.dab || DabState.view == MediaSource.fm);
@@ -42,11 +42,14 @@ export component SourceHeader inherits Rectangle {
     height: root.size + 12px;
     row := HorizontalLayout {
         spacing: 8px;
-        if DabState.can-pick: HeaderButton {
-            size: root.size;
-            icon: @image-url("icons/ArrowBackIosOutlined.svg");
-            focused: Focus.main(0);
-            clicked => { DabState.to-picker(); }
+        if DabState.can-pick: Rectangle {
+            width: Metrics.slot-left;
+            HeaderButton {
+                size: root.size;
+                icon: @image-url("icons/ArrowBackIosOutlined.svg");
+                focused: Focus.main(0);
+                clicked => { DabState.to-picker(); }
+            }
         }
         Rectangle {
             width: root.size + 12px;
