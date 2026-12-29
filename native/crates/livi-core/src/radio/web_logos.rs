@@ -37,21 +37,27 @@ pub async fn find(
     let Some(country) = iso(country) else {
         return Ok(None);
     };
-    let found = search(client, band, label, country).await?;
-    match spelled_out(label, country).filter(|_| found.is_none()) {
-        Some(full) => search(client, band, &full, country).await,
-        None => Ok(found),
+    let of_band = |entries, label: &str| match band {
+        Band::Dab => by_name(entries, label),
+        Band::Fm => (by_whole_name(entries, label), Vec::new()),
+    };
+    let entries = search(client, label, country).await?;
+    let found = best(client, of_band(entries, label)).await;
+    let Some((full, region)) = spelled_out(label, country).filter(|_| found.is_none()) else {
+        return Ok(found);
+    };
+    let entries = search(client, &full, country).await?;
+    let found = best(client, of_band(entries, &full)).await;
+    if found.is_some() {
+        return Ok(found);
     }
+    let entries = search(client, region, country).await?;
+    Ok(best(client, (by_region(entries, &full, region), Vec::new())).await)
 }
 
-async fn search(
-    client: &Client,
-    band: Band,
-    label: &str,
-    country: &str,
-) -> Result<Option<Image>, Trouble> {
+async fn search(client: &Client, label: &str, country: &str) -> Result<Vec<Entry>, Trouble> {
     let Some(server) = dns::srv("_api._tcp.radio-browser.info").await? else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     let url = Url::parse_with_params(
         &format!(
@@ -64,23 +70,21 @@ async fn search(
             ("hidebroken", "true"),
             ("order", "votes"),
             ("reverse", "true"),
-            ("limit", "50"),
+            ("limit", "300"),
         ],
     )
     .map_err(|e| Trouble::Later(e.to_string()))?;
     let Some(answer) = get(client, url.as_str(), MAX_ANSWER).await? else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
-    let entries = serde_json::from_slice(&answer).map_err(|e| Trouble::Later(e.to_string()))?;
-    let (same, related) = match band {
-        Band::Dab => by_name(entries, label),
-        Band::Fm => (by_whole_name(entries, label), Vec::new()),
-    };
+    serde_json::from_slice(&answer).map_err(|e| Trouble::Later(e.to_string()))
+}
 
+async fn best(client: &Client, (same, related): (Vec<Entry>, Vec<Entry>)) -> Option<Image> {
     let mut best = Best::default();
     for url in public(same.iter().map(|e| &e.favicon)).take(CANDIDATES) {
         if best.try_url(client, url).await {
-            return Ok(best.logo);
+            return best.logo;
         }
     }
     let pages = same.iter().chain(&related).map(|e| &e.homepage);
@@ -90,11 +94,11 @@ async fn search(
         };
         for url in public(touch_icons(&String::from_utf8_lossy(&html), &page)) {
             if best.try_url(client, url).await {
-                return Ok(best.logo);
+                return best.logo;
             }
         }
     }
-    Ok(best.logo)
+    best.logo
 }
 
 #[derive(Default)]
@@ -152,6 +156,20 @@ fn by_whole_name(mut entries: Vec<Entry>, label: &str) -> Vec<Entry> {
     let all = plain(label);
     entries.retain(|e| plain(&e.name) == all && !distinct(label).is_empty());
     entries
+}
+
+fn by_region(mut entries: Vec<Entry>, label: &str, region: &str) -> Vec<Entry> {
+    if distinct(label) == distinct(region) {
+        return Vec::new();
+    }
+    entries.retain(|e| {
+        let mut name = words(&e.name);
+        words(label).all(|w| name.any(|n| n == w))
+    });
+    entries.sort_by_key(|e| plain(&e.name).len());
+    let first = entries.first().map(|e| plain(&e.name)).unwrap_or_default();
+    let one = entries.iter().all(|e| plain(&e.name).starts_with(&first));
+    if one { entries } else { Vec::new() }
 }
 
 fn public(urls: impl Iterator<Item = impl AsRef<str>>) -> impl Iterator<Item = Url> {
@@ -232,6 +250,25 @@ mod tests {
         };
         assert_eq!(names("NDR 2"), ["NDR 2"]);
         assert!(names("RADIO").is_empty());
+    }
+
+    #[test]
+    fn a_short_name_finds_the_only_station_of_its_region() {
+        let names = |list: &[&str], label: &str| {
+            let list = list.iter().map(|n| entry(n)).collect();
+            let found = by_region(list, label, "Hamburg");
+            found.into_iter().map(|e| e.name).collect::<Vec<_>>()
+        };
+        let list = [
+            "Rock Antenne Hamburg (AAC)",
+            "Rock Antenne Hamburg",
+            "Radio Hamburg",
+        ];
+        assert_eq!(names(&list, "ROCK Hamburg"), [list[1], list[0]]);
+        assert!(names(&list, "RADIO Hamburg FM").is_empty());
+        assert!(names(&["Radio X Hamburg"], "Radio Hamburg").is_empty());
+        let two = ["Rock Antenne Hamburg", "Rock Channel Hamburg"];
+        assert!(names(&two, "ROCK Hamburg").is_empty());
     }
 
     #[test]

@@ -27,17 +27,19 @@ pub fn iso(code: &str) -> Option<&'static str> {
 }
 
 #[cfg(feature = "net")]
-pub fn spelled_out(label: &str, country: &str) -> Option<String> {
+pub fn spelled_out(label: &str, country: &str) -> Option<(String, &'static str)> {
     let region = |word: &str| {
         REGIONS.lines().find_map(|line| {
             let (code, name) = line.strip_prefix(country)?.trim_start().split_once(' ')?;
             (code == word).then_some(name)
         })
     };
-    let words = label.split_whitespace();
-    let full: Vec<&str> = words.map(|w| region(w).unwrap_or(w)).collect();
-    let full = full.join(" ");
-    (full != label.trim()).then_some(full)
+    let mut last = None;
+    let full: Vec<&str> = label
+        .split_whitespace()
+        .map(|w| region(w).inspect(|r| last = Some(*r)).unwrap_or(w))
+        .collect();
+    Some((full.join(" "), last?))
 }
 
 pub fn ecc(country: &str, digit: u16) -> Option<u8> {
@@ -66,16 +68,16 @@ mod tests {
     #[test]
     fn region_codes_are_spelled_out_in_their_own_country() {
         assert_eq!(
-            spelled_out("ROCK ANTENNE HH", "DE").as_deref(),
-            Some("ROCK ANTENNE Hamburg")
+            spelled_out("ROCK ANTENNE HH", "DE"),
+            Some(("ROCK ANTENNE Hamburg".into(), "Hamburg"))
         );
         assert_eq!(
-            spelled_out("Radio MI", "IT").as_deref(),
-            Some("Radio Milano")
+            spelled_out("Radio MI", "IT"),
+            Some(("Radio Milano".into(), "Milano"))
         );
         assert_eq!(
-            spelled_out("Radio NRW", "DE").as_deref(),
-            Some("Radio Nordrhein-Westfalen")
+            spelled_out("Radio NRW", "DE"),
+            Some(("Radio Nordrhein-Westfalen".into(), "Nordrhein-Westfalen"))
         );
         assert_eq!(spelled_out("ROCK ANTENNE HH", "IT"), None);
         assert_eq!(spelled_out("Hh FM", "DE"), None);

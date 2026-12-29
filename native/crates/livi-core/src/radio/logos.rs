@@ -51,7 +51,11 @@ pub(super) use web::{MAX_LOGO, Trouble, get, head, image};
 #[cfg(feature = "net")]
 mod web {
     use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, PoisonError};
     use std::time::Duration;
+
+    use tokio::sync::OnceCell;
+    use tokio::task::JoinSet;
 
     use super::{Band, Found, Image, Outcome, Wanted, mpsc};
     use crate::dns;
@@ -63,6 +67,7 @@ mod web {
     const MAX_LIST: usize = 8 << 20;
     pub const MAX_LOGO: usize = 1 << 20;
     const WANTED_PX: u32 = 256;
+    const AT_ONCE: usize = 8;
 
     pub enum Trouble {
         Offline(String),
@@ -80,8 +85,20 @@ mod web {
 
     struct Lookup {
         client: reqwest::Client,
-        sites: HashMap<String, Option<String>>,
-        lists: HashMap<String, Option<String>>,
+        sites: Cache,
+        lists: Cache,
+    }
+
+    type Asked = Arc<OnceCell<Option<String>>>;
+
+    #[derive(Default)]
+    struct Cache(Mutex<HashMap<String, Asked>>);
+
+    impl Cache {
+        fn of(&self, key: &str) -> Asked {
+            let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            asked.entry(key.to_string()).or_default().clone()
+        }
     }
 
     pub async fn fetch(wanted: Vec<Wanted>, found: &mpsc::UnboundedSender<Found>) -> Outcome {
@@ -97,27 +114,27 @@ mod web {
                 return Outcome::Complete;
             }
         };
-        let mut lookup = Lookup {
+        let lookup = Arc::new(Lookup {
             client,
-            sites: HashMap::new(),
-            lists: HashMap::new(),
-        };
+            sites: Cache::default(),
+            lists: Cache::default(),
+        });
         let (mut logos, mut open, total) = (0, 0, wanted.len());
-        for Wanted {
-            band,
-            id,
-            name,
-            search,
-        } in wanted
-        {
-            let mut logo = lookup.logo(band, &name).await;
-            if let (Ok(None) | Err(Trouble::Later(_)), Some(label)) = (&logo, &search) {
-                let country = name.rsplit('.').next().unwrap_or_default();
-                match web_logos::find(&lookup.client, band, label, country).await {
-                    Ok(None) => {}
-                    other => logo = other,
-                }
+        let mut waiting = wanted.into_iter();
+        let mut asked = JoinSet::new();
+        let mut ask = |asked: &mut JoinSet<_>| {
+            if let Some(w) = waiting.next() {
+                let lookup = lookup.clone();
+                asked.spawn(async move { lookup.answer(w).await });
             }
+        };
+        (0..AT_ONCE).for_each(|_| ask(&mut asked));
+        while let Some(answer) = asked.join_next().await {
+            ask(&mut asked);
+            let Ok((Wanted { band, id, name, .. }, logo)) = answer else {
+                open += 1;
+                continue;
+            };
             match logo {
                 Ok(logo) => {
                     logos += u32::from(logo.is_some());
@@ -144,7 +161,19 @@ mod web {
     }
 
     impl Lookup {
-        async fn logo(&mut self, band: Band, name: &str) -> Result<Option<Image>, Trouble> {
+        async fn answer(&self, w: Wanted) -> (Wanted, Result<Option<Image>, Trouble>) {
+            let mut logo = self.logo(w.band, &w.name).await;
+            if let (Ok(None) | Err(Trouble::Later(_)), Some(label)) = (&logo, &w.search) {
+                let country = w.name.rsplit('.').next().unwrap_or_default();
+                match web_logos::find(&self.client, w.band, label, country).await {
+                    Ok(None) => {}
+                    other => logo = other,
+                }
+            }
+            (w, logo)
+        }
+
+        async fn logo(&self, band: Band, name: &str) -> Result<Option<Image>, Trouble> {
             let zone = match band {
                 Band::Dab => "dab",
                 Band::Fm => "fm",
@@ -152,22 +181,17 @@ mod web {
             let Some(owner) = dns::cname(&format!("{name}.{zone}.radiodns.org")).await? else {
                 return Ok(None);
             };
-            if !self.sites.contains_key(&owner) {
-                self.sites.insert(owner.clone(), site(&owner).await?);
-            }
-            let Some(site) = &self.sites[&owner] else {
+            let asked = self.sites.of(&owner);
+            let Some(site) = asked.get_or_try_init(|| site(&owner)).await? else {
                 return Ok(None);
             };
-            if !self.lists.contains_key(site) {
+            let asked = self.lists.of(site);
+            let list = asked.get_or_try_init(|| async {
                 let url = format!("{site}/radiodns/spi/3.1/SI.xml");
                 let list = get(&self.client, &url, MAX_LIST).await?;
-                let list = list.and_then(|l| String::from_utf8(l).ok());
-                self.lists.insert(site.clone(), list);
-            }
-            let Some(url) = self.lists[site]
-                .as_deref()
-                .and_then(|l| logo_url(l, band, name))
-            else {
+                Ok::<_, Trouble>(list.and_then(|l| String::from_utf8(l).ok()))
+            });
+            let Some(url) = list.await?.as_deref().and_then(|l| logo_url(l, band, name)) else {
                 return Ok(None);
             };
             Ok(get(&self.client, &url, MAX_LOGO).await?.and_then(image))

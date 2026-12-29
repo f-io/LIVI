@@ -514,6 +514,19 @@ fn lookups(
     dab.chain(fm)
 }
 
+fn rank(own: &Sdr, id: u32) -> u8 {
+    let mut dab = own.stations.iter().filter(|s| s.service_id == id);
+    let fm = |s: &&FmStation| s.pi.is_some_and(|pi| fm::logo_id(s.khz, pi) == id);
+    let mut fm = own.fm_stations.iter().filter(fm);
+    if own.last_station == Some(id) || fm.clone().any(|s| own.last_fm == Some(s.khz)) {
+        0
+    } else if dab.any(|s| s.favorite) || fm.any(|s| s.favorite) {
+        1
+    } else {
+        2
+    }
+}
+
 struct Out {
     hub: Arc<Hub>,
     gst: Output,
@@ -571,6 +584,7 @@ impl Out {
         if wanted.is_empty() {
             return;
         }
+        wanted.sort_by_key(|w| rank(&self.own, w.id));
         self.logos_tried
             .extend(wanted.iter().map(|w| (w.band, w.id)));
         self.show_logo_load(LogoLoad::Loading);
@@ -1004,6 +1018,29 @@ mod tests {
         );
         let online = HashMap::from([(0xd358, Picture::from("AAAA"))]);
         assert_eq!(asked(&own, &online), [(Band::Dab, 0xd358, full())]);
+    }
+
+    #[test]
+    fn the_last_stations_get_their_logos_first() {
+        let own = Sdr {
+            stations: vec![
+                dab_station(1),
+                DabStation {
+                    favorite: true,
+                    ..dab_station(2)
+                },
+                dab_station(3),
+                dab_station(0xd359),
+            ],
+            last_station: Some(3),
+            fm_stations: vec![FmStation {
+                pi: Some(0xd359),
+                ..fm_station(106_800)
+            }],
+            last_fm: Some(106_800),
+            ..Default::default()
+        };
+        assert_eq!([1, 2, 3, 0xd359].map(|id| rank(&own, id)), [2, 1, 0, 0]);
     }
 
     #[test]
