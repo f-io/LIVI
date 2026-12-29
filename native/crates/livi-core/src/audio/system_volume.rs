@@ -20,6 +20,8 @@ mod pactl;
 use coreaudio as output;
 #[cfg(target_os = "macos")]
 pub use coreaudio::{default_output_uid, watch_default};
+#[cfg(target_os = "linux")]
+use output::glides;
 
 #[cfg(not(target_os = "macos"))]
 pub struct DefaultWatch;
@@ -51,6 +53,14 @@ mod output {
     #[cfg(feature = "uart-module")]
     fn module() -> bool {
         livi_core_proto::helper::uart_module().is_some()
+    }
+
+    pub fn glides() -> bool {
+        #[cfg(feature = "uart-module")]
+        let by_module = module();
+        #[cfg(not(feature = "uart-module"))]
+        let by_module = false;
+        !by_module
     }
 
     pub async fn get(device: &str) -> Result<f64, Fault> {
@@ -124,6 +134,7 @@ const ECHO_WINDOW: Duration = Duration::from_millis(400);
 const STABLE: Duration = Duration::from_millis(1500);
 const READ_DEBOUNCE: Duration = Duration::from_millis(120);
 const SAME: f64 = 0.005;
+const GLIDE_EVERY: Duration = Duration::from_millis(30);
 
 pub enum Fault {
     Missing,
@@ -150,6 +161,20 @@ pub enum OutputEvent {
     Listed,
     #[cfg_attr(any(target_os = "ios", target_os = "android"), allow(dead_code))]
     Switched,
+}
+
+#[cfg(not(target_os = "linux"))]
+fn glides() -> bool {
+    false
+}
+
+fn towards(level: f64, target: f64) -> f64 {
+    let gap = target - level;
+    let step = (gap.abs() / 5.0).max(0.01);
+    if gap.abs() - step < SAME {
+        return target;
+    }
+    ((level + step.copysign(gap)) * 100.0).round() / 100.0
 }
 
 fn configured(device: Option<&str>) -> &str {
@@ -185,7 +210,7 @@ impl Mixer {
         }
     }
 
-    async fn set(&mut self, level: f64, device: Option<&str>) {
+    async fn set(&mut self, level: f64, device: Option<&str>, arrived: bool) {
         let device = configured(device);
         let pct = (level.clamp(0.0, 1.0) * 100.0).round() as u32;
         self.wrote_at = Some(Instant::now());
@@ -200,7 +225,8 @@ impl Mixer {
         }
         self.wrote_at = Some(Instant::now());
         match res {
-            Ok(()) => println!("[volume] system volume {pct} %"),
+            Ok(()) if arrived => println!("[volume] system volume {pct} %"),
+            Ok(()) => {}
             Err(e) => {
                 let name = if device.is_empty() {
                     "the default output"
@@ -241,6 +267,7 @@ pub async fn follow(core: Arc<Core>) {
     let mut watcher: Option<output::Watch> = None;
     let (tx, mut events) = mpsc::unbounded_channel();
     let mut read_at: Option<Instant> = None;
+    let mut glide_at: Option<Instant> = None;
     let mut last: Option<f64> = None;
     let mut unreadable = false;
     #[cfg(feature = "uart-module")]
@@ -280,15 +307,30 @@ pub async fn follow(core: Arc<Core>) {
             if !held && starting.as_ref().is_none_or(|(d, _)| *d != device) {
                 starting = Some((device, Instant::now() + STABLE));
             }
-        } else if applied.is_none_or(|a| (target - a).abs() >= SAME) {
-            applied = Some(target);
+        } else if glide_at.is_none() && applied.is_none_or(|a| (target - a).abs() >= SAME) {
+            let next = match applied {
+                Some(a) if !muted && glides() => towards(a, target),
+                _ => target,
+            };
+            applied = Some(next);
             mixer
-                .set(target, following.as_ref().and_then(|d| d.as_deref()))
+                .set(
+                    next,
+                    following.as_ref().and_then(|d| d.as_deref()),
+                    next == target,
+                )
                 .await;
+            glide_at = (next != target).then(|| Instant::now() + GLIDE_EVERY);
         }
         let deadline = read_at;
         let debounce = async move {
             match deadline {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
+        let gliding = async move {
+            match glide_at {
                 Some(at) => tokio::time::sleep_until(at).await,
                 None => std::future::pending().await,
             }
@@ -339,11 +381,12 @@ pub async fn follow(core: Arc<Core>) {
                     }
                 }
             },
+            () = gliding => glide_at = None,
             () = settle => {
                 let Some((device, _)) = starting.take() else { continue };
                 match mixer.get(device.as_deref()).await {
                     Ok(level) if (level - target).abs() < SAME => {}
-                    Ok(_) | Err(Fault::Unset) => mixer.set(target, device.as_deref()).await,
+                    Ok(_) | Err(Fault::Unset) => mixer.set(target, device.as_deref(), true).await,
                     Err(_) => {
                         held = true;
                         if !unreadable {
@@ -384,6 +427,24 @@ pub async fn follow(core: Arc<Core>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_output_glides_onto_the_level() {
+        let path = |mut level: f64, target: f64| {
+            let mut levels = Vec::new();
+            while level != target {
+                level = towards(level, target);
+                levels.push((level * 100.0).round() as u32);
+                assert!(levels.len() < 30);
+            }
+            levels
+        };
+        assert_eq!(path(0.4, 0.45), [41, 42, 43, 44, 45]);
+        assert_eq!(path(0.05, 0.0), [4, 3, 2, 1, 0]);
+        assert_eq!(path(0.4, 0.405), [41]);
+        assert!(path(0.0, 1.0).is_sorted());
+        assert!(path(1.0, 0.0).len() < 20);
+    }
 
     #[test]
     fn a_missing_output_leaves_the_default_one() {
