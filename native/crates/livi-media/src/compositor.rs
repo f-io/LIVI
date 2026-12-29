@@ -154,6 +154,15 @@ fn touch_calibration_lines(entries: &BTreeMap<String, TouchCalibration>) -> Stri
     out
 }
 
+fn volume_key_of(word: &str) -> Option<VolumeKey> {
+    match word {
+        "up" => Some(VolumeKey::Up),
+        "down" => Some(VolumeKey::Down),
+        "mute" => Some(VolumeKey::Mute),
+        _ => None,
+    }
+}
+
 fn phase_of(word: &str) -> Option<Phase> {
     match word {
         "down" => Some(Phase::Down),
@@ -238,6 +247,13 @@ pub struct Ui {
     pub render_node: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VolumeKey {
+    Up,
+    Down,
+    Mute,
+}
+
 enum Cmd {
     State(String, String),
 }
@@ -251,6 +267,7 @@ pub struct CompositorControl {
     blurs: watch::Receiver<bool>,
     touches: broadcast::Sender<Input>,
     fullscreen: broadcast::Sender<(Screen, bool)>,
+    volume_keys: broadcast::Sender<VolumeKey>,
 }
 
 impl CompositorControl {
@@ -262,6 +279,7 @@ impl CompositorControl {
         let (blurs_tx, blurs) = watch::channel(false);
         let (touches, _) = broadcast::channel(TOUCH_BACKLOG);
         let (fullscreen, _) = broadcast::channel(TOUCH_BACKLOG);
+        let (volume_keys, _) = broadcast::channel(TOUCH_BACKLOG);
         tokio::spawn(
             Actor::new(
                 path,
@@ -271,6 +289,7 @@ impl CompositorControl {
                 blurs_tx,
                 touches.clone(),
                 fullscreen.clone(),
+                volume_keys.clone(),
             )
             .run(rx),
         );
@@ -282,6 +301,7 @@ impl CompositorControl {
             blurs,
             touches,
             fullscreen,
+            volume_keys,
         }
     }
 
@@ -299,6 +319,10 @@ impl CompositorControl {
 
     pub fn fullscreen_changes(&self) -> broadcast::Receiver<(Screen, bool)> {
         self.fullscreen.subscribe()
+    }
+
+    pub fn volume_keys(&self) -> broadcast::Receiver<VolumeKey> {
+        self.volume_keys.subscribe()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -459,6 +483,7 @@ struct Actor {
     incoming: Option<Incoming>,
     touches: broadcast::Sender<Input>,
     fullscreen: broadcast::Sender<(Screen, bool)>,
+    volume_keys: broadcast::Sender<VolumeKey>,
 }
 
 #[derive(Default)]
@@ -469,6 +494,7 @@ struct Incoming {
 }
 
 impl Actor {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         path: PathBuf,
         panels: watch::Sender<HashMap<String, Panel>>,
@@ -477,6 +503,7 @@ impl Actor {
         blurs: watch::Sender<bool>,
         touches: broadcast::Sender<Input>,
         fullscreen: broadcast::Sender<(Screen, bool)>,
+        volume_keys: broadcast::Sender<VolumeKey>,
     ) -> Self {
         Self {
             path,
@@ -489,6 +516,7 @@ impl Actor {
             incoming: None,
             touches,
             fullscreen,
+            volume_keys,
         }
     }
 
@@ -617,6 +645,11 @@ impl Actor {
                     incoming.displays.push(display);
                 }
                 self.take_displays();
+            }
+            Some("volume") => {
+                if let Some(key) = words.next().and_then(volume_key_of) {
+                    let _ = self.volume_keys.send(key);
+                }
             }
             Some("blurs") => {
                 self.blurs.send_replace(words.next() == Some("1"));
@@ -768,6 +801,21 @@ mod tests {
         assert_eq!(line(&mut rd).await, "mode main 1024x768\n");
         ctrl.mode("main", "");
         assert_eq!(line(&mut rd).await, "mode main -\n");
+    }
+
+    #[tokio::test]
+    async fn volume_keys_on_the_stream_arrive_in_order() {
+        let dir = TempDir::new();
+        let (comp, ctrl) = setup(&dir);
+        let mut keys = ctrl.volume_keys();
+        ctrl.backdrop("#000000");
+        let (_rd, mut wr) = comp.accept().await;
+        wr.write_all(b"volume up\nvolume loud\nvolume\nvolume down\nvolume mute\n")
+            .await
+            .unwrap();
+        for wanted in [VolumeKey::Up, VolumeKey::Down, VolumeKey::Mute] {
+            assert_eq!(keys.recv().await.unwrap(), wanted);
+        }
     }
 
     #[tokio::test]

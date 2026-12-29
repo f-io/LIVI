@@ -10,7 +10,7 @@ pub mod gvfs_guard;
 pub mod host;
 pub mod host_setup;
 pub mod hwaddr;
-#[cfg(feature = "uart-module")]
+#[cfg(any(target_os = "linux", feature = "uart-module"))]
 pub mod keys;
 pub mod kiosk_unit;
 pub mod power;

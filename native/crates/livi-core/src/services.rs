@@ -318,6 +318,8 @@ impl Services {
             ctrl.touches(),
             asks.input_from_compositor.clone(),
         ));
+        #[cfg(target_os = "linux")]
+        tokio::spawn(follow_volume_keys(ctrl.volume_keys()));
         tokio::spawn(follow_fullscreen(
             ctrl.fullscreen_changes(),
             hub.clone(),
@@ -965,6 +967,21 @@ async fn follow_state(
         };
         if !open {
             return;
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+async fn follow_volume_keys(mut keys: tokio::sync::broadcast::Receiver<compositor::VolumeKey>) {
+    use crate::system::keys::{Key, pressed};
+    use tokio::sync::broadcast::error::RecvError;
+    loop {
+        match keys.recv().await {
+            Ok(compositor::VolumeKey::Up) => pressed(Key::VolumeUp),
+            Ok(compositor::VolumeKey::Down) => pressed(Key::VolumeDown),
+            Ok(compositor::VolumeKey::Mute) => pressed(Key::Mute),
+            Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
         }
     }
 }

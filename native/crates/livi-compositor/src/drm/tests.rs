@@ -3,7 +3,8 @@
 // Additional terms: see NOTICE
 
 use super::{
-    Offered, assign, calibrated, choose, panel_id, panel_name, size_of, timing_mm, wl_output_in,
+    Offered, assign, calibrated, choose, panel_id, panel_name, size_of, timing_mm, volume_key,
+    wl_output_in,
 };
 
 fn mode(w: u16, h: u16, refresh: u32, preferred: bool) -> Offered {
@@ -164,4 +165,15 @@ fn the_calibration_works_in_screen_space() {
         calibrated(&identity, 12.0, 34.0, 800.0, 480.0),
         (12.0, 34.0)
     );
+}
+
+#[test]
+fn only_the_volume_keys_are_kept_from_the_ui() {
+    use super::Keysym;
+    let key = |sym: Keysym| volume_key(sym.raw());
+    assert_eq!(key(Keysym::XF86_AudioRaiseVolume), Some("up"));
+    assert_eq!(key(Keysym::XF86_AudioLowerVolume), Some("down"));
+    assert_eq!(key(Keysym::XF86_AudioMute), Some("mute"));
+    assert_eq!(key(Keysym::XF86_AudioPlay), None);
+    assert_eq!(key(Keysym::Escape), None);
 }

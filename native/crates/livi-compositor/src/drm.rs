@@ -3,7 +3,7 @@
 // Additional terms: see NOTICE
 
 use std::collections::{BTreeSet, HashMap};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::format::FormatSet;
@@ -26,10 +26,10 @@ use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
 use smithay::backend::udev::{self, UdevBackend, UdevEvent};
-use smithay::input::keyboard::{FilterResult, Keysym};
+use smithay::input::keyboard::{FilterResult, Keycode, Keysym};
 use smithay::output::OutputModeSource;
-use smithay::reexports::calloop::LoopHandle;
 use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+use smithay::reexports::calloop::{LoopHandle, RegistrationToken};
 use smithay::reexports::drm::control::property::ValueType;
 use smithay::reexports::drm::control::{
     Device as _, Mode, ModeFlags, ModeTypeFlags, connector, crtc,
@@ -72,6 +72,7 @@ pub struct DrmState {
     touch_cal_incoming: Option<(usize, HashMap<String, TouchCal>)>,
     active: bool,
     mouse_active: bool,
+    volume_held: Option<(Keycode, RegistrationToken)>,
     cursor: MemoryRenderBuffer,
 }
 
@@ -125,6 +126,7 @@ impl Output {
 enum KeyAction {
     SwitchVt(i32),
     Quit,
+    Volume(&'static str),
 }
 
 pub fn wanted() -> bool {
@@ -227,6 +229,7 @@ fn start(
         touch_cal_incoming: None,
         active: true,
         mouse_active: false,
+        volume_held: None,
         cursor: cursor_image(),
     })
 }
@@ -1007,7 +1010,7 @@ pub fn render(state: &mut LiviState, screen_idx: usize) {
     }
     let refresh = output.mode.vrefresh().max(1);
     let _ = drm.loop_handle.insert_source(
-        Timer::from_duration(std::time::Duration::from_millis(u64::from(1000 / refresh))),
+        Timer::from_duration(Duration::from_millis(u64::from(1000 / refresh))),
         |_, _, state: &mut LiviState| {
             crate::host::send_frame_callbacks(state);
             TimeoutAction::Drop

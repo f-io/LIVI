@@ -6,6 +6,9 @@ use super::*;
 use smithay::reexports::input::event::touch::TouchEventSlot;
 use smithay::reexports::input::{Device, DeviceCapability};
 
+const VOLUME_REPEAT_DELAY: Duration = Duration::from_millis(500);
+const VOLUME_REPEAT_EVERY: Duration = Duration::from_millis(150);
+
 pub(super) fn touch_output<'a>(drm: &'a DrmState, device: &Device) -> Option<&'a Output> {
     let linked = drm
         .touch_cal
@@ -183,6 +186,48 @@ pub(super) fn input(state: &mut LiviState, event: InputEvent<LibinputInputBacken
     }
 }
 
+pub(super) fn volume_key(sym: u32) -> Option<&'static str> {
+    match Keysym::new(sym) {
+        Keysym::XF86_AudioRaiseVolume => Some("up"),
+        Keysym::XF86_AudioLowerVolume => Some("down"),
+        Keysym::XF86_AudioMute => Some("mute"),
+        _ => None,
+    }
+}
+
+fn volume_released(state: &mut LiviState, code: Keycode) {
+    if let Some(drm) = state.drm.as_mut()
+        && let Some((_, timer)) = drm.volume_held.take_if(|(held, _)| *held == code)
+    {
+        drm.loop_handle.remove(timer);
+    }
+}
+
+fn volume_pressed(state: &mut LiviState, code: Keycode, key: &'static str) {
+    let line = format!("volume {key}\n");
+    crate::ctrl::send(state, &line);
+    let Some(drm) = state.drm.as_mut() else {
+        return;
+    };
+    if let Some((_, timer)) = drm.volume_held.take() {
+        drm.loop_handle.remove(timer);
+    }
+    if key == "mute" {
+        return;
+    }
+    drm.volume_held = drm
+        .loop_handle
+        .insert_source(
+            Timer::from_duration(VOLUME_REPEAT_DELAY),
+            move |_, _, state: &mut LiviState| {
+                crate::ctrl::send(state, &line);
+                TimeoutAction::ToDuration(VOLUME_REPEAT_EVERY)
+            },
+        )
+        .ok()
+        .map(|timer| (code, timer));
+}
+
 pub(super) fn key(
     state: &mut LiviState,
     event: <LibinputInputBackend as smithay::backend::input::InputBackend>::KeyboardKeyEvent,
@@ -191,9 +236,10 @@ pub(super) fn key(
         return;
     };
     let pressed = event.state() == KeyState::Pressed;
+    let code = event.key_code();
     let action = keyboard.input::<KeyAction, _>(
         state,
-        event.key_code(),
+        code,
         event.state(),
         SERIAL_COUNTER.next_serial(),
         event.time_msec(),
@@ -205,6 +251,9 @@ pub(super) fn key(
             }
             if pressed && modifiers.alt && sym == Keysym::Escape.raw() {
                 return FilterResult::Intercept(KeyAction::Quit);
+            }
+            if let Some(key) = volume_key(sym) {
+                return FilterResult::Intercept(KeyAction::Volume(key));
             }
             FilterResult::Forward
         },
@@ -218,6 +267,8 @@ pub(super) fn key(
             }
         }
         Some(KeyAction::Quit) => state.running = false,
+        Some(KeyAction::Volume(key)) if pressed => volume_pressed(state, code, key),
+        Some(KeyAction::Volume(_)) => volume_released(state, code),
         None => {}
     }
 }
