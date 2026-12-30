@@ -24,9 +24,7 @@ In the web interface under **Firmware**, **Check** looks for a newer version and
 installs it. With **Nightly** on it checks the nightly builds instead of the latest release. Leave
 the unit alone while it flashes. It reboots on its own when it is done.
 
-The [firmware page](https://f-io.github.io/LIVI/firmware/) has every firmware file, so you can also
-
-upload one by hand.
+The [firmware page](https://livi.f-io.dev/firmware/) has every firmware file, so you can also upload one by hand.
 
 ## Examples
 
