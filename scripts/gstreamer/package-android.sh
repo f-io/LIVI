@@ -52,6 +52,7 @@ plugins=(
   # video LIVI fetches from a URL: playbin3, hlsdemux2, souphttpsrc, qtdemux, tsdemux
   playback
   adaptivedemux2
+  subparse
   soup
   isomp4
   matroska

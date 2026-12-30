@@ -332,6 +332,7 @@ plugins=(
   # video LIVI fetches from a URL: playbin3, hlsdemux2, souphttpsrc, qtdemux, tsdemux
   libgstplayback.so
   libgstadaptivedemux2.so
+  libgstsubparse.so
   libgstsoup.so
   libgstisomp4.so
   libgstmatroska.so

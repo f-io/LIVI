@@ -17,7 +17,7 @@ INSPECT="$ROOT/bin/gst-inspect-1.0"
 
 # Video elements must load self-contained
 for el in h264parse h265parse vtdec vtdec_hw videoconvert videoscale glimagesink osxvideosink \
-  playbin3 hlsdemux2 souphttpsrc qtdemux; do
+  playbin3 hlsdemux2 souphttpsrc qtdemux subparse; do
   if "$INSPECT" "$el" >/dev/null 2>&1; then
     echo "ok   $el"
   else
