@@ -131,14 +131,24 @@ fn refresh(ui: &AppWindow) {
         COUNTDOWN.set(shown.close_in.map(|n| countdown(ui, n)));
         let page = ui.get_page();
         if page != Page::Interaction {
-            RETURN_TO.set(Some(page));
-            crate::choose(ui, Page::Interaction);
+            show(ui, page);
+        } else {
+            focus(ui);
         }
-        let f = ui.global::<Focus>();
-        f.set_editing(false);
-        f.set_main_index(0);
-        f.set_zone(FocusZone::Main);
     }
+}
+
+pub fn show(ui: &AppWindow, then: Page) {
+    RETURN_TO.set(Some(then));
+    crate::choose(ui, Page::Interaction);
+    focus(ui);
+}
+
+fn focus(ui: &AppWindow) {
+    let f = ui.global::<Focus>();
+    f.set_editing(false);
+    f.set_main_index(0);
+    f.set_zone(FocusZone::Main);
 }
 
 pub fn targets(ui: &AppWindow) -> Vec<usize> {
@@ -150,6 +160,10 @@ pub fn targets(ui: &AppWindow) -> Vec<usize> {
 
 pub fn open() -> bool {
     OPEN.with_borrow(Option::is_some)
+}
+
+pub fn returns_to() -> Option<Page> {
+    RETURN_TO.get()
 }
 
 pub fn return_to(page: Page) {

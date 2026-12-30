@@ -19,6 +19,7 @@ mod evdev;
 mod files_ui;
 mod follow;
 mod fonts;
+mod front;
 mod fullscreen;
 mod icon_ui;
 mod icons;
@@ -56,6 +57,7 @@ use slint::platform::WindowEvent;
 use slint::{Color, Model, ModelRc, Timer, TimerMode, VecModel, Weak};
 
 use crate::follow::{Follow, Update};
+use crate::front::Go;
 use livi_ui_model::shell::{Look, Tab, dpi_scale, ui_scale, whole_scale};
 
 slint::include_modules!();
@@ -70,6 +72,7 @@ type ProjectionSink = Box<dyn Fn(Option<Protocol>)>;
 thread_local! {
     static CLIENT: RefCell<Option<Client>> = const { RefCell::new(None) };
     static MAIN: RefCell<Option<Weak<AppWindow>>> = const { RefCell::new(None) };
+    static BEFORE_CAMERA: Cell<Option<Page>> = const { Cell::new(None) };
     static KIOSK: RefCell<Option<Kiosk>> = const { RefCell::new(None) };
     static MEDIA_SINK: RefCell<Option<MediaSink>> = const { RefCell::new(None) };
     static NOW_SINK: RefCell<Option<NowSink>> = const { RefCell::new(None) };
@@ -278,15 +281,7 @@ fn apply(ui: &AppWindow, update: Update) {
                 secondary::follow(ui, c, list);
             }
         }),
-        Update::Front(front) => match (front, ui.get_page()) {
-            (Front::Projection, Page::Interaction) => interaction_ui::return_to(Page::Projection),
-            (_, Page::Interaction) => {}
-            (Front::Projection, Page::Projection) => {}
-            (Front::Projection, _) => choose(ui, Page::Projection),
-            (Front::Livi, Page::Projection) if ui.get_phone() != PhoneState::Streaming => {}
-            (_, Page::Projection) => open_landing(ui),
-            _ => {}
-        },
+        Update::Front(front) => follow_front(ui, front),
         Update::Phone(phone) => {
             ui.set_phone(phone);
             settle_projection_focus(ui);
@@ -440,6 +435,25 @@ fn open_tab(ui: &AppWindow, page: Page) {
     }
 }
 
+fn follow_front(ui: &AppWindow, front: Front) {
+    let now = front::Now {
+        page: ui.get_page(),
+        streaming: ui.get_phone() == PhoneState::Streaming,
+        ask_open: interaction_ui::open(),
+        after_ask: interaction_ui::returns_to(),
+    };
+    let mut back = BEFORE_CAMERA.take();
+    let go = front::follow(front, &now, &mut back);
+    BEFORE_CAMERA.set(back);
+    match go {
+        Go::Stay => {}
+        Go::Landing => open_landing(ui),
+        Go::Open(page) => choose(ui, page),
+        Go::Ask { then } => interaction_ui::show(ui, then),
+        Go::AfterAsk(page) => interaction_ui::return_to(page),
+    }
+}
+
 pub(crate) fn choose(ui: &AppWindow, page: Page) {
     ui.set_page(page);
     CLIENT.with_borrow(|c| {
@@ -461,7 +475,8 @@ fn reported(ui: &AppWindow, client: &Client, page: Page) {
         Page::Settings => (Front::Livi, Some("/settings".into())),
         Page::Interaction => (Front::Livi, None),
     };
-    if page != Page::Interaction {
+    let reversing = page == Page::Camera && BEFORE_CAMERA.get().is_some();
+    if page != Page::Interaction && !reversing {
         interaction_ui::left();
     }
     client.show(Screen::Main, front);
