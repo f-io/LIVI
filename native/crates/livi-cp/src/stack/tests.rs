@@ -625,22 +625,11 @@ async fn the_driver_pauses_seeks_and_closes_the_video() {
     video_until(|v| v.is_some_and(|v| v.playing)).await;
 
     rig.cmds.send(StackCmd::VideoPlay(false)).unwrap();
-    let pause = dict([kind("setRate"), ("rate", Value::Real(0.0))]);
-    let body = dict([(
-        "params",
-        dict([("data", Value::Data(bplist::encode(&pause)))]),
-    )]);
-    rig.phone
-        .request_with(
-            "POST",
-            "/command",
-            "X-Apple-StreamID: 2\r\n",
-            &bplist::encode(&body),
-        )
-        .await;
     video_until(|v| v.is_some_and(|v| !v.playing)).await;
     rig.cmds.send(StackCmd::VideoSeek(30.0)).unwrap();
     video_until(|v| v.is_some_and(|v| v.position == 30.0)).await;
+    rig.cmds.send(StackCmd::VideoPlay(true)).unwrap();
+    video_until(|v| v.is_some_and(|v| v.playing)).await;
     rig.cmds.send(StackCmd::VideoClose).unwrap();
     video_until(|v| v.is_none()).await;
 
@@ -658,6 +647,8 @@ async fn the_driver_pauses_seeks_and_closes_the_video() {
             "video_rate 1",
             "video_rate 0",
             "seek_video 30",
+            "video_rate 1",
+            "video_rate 0",
             "show_video false"
         ]
     );

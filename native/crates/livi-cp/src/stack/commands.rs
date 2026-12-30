@@ -287,7 +287,7 @@ impl<M: Media> Conn<M> {
                 ]))
                 .await;
             }
-            StackCmd::VideoPlay(playing) => self.play_video_here(playing).await,
+            StackCmd::VideoPlay(playing) => self.play_video_here(playing),
             StackCmd::VideoSeek(to) => self.seek_video_here(to),
             StackCmd::VideoClose => self.close_video_here().await,
             StackCmd::Appearance(surface, night) => {

@@ -31,18 +31,17 @@ impl<M: Media> Conn<M> {
         }
     }
 
-    pub(super) async fn play_video_here(&mut self, playing: bool) {
+    pub(super) fn play_video_here(&mut self, playing: bool) {
         if self.video_tunnel.is_none() || playing == (self.video_player.rate() > 0.0) {
             return;
         }
         println!(
-            "[cpStack] the driver {} the video, asking the phone",
+            "[cpStack] the driver {} the video",
             if playing { "resumes" } else { "pauses" }
         );
-        let toggle = hid::media_report(hid::media_button::PLAY_PAUSE);
-        self.send_hid(hid::MEDIA_HID_UID, &toggle).await;
-        self.send_hid(hid::MEDIA_HID_UID, &hid::media_report(0))
-            .await;
+        self.video_player.set_rate(if playing { 1.0 } else { 0.0 });
+        self.ctx.media.set_video_rate(self.video_player.rate());
+        self.tell_video();
     }
 
     pub(super) fn seek_video_here(&mut self, to: f64) {
@@ -60,7 +59,13 @@ impl<M: Media> Conn<M> {
             return;
         }
         println!("[cpStack] the driver closes the video, giving the screen back");
-        self.play_video_here(false).await;
+        self.play_video_here(false);
+        if self.video_tunnel.is_some() {
+            let pause = hid::media_report(hid::media_button::PAUSE);
+            self.send_hid(hid::MEDIA_HID_UID, &pause).await;
+            self.send_hid(hid::MEDIA_HID_UID, &hid::media_report(0))
+                .await;
+        }
         self.video_screen_borrowed = false;
         self.ctx.media.set_video_shown(false);
         self.send_event_command(&video_playback::borrow_screen(false))
