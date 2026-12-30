@@ -19,12 +19,15 @@ use livi_core_proto::icon::{
 use livi_core_proto::state::{Screen, State};
 use livi_core_proto::theme::{DisplayKind, Theme};
 use livi_cp::info::{DisplayConfig, Icon, InfoConfig, Insets, ThemeDisplays, mm_at_dpi};
-use livi_cp::media::{AudioCodec, AudioRequest, AudioStream, Media, MicRequest, VideoStatus};
+use livi_cp::media::{
+    AudioCodec, AudioRequest, AudioStream, Media, MicRequest, VideoStatus, VideoTrackWish,
+};
 use livi_cp::stack::StackConfig;
 use livi_cp::vehicle_state::{Engines, Rpm};
 use livi_media::compositor::Panel;
 use livi_media::output::{self, Output, OutputEvent};
 use livi_media::planes::{VideoFrom, VideoPlane};
+use livi_output_proto::tracks::{Pick, TrackKind};
 use livi_output_proto::{
     PLANE_CLUSTER_RECV, PLANE_MAIN, PLANE_VIDEO, Probe, UrlStatus, VideoCodec,
 };
@@ -202,6 +205,18 @@ impl Media for GstMedia {
 
     fn seek_video(&self, seconds: f64) {
         self.video.seek(seconds);
+    }
+
+    fn pick_video_tracks(&self, audio: Option<VideoTrackWish>, subtitles: Option<VideoTrackWish>) {
+        let named = |t: VideoTrackWish| Pick::Named {
+            name: t.name,
+            languages: t.languages,
+        };
+        if let Some(audio) = audio {
+            self.video.pick_track(TrackKind::Audio, named(audio));
+        }
+        self.video
+            .pick_track(TrackKind::Subtitles, subtitles.map_or(Pick::Off, named));
     }
 
     fn set_video_muted(&self, muted: bool) {
@@ -967,6 +982,8 @@ mod tests {
             now_playing: Default::default(),
             audio: None,
             video_playback: None,
+            video_tracks: Default::default(),
+            video_caption: String::new(),
             signals: Default::default(),
             gnss: Default::default(),
             navigation: Default::default(),

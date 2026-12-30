@@ -9,7 +9,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 
 use crate::bplist::{self, Value, dict};
-use crate::media::VideoStatus;
+use crate::media::{VideoStatus, VideoTrackWish};
 use crate::opack;
 
 pub const FEATURE: &str = "videoPlayback";
@@ -105,6 +105,39 @@ fn seconds(v: Option<&Value>) -> Option<f64> {
         }
         _ => None,
     }
+}
+
+const MEDIA_AUDIO: &str = "soun";
+const MEDIA_SUBTITLES: &str = "sbtl";
+
+pub fn tracks_wanted(message: &Value) -> (Option<VideoTrackWish>, Option<VideoTrackWish>) {
+    let chosen = message.get("value").and_then(Value::as_array);
+    let wish = |media: &str| {
+        let option = chosen?
+            .iter()
+            .find(|o| text_of(o, "MediaSelectionGroupMediaType") == Some(media))?;
+        let forced_only = option
+            .get("MediaSelectionOptionsDisplaysNonForcedSubtitles")
+            .and_then(Value::as_bool)
+            == Some(false);
+        let languages = [
+            "MediaSelectionOptionsExtendedLanguageTag",
+            "MediaSelectionOptionsLanguageCode",
+            "MediaSelectionOptionsUnicodeLanguageCode",
+        ]
+        .iter()
+        .filter(|_| !forced_only)
+        .filter_map(|key| text_of(option, key))
+        .map(str::to_string)
+        .collect();
+        Some(VideoTrackWish {
+            name: text_of(option, "MediaSelectionOptionsName")
+                .unwrap_or_default()
+                .into(),
+            languages,
+        })
+    };
+    (wish(MEDIA_AUDIO), wish(MEDIA_SUBTITLES))
 }
 
 pub fn describe(message: &Value) -> String {
@@ -399,6 +432,47 @@ mod tests {
                 .map(|(k, v)| (k.to_string(), v))
                 .collect(),
         )
+    }
+
+    #[test]
+    fn the_phone_names_the_tracks_it_wants() {
+        let text = |t: &str| Value::String(t.into());
+        let option = |media: &str, name: &str, more: Vec<(&str, Value)>| {
+            let mut entries = vec![
+                ("MediaSelectionGroupMediaType", text(media)),
+                ("MediaSelectionOptionsName", text(name)),
+                ("MediaSelectionOptionsExtendedLanguageTag", text("de-DE")),
+                ("MediaSelectionOptionsLanguageCode", text("deu")),
+            ];
+            entries.extend(more);
+            message(entries)
+        };
+        let forced = (
+            "MediaSelectionOptionsDisplaysNonForcedSubtitles",
+            Value::Bool(false),
+        );
+        let chosen = |options| message(vec![("value", Value::Array(options))]);
+        let wish = |name: &str, languages: &[&str]| {
+            Some(VideoTrackWish {
+                name: name.into(),
+                languages: languages.iter().map(|l| (*l).to_string()).collect(),
+            })
+        };
+        assert_eq!(
+            tracks_wanted(&chosen(vec![
+                option("soun", "Deutsch", vec![]),
+                option("sbtl", "Deutsch (forced)", vec![forced]),
+            ])),
+            (
+                wish("Deutsch", &["de-DE", "deu"]),
+                wish("Deutsch (forced)", &[])
+            )
+        );
+        assert_eq!(
+            tracks_wanted(&chosen(vec![option("sbtl", "Deutsch", vec![])])),
+            (None, wish("Deutsch", &["de-DE", "deu"]))
+        );
+        assert_eq!(tracks_wanted(&message(vec![])), (None, None));
     }
 
     #[test]

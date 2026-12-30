@@ -491,6 +491,8 @@ mod tests {
             now_playing: Default::default(),
             audio: None,
             video_playback: None,
+            video_tracks: Default::default(),
+            video_caption: String::new(),
             signals: signals.as_object().cloned().unwrap_or_default(),
             gnss,
             navigation: Default::default(),

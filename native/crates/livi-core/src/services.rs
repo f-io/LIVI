@@ -304,6 +304,14 @@ impl Services {
         ));
         tokio::spawn(crate::vehicle::blinker::run(hub.clone(), gst.clone()));
         tokio::spawn(crate::audio::heard::follow(hub.clone(), gst.clone()));
+        if let Some(tracks) = asks.tracks.take() {
+            tokio::spawn(crate::video_tracks::run(
+                hub.clone(),
+                gst.clone(),
+                video.clone(),
+                tracks,
+            ));
+        }
         tokio::spawn(crate::camera::run(
             hub.clone(),
             gst.clone(),

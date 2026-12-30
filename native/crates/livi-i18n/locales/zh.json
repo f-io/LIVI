@@ -521,6 +521,12 @@
     "noArtwork": "暂无封面",
     "noFiles": "这里没有音乐"
   },
+  "video": {
+    "audio": "音频",
+    "subtitles": "字幕",
+    "off": "关闭",
+    "track": "轨道 {{n}}"
+  },
   "camera": {
     "noCamera": "未找到摄像头"
   },

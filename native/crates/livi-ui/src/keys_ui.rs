@@ -645,7 +645,14 @@ pub fn from_core(ui: &AppWindow, client: &Client, name: &str) {
 }
 
 fn video_steered(ui: &AppWindow, code: &str, config: &serde_json::Value, repeat: bool) -> bool {
-    let steered = crate::video_ui::controls_on_screen(ui) && steers(code, config);
+    let shown = crate::video_ui::controls_on_screen(ui);
+    if shown
+        && livi_ui_model::keys::mirror_key(code, config, true) == MirrorKey::Leave
+        && crate::video_ui::close_tracks(ui)
+    {
+        return true;
+    }
+    let steered = shown && steers(code, config);
     if steered {
         crate::video_ui::steer(ui, code, config, repeat);
     }

@@ -21,6 +21,7 @@ use crate::{Host, Wire};
 const STATS_SECONDS: u32 = 5;
 const VISUALIZER_INTERVAL_MS: u64 = 20;
 const URL_STATUS_INTERVAL_MS: u64 = 500;
+const TRACKS_INTERVAL_MS: u64 = 100;
 const CHUNK: usize = 65536;
 
 fn visualizer_interval_ms() -> u64 {
@@ -127,6 +128,15 @@ fn attach(sock: UnixStream, hung_up: impl Fn() + 'static) -> Vec<SourceId> {
             status_host.borrow().pump_url_status();
             status_host.borrow().pump_audio_delays();
             status_host.borrow().pump_audio_info();
+            ControlFlow::Continue
+        },
+    ));
+
+    let tracks_host = host.clone();
+    sources.push(glib::timeout_add_local(
+        std::time::Duration::from_millis(TRACKS_INTERVAL_MS),
+        move || {
+            tracks_host.borrow().pump_tracks();
             ControlFlow::Continue
         },
     ));

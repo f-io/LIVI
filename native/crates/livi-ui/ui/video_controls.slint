@@ -6,6 +6,7 @@ import { RoundButton } from "media_parts.slint";
 import { Progress } from "media.slint";
 import { Focus } from "focus.slint";
 import { Theme } from "theme.slint";
+import { TracksMenu, VideoCaption, VideoTracks } from "video_tracks.slint";
 
 export component VideoHeld inherits Rectangle {
     background: Theme.background;
@@ -33,6 +34,7 @@ export component VideoControls inherits Rectangle {
     property <length> unit: min(root.width, root.height);
     property <length> margin: round(root.unit * 0.05 / 1px) * 1px;
     property <length> small: clamp(round(root.unit * 0.12 / 1px) * 1px, 44px, 72px);
+    property <bool> has-tracks: !root.mirrored && VideoTracks.rows.length > 0;
     property <length> big: clamp(round(root.unit * 0.2 / 1px) * 1px, 64px, 120px);
 
     function wake() {
@@ -44,9 +46,15 @@ export component VideoControls inherits Rectangle {
         root.wake();
     }
 
+    changed shown => {
+        if (!root.shown) {
+            VideoTracks.open = false;
+        }
+    }
+
     Timer {
         interval: 250ms;
-        running: root.shown && (root.playing || root.mirrored);
+        running: root.shown && (root.playing || root.mirrored) && !VideoTracks.open;
         triggered => {
             root.idle += 1;
             if (root.idle >= 16) {
@@ -58,8 +66,21 @@ export component VideoControls inherits Rectangle {
     TouchArea {
         enabled: root.shown;
         clicked => {
-            root.shown = false;
+            if (VideoTracks.open) {
+                VideoTracks.open = false;
+                root.wake();
+            } else {
+                root.shown = false;
+            }
         }
+    }
+
+    if !root.mirrored: VideoCaption {
+        x: root.margin;
+        width: parent.width - 2 * root.margin;
+        y: 0;
+        height: parent.height - root.margin - (root.shown ? root.small + root.margin : 0px);
+        size: clamp(root.unit * 0.055, 16px, 40px);
     }
 
     Rectangle {
@@ -104,8 +125,8 @@ export component VideoControls inherits Rectangle {
 
         if root.total-ms > 0: Progress {
             x: root.margin;
-            y: parent.height - root.margin - self.height;
-            width: parent.width - 2 * root.margin;
+            y: root.has-tracks ? parent.height - root.margin - (root.small + self.height) / 2 : parent.height - root.margin - self.height;
+            width: parent.width - 2 * root.margin - (root.has-tracks ? root.small + root.margin : 0px);
             focused: Focus.video == 2;
             can-seek: root.shown && root.can-seek;
             progress: clamp(root.elapsed-ms / root.total-ms, 0, 1);
@@ -117,6 +138,27 @@ export component VideoControls inherits Rectangle {
                 root.wake();
                 root.seek(f);
             }
+        }
+
+        if root.has-tracks: RoundButton {
+            x: parent.width - root.margin - self.width;
+            y: parent.height - root.margin - self.height;
+            focused: Focus.video == 3 && !VideoTracks.open;
+            enabled: root.shown;
+            size: root.small;
+            icon-size: round(root.small * 0.46 / 1px) * 1px;
+            icon: @image-url("icons/MoreHoriz.svg");
+            clicked => {
+                root.wake();
+                VideoTracks.row = -1;
+                VideoTracks.open = !VideoTracks.open;
+            }
+        }
+
+        if root.has-tracks && VideoTracks.open: TracksMenu {
+            x: parent.width - root.margin - self.width;
+            y: parent.height - root.margin - root.small - 12px - self.height;
+            room: parent.height - 2 * root.margin - root.small - 12px;
         }
     }
 

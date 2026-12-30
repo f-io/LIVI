@@ -57,6 +57,12 @@ pub struct VideoStatus {
     pub failed: bool,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VideoTrackWish {
+    pub name: String,
+    pub languages: Vec<String>,
+}
+
 pub trait Media: Send + Sync + 'static {
     fn open_screen(&self, cluster: bool, key: [u8; 32]) -> impl Future<Output = (u16, u32)> + Send;
     fn set_screen_active(&self, receiver: u32, active: bool);
@@ -77,6 +83,7 @@ pub trait Media: Send + Sync + 'static {
     fn set_video_rate(&self, rate: f64);
     fn seek_video(&self, seconds: f64);
     fn set_video_muted(&self, muted: bool);
+    fn pick_video_tracks(&self, audio: Option<VideoTrackWish>, subtitles: Option<VideoTrackWish>);
     fn stop_video(&self);
     fn set_video_shown(&self, shown: bool);
     fn video_status(&self) -> Option<VideoStatus>;

@@ -51,6 +51,7 @@ mod ui;
 #[cfg_attr(not(feature = "net"), allow(dead_code, unused_imports))]
 mod update;
 mod vehicle;
+mod video_tracks;
 #[cfg(all(any(target_os = "linux", target_os = "android"), feature = "net"))]
 mod web;
 
@@ -149,6 +150,8 @@ pub async fn run(
         now_playing: Default::default(),
         audio: None,
         video_playback: None,
+        video_tracks: Default::default(),
+        video_caption: String::new(),
         signals: Default::default(),
         gnss: Default::default(),
         navigation: Default::default(),

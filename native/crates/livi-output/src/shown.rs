@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use livi_output_proto::tracks::{Pick, TrackKind, Tracks};
 use livi_video_player::{CameraPlayer, Player, UrlPlayer};
 use livi_video_view::View;
 
@@ -59,6 +60,18 @@ impl UrlPlay for Shown<UrlPlayer> {
 
     fn set_muted(&self, muted: bool) {
         UrlPlayer::set_muted(&self.view, muted)
+    }
+
+    fn pick_track(&self, kind: TrackKind, pick: Pick) {
+        UrlPlayer::pick_track(&self.view, kind, pick)
+    }
+
+    fn take_tracks(&self) -> Option<Tracks> {
+        UrlPlayer::take_tracks(&self.view)
+    }
+
+    fn take_caption(&self) -> Option<String> {
+        UrlPlayer::take_caption(&self.view)
     }
 
     fn status(&self) -> UrlStatus {

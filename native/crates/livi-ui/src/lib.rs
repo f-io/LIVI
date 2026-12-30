@@ -226,6 +226,7 @@ fn apply_language(ui: &AppWindow, lang: &str) {
     settings_ui::set_language(lang);
     secondary::set_texts();
     media_ui::set_texts(ui, settings_ui::tr);
+    video_ui::render_tracks(ui);
     dashboard_ui::set_texts(&ui.global::<DashState>(), settings_ui::tr);
     ui.set_no_camera(settings_ui::tr("camera.noCamera", "No camera found").into());
 }
@@ -337,6 +338,8 @@ fn apply(ui: &AppWindow, update: Update) {
         Update::MainMask(mask) => ui.set_main_mask(dashboard_ui::mask_data(mask)),
         Update::ViewArea(area) => ui.set_view_area(view_area(area)),
         Update::Video(video) => video_ui::show(ui, video),
+        Update::Tracks(tracks) => video_ui::show_tracks(ui, tracks),
+        Update::Caption(text) => video_ui::show_caption(ui, &text),
         Update::Mirrored(mirrored) => video_ui::mirrored(ui, mirrored),
         Update::Projection(projection) => PROJECTION_SINK.with_borrow(|s| {
             if let Some(s) = s {

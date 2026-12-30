@@ -5,6 +5,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use livi_core_proto::state::Screen;
+use livi_output_proto::tracks::{Pick, TrackKind};
 use livi_output_proto::{
     AIRPLAY_TAG, CAMERA_PLANES, CLUSTER_PLANE_MIN, CameraOrder, MAIN_TAG, PLANE_AIRPLAY,
     PLANE_MAIN, PLANE_VIDEO, SCREENS, VIDEO_TAG, camera_tag,
@@ -214,6 +215,8 @@ pub struct VideoRoom {
 struct VideoState {
     turn: u64,
     from: Option<VideoFrom>,
+    url: String,
+    picks: Vec<(TrackKind, Pick)>,
     room: VideoRoom,
     phone_shows: bool,
 }
@@ -242,6 +245,8 @@ impl VideoPlane {
             state: Mutex::new(VideoState {
                 turn: 0,
                 from: None,
+                url: String::new(),
+                picks: Vec::new(),
                 room: VideoRoom::default(),
                 phone_shows: true,
             }),
@@ -267,6 +272,14 @@ impl VideoPlane {
             .videocfg(VIDEO_TAG, SCREEN, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         self.comp.videoshow(VIDEO_TAG, st.on_screen());
         self.gst.play_url(PLANE_VIDEO, url, audio_device);
+        if st.url == url {
+            for (kind, pick) in &st.picks {
+                self.gst.pick_track(PLANE_VIDEO, *kind, pick);
+            }
+        } else {
+            st.url = url.to_owned();
+            st.picks.clear();
+        }
         Some(st.turn)
     }
 
@@ -276,6 +289,13 @@ impl VideoPlane {
 
     pub fn seek(&self, seconds: f64) {
         self.gst.seek(PLANE_VIDEO, seconds);
+    }
+
+    pub fn pick_track(&self, kind: TrackKind, pick: Pick) {
+        let mut st = self.state();
+        self.gst.pick_track(PLANE_VIDEO, kind, &pick);
+        st.picks.retain(|(k, _)| *k != kind);
+        st.picks.push((kind, pick));
     }
 
     pub fn set_muted(&self, muted: bool) {
@@ -298,6 +318,8 @@ impl VideoPlane {
         let mut st = self.state();
         st.turn += 1;
         st.from = None;
+        st.url.clear();
+        st.picks.clear();
         self.comp.videoshow(VIDEO_TAG, false);
         self.gst.stop(PLANE_VIDEO);
     }
@@ -784,6 +806,8 @@ mod tests {
                 let st = VideoState {
                     turn: 0,
                     from,
+                    url: String::new(),
+                    picks: Vec::new(),
                     room: VideoRoom { local, phone },
                     phone_shows,
                 };
@@ -795,6 +819,35 @@ mod tests {
                 assert_eq!(st.on_screen(), wanted, "{from:?} {bits:03b}");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_track_choice_stays_until_another_video_or_a_stop() {
+        let dir = TempDir::new();
+        let plane = VideoPlane::new(
+            Output::new(dir.0.join("gst.sock")),
+            CompositorControl::connect(dir.0.join("ctrl")),
+        );
+        let play = |url| plane.play(VideoFrom::Phone, plane.turn(), url, "");
+        let picks = || plane.state().picks.clone();
+
+        play("http://127.0.0.1:9/a");
+        plane.pick_track(TrackKind::Audio, Pick::At(0));
+        plane.pick_track(TrackKind::Subtitles, Pick::Off);
+        plane.pick_track(TrackKind::Audio, Pick::At(1));
+        play("http://127.0.0.1:9/a");
+        assert_eq!(
+            picks(),
+            [
+                (TrackKind::Subtitles, Pick::Off),
+                (TrackKind::Audio, Pick::At(1))
+            ]
+        );
+        play("http://127.0.0.1:9/b");
+        assert_eq!(picks(), []);
+        plane.pick_track(TrackKind::Audio, Pick::At(1));
+        plane.stop();
+        assert_eq!(picks(), []);
     }
 
     #[tokio::test]

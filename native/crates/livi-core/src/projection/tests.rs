@@ -96,6 +96,8 @@ impl Rig {
             now_playing: Default::default(),
             audio: None,
             video_playback: None,
+            video_tracks: Default::default(),
+            video_caption: String::new(),
             signals: Default::default(),
             gnss: Default::default(),
             navigation: Default::default(),

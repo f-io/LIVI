@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+use livi_output_proto::tracks::{Pick, TrackKind, Tracks};
 use livi_video_player::{Player, UrlPlayer};
 
 use crate::{Plane, UrlPlay};
@@ -39,6 +40,18 @@ impl UrlPlay for UrlPlayer {
 
     fn set_muted(&self, muted: bool) {
         UrlPlayer::set_muted(self, muted)
+    }
+
+    fn pick_track(&self, kind: TrackKind, pick: Pick) {
+        UrlPlayer::pick_track(self, kind, pick)
+    }
+
+    fn take_tracks(&self) -> Option<Tracks> {
+        UrlPlayer::take_tracks(self)
+    }
+
+    fn take_caption(&self) -> Option<String> {
+        UrlPlayer::take_caption(self)
     }
 
     fn status(&self) -> crate::UrlStatus {

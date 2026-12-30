@@ -6,9 +6,10 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use livi_output_proto::audio::file_tags_body;
+use livi_output_proto::tracks::{parse_pick, tracks_body};
 use livi_output_proto::{
     Framer, UrlStatus, encode_reply, parse_camera_body, parse_plane_body, parse_url_body,
     ui_planes, url_status_body,
@@ -20,6 +21,7 @@ use crate::server::{accept, bind};
 
 const CHUNK: usize = 65536;
 const STATUS_EVERY: Duration = Duration::from_millis(500);
+const TRACKS_EVERY: Duration = Duration::from_millis(100);
 
 pub fn serve(planes: &Path) -> std::io::Result<()> {
     accept("video-planes", bind(planes)?, serve_plane)
@@ -79,6 +81,12 @@ fn serve_plane(mut conn: UnixStream) {
                 ui_planes::PLAY_SEEK => {
                     if let (Some((_, player)), Some(to)) = (&playing, f64_of(m.rest)) {
                         player.seek(to);
+                    }
+                }
+                ui_planes::PLAY_TRACK => {
+                    if let (Some((_, player)), Some((kind, pick))) = (&playing, parse_pick(m.rest))
+                    {
+                        player.pick_track(kind, pick);
                     }
                 }
                 ui_planes::PLAY_MUTE => {
@@ -142,7 +150,24 @@ fn report_status(back: Back, id: u32, player: Option<Weak<UrlPlayer>>) {
     let _ = std::thread::Builder::new()
         .name("video-status".into())
         .spawn(move || {
+            let mut told = None;
             while let Some(player) = player.upgrade() {
+                if let Some(tracks) = player.take_tracks()
+                    && !send(&back, ui_planes::TRACKS, id, &tracks_body(&tracks))
+                {
+                    return;
+                }
+                if let Some(caption) = player.take_caption()
+                    && !send(&back, ui_planes::CAPTION, id, caption.as_bytes())
+                {
+                    return;
+                }
+                if told.is_some_and(|t: Instant| t.elapsed() < STATUS_EVERY) {
+                    drop(player);
+                    std::thread::sleep(TRACKS_EVERY);
+                    continue;
+                }
+                told = Some(Instant::now());
                 if let Some(tags) = player.take_tags()
                     && !send(&back, ui_planes::TAGS, id, &file_tags_body(&tags))
                 {
@@ -153,7 +178,7 @@ fn report_status(back: Back, id: u32, player: Option<Weak<UrlPlayer>>) {
                 if !send(&back, ui_planes::STATUS, id, &url_status_body(&status)) {
                     return;
                 }
-                std::thread::sleep(STATUS_EVERY);
+                std::thread::sleep(TRACKS_EVERY);
             }
         });
 }

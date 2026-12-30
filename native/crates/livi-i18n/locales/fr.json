@@ -521,6 +521,12 @@
     "noArtwork": "Pas de pochette",
     "noFiles": "Pas de musique ici"
   },
+  "video": {
+    "audio": "Audio",
+    "subtitles": "Sous-titres",
+    "off": "Désactivés",
+    "track": "Piste {{n}}"
+  },
   "camera": {
     "noCamera": "Aucune caméra trouvée"
   },

@@ -521,6 +521,12 @@
     "noArtwork": "Kein Cover",
     "noFiles": "Keine Musik hier"
   },
+  "video": {
+    "audio": "Ton",
+    "subtitles": "Untertitel",
+    "off": "Aus",
+    "track": "Spur {{n}}"
+  },
   "camera": {
     "noCamera": "Keine Kamera gefunden"
   },

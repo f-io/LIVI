@@ -15,6 +15,7 @@ use std::time::Duration;
 mod camera;
 #[cfg(in_process)]
 mod in_process_view;
+mod tracks;
 mod url_player;
 #[cfg_attr(
     all(target_os = "macos", feature = "window-view"),

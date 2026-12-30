@@ -7,9 +7,11 @@ use std::sync::{Arc, Mutex};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use livi_output_proto::audio::FileTags;
+use livi_output_proto::tracks::{Pick, TrackKind, Tracks};
 use livi_output_proto::{UrlStatus, VideoCodec};
 
 use crate::Say;
+use crate::tracks::{Caption, Chooser};
 
 const PICKED_RANK: i32 = 1024;
 const STILL: &str = "videoconvert ! videoscale ! video/x-raw,width=480,pixel-aspect-ratio=1/1 ! jpegenc ! appsink name=still sync=false max-buffers=1";
@@ -18,6 +20,7 @@ const STILL_WAIT: gst::ClockTime = gst::ClockTime::from_seconds(3);
 pub struct UrlPlayer {
     playbin: gst::Element,
     heard: Arc<Mutex<Heard>>,
+    caption: Arc<Mutex<Caption>>,
     view: crate::WindowView,
     say: Say,
 }
@@ -29,6 +32,9 @@ struct Heard {
     failed: bool,
     hold: Hold,
     start_at: Option<f64>,
+    next_seek: Option<f64>,
+    seeking: bool,
+    tracks: Chooser,
     tags: FileTags,
     cover: bool,
     fresh: bool,
@@ -88,6 +94,10 @@ impl UrlPlayer {
         if let Some(sink) = audio_sink(audio_device) {
             playbin.set_property("audio-sink", sink);
         }
+        let caption = Arc::new(Mutex::new(Caption::default()));
+        if let Some(sink) = caption_sink(&caption) {
+            playbin.set_property("text-sink", sink);
+        }
         let decoders = say.clone();
         playbin.connect("element-setup", false, move |args| {
             if let Some(element) = args.get(1).and_then(|a| a.get::<gst::Element>().ok()) {
@@ -100,6 +110,7 @@ impl UrlPlayer {
         Some(Self {
             playbin,
             heard,
+            caption,
             view,
             say,
         })
@@ -153,6 +164,7 @@ impl UrlPlayer {
             let rejoin = heard.hold.rejoins(rate > 0.0, live);
             if rejoin {
                 heard.buffered_percent = None;
+                heard.tracks.starts_over();
             }
             rejoin
         };
@@ -172,8 +184,43 @@ impl UrlPlayer {
                 heard.start_at = Some(seconds);
                 return;
             }
+            heard.next_seek = Some(seconds);
+            if heard.seeking || heard.tracks.switching() {
+                return;
+            }
+            heard.seeking = true;
         }
-        seek_to(&self.playbin, seconds, &self.say);
+        seek_next(&self.playbin, &self.heard, &self.say);
+        self.caption
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+
+    pub fn pick_track(&self, kind: TrackKind, pick: Pick) {
+        (self.say)(&format!("[gst_video] {kind:?} track {pick:?} wanted"));
+        let mut heard = self.heard.lock().unwrap_or_else(|e| e.into_inner());
+        heard.tracks.pick(kind, pick);
+        switch_tracks(&self.playbin, &mut heard, &self.say);
+    }
+
+    pub fn take_tracks(&self) -> Option<Tracks> {
+        let mut heard = self.heard.lock().unwrap_or_else(|e| e.into_inner());
+        heard.tracks.news()
+    }
+
+    pub fn take_caption(&self) -> Option<String> {
+        let (shown, playing) = {
+            let heard = self.heard.lock().unwrap_or_else(|e| e.into_inner());
+            (heard.tracks.captions_shown(), heard.hold.state())
+        };
+        let now = (playing == gst::State::Playing)
+            .then(|| self.playbin.current_running_time())
+            .flatten();
+        self.caption
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .news(shown, now)
     }
 
     pub fn set_muted(&self, muted: bool) {
@@ -300,11 +347,15 @@ fn still(uri: &str, at: gst::ClockTime) -> Option<Vec<u8>> {
     shot
 }
 
+fn is_file(url: &str) -> bool {
+    url.starts_with("file://") || url.starts_with("fd://")
+}
+
 fn flags(url: &str) -> String {
-    let flags = if url.starts_with("file://") || url.starts_with("fd://") {
-        "video+audio+soft-volume"
+    let flags = if is_file(url) {
+        "video+audio+text+soft-volume"
     } else {
-        "video+audio+soft-volume+buffering"
+        "video+audio+text+soft-volume+buffering"
     };
     if cfg!(livi_os) {
         format!("native-video+{flags}")
@@ -358,6 +409,44 @@ fn audio_sink(device: &str) -> Option<gst::Element> {
     Some(sink)
 }
 
+fn caption_sink(caption: &Arc<Mutex<Caption>>) -> Option<gst::Element> {
+    let sink = gst::ElementFactory::make("appsink")
+        .property("async", false)
+        .build()
+        .ok()?;
+    let caption = caption.clone();
+    sink.downcast_ref::<gstreamer_app::AppSink>()?
+        .set_callbacks(
+            gstreamer_app::AppSinkCallbacks::builder()
+                .new_sample(move |sink| {
+                    let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                    caption
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .heard(&sample);
+                    Ok(gst::FlowSuccess::Ok)
+                })
+                .build(),
+        );
+    Some(sink)
+}
+
+fn switch_tracks(playbin: &gst::Element, heard: &mut Heard, say: &Say) {
+    let (_, state, _) = playbin.state(gst::ClockTime::ZERO);
+    if heard.seeking || state != gst::State::Playing || heard.hold.state() != gst::State::Playing {
+        return;
+    }
+    let Some(ids) = heard.tracks.due() else {
+        return;
+    };
+    say("[gst_video] switching tracks");
+    playbin.call_async(move |p| {
+        p.send_event(gst::event::SelectStreams::new(
+            ids.iter().map(String::as_str),
+        ));
+    });
+}
+
 fn watch_decoder(element: &gst::Element, say: &Say) {
     let Some(factory) = element.factory() else {
         return;
@@ -371,14 +460,14 @@ fn watch_decoder(element: &gst::Element, say: &Say) {
     }
 }
 
-fn watch_bus(playbin: &gst::Element, plane: u32, heard: Arc<Mutex<Heard>>, say: Say) {
+fn watch_bus(playbin: &gst::Element, plane: u32, shared: Arc<Mutex<Heard>>, say: Say) {
     let Some(bus) = playbin.bus() else { return };
     let player = playbin.downgrade();
     let own_name = playbin.name().to_string();
     bus.set_sync_handler(move |_, msg| {
         crate::name_window(msg, plane);
         let src = msg.src().map(|s| s.name().to_string()).unwrap_or_default();
-        let mut heard = heard.lock().unwrap_or_else(|e| e.into_inner());
+        let mut heard = shared.lock().unwrap_or_else(|e| e.into_inner());
         match msg.view() {
             gst::MessageView::StateChanged(s) if src == own_name => {
                 say(&format!(
@@ -391,17 +480,28 @@ fn watch_bus(playbin: &gst::Element, plane: u32, heard: Arc<Mutex<Heard>>, say: 
                     && let Some(at) = heard.start_at.take()
                     && let Some(playbin) = player.upgrade()
                 {
-                    let say = say.clone();
+                    heard.seeking = true;
+                    let (say, heard) = (say.clone(), shared.clone());
                     playbin.call_async(move |p| {
                         if p.query_duration::<gst::ClockTime>().is_none() {
                             say(&format!("[gst_video] a live stream, {at:.3} s is left out"));
-                            return;
+                        } else {
+                            say(&format!(
+                                "[gst_video] the stream is ready, seeking to {at:.3} s"
+                            ));
+                            heard
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .next_seek
+                                .get_or_insert(at);
                         }
-                        say(&format!(
-                            "[gst_video] the stream is ready, seeking to {at:.3} s"
-                        ));
-                        seek_to(p, at, &say);
+                        seek_next(p, &heard, &say);
                     });
+                }
+                if s.current() == gst::State::Playing
+                    && let Some(playbin) = player.upgrade()
+                {
+                    switch_tracks(&playbin, &mut heard, &say);
                 }
             }
             gst::MessageView::Buffering(b) => {
@@ -433,7 +533,24 @@ fn watch_bus(playbin: &gst::Element, plane: u32, heard: Arc<Mutex<Heard>>, say: 
                     w.debug().unwrap_or_default()
                 ));
             }
+            gst::MessageView::StreamsSelected(s) => {
+                let ids = s
+                    .streams()
+                    .filter_map(|s| s.stream_id().map(|i| i.to_string()))
+                    .collect();
+                heard.tracks.selected(ids);
+                let Some(playbin) = player.upgrade() else {
+                    return gst::BusSyncReply::Drop;
+                };
+                switch_tracks(&playbin, &mut heard, &say);
+                if !heard.seeking && !heard.tracks.switching() && heard.next_seek.is_some() {
+                    heard.seeking = true;
+                    let (say, heard) = (say.clone(), shared.clone());
+                    playbin.call_async(move |p| seek_next(p, &heard, &say));
+                }
+            }
             gst::MessageView::StreamCollection(c) => {
+                heard.tracks.offered(&c.stream_collection());
                 for stream in c.stream_collection().iter() {
                     let caps = stream.caps();
                     let what = caps
@@ -486,9 +603,35 @@ fn watch_bus(playbin: &gst::Element, plane: u32, heard: Arc<Mutex<Heard>>, say: 
     });
 }
 
-fn seek_to(playbin: &gst::Element, seconds: f64, say: &Say) {
+fn seek_next(playbin: &gst::Element, heard: &Mutex<Heard>, say: &Say) {
+    let heard = || heard.lock().unwrap_or_else(|e| e.into_inner());
+    loop {
+        let (to, accurate) = {
+            let mut heard = heard();
+            let Some(to) = heard.next_seek.take() else {
+                heard.seeking = false;
+                switch_tracks(playbin, &mut heard, say);
+                return;
+            };
+            (to, heard.tracks.switched())
+        };
+        seek_to(playbin, to, accurate, say);
+    }
+}
+
+fn seek_to(playbin: &gst::Element, seconds: f64, accurate: bool, say: &Say) {
     let to = gst::ClockTime::from_nseconds((seconds.max(0.0) * 1e9) as u64);
-    let flags = gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT;
+    let stream = !is_file(
+        &playbin
+            .property::<Option<String>>("uri")
+            .unwrap_or_default(),
+    );
+    let flags = gst::SeekFlags::FLUSH
+        | if accurate || stream {
+            gst::SeekFlags::ACCURATE
+        } else {
+            gst::SeekFlags::KEY_UNIT
+        };
     if let Err(e) = playbin.seek_simple(flags, to) {
         say(&format!("[gst_video] seek to {seconds:.1} s failed: {e}"));
     }

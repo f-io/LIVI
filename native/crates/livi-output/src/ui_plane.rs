@@ -10,6 +10,7 @@ use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex};
 
 use livi_output_proto::audio::{FileTags, parse_file_tags};
+use livi_output_proto::tracks::{Pick, TrackKind, Tracks, parse_tracks, pick_body};
 use livi_output_proto::{
     CameraOrder, Framer, UrlStatus, VideoCodec, camera_body, encode_reply, encode_reply_into,
     parse_url_status, plane_body, ui_planes, url_body,
@@ -119,6 +120,8 @@ pub struct UiUrlPlayer {
     sock: UnixStream,
     status: Arc<Mutex<UrlStatus>>,
     tags: Arc<Mutex<Option<FileTags>>>,
+    tracks: Arc<Mutex<Option<Tracks>>>,
+    caption: Arc<Mutex<Option<String>>>,
 }
 
 impl UiUrlPlayer {
@@ -127,6 +130,9 @@ impl UiUrlPlayer {
         let (out, sock, _) = connect(path, id, play)?;
         let status = Arc::new(Mutex::new(UrlStatus::default()));
         let tags = Arc::new(Mutex::new(None));
+        let tracks = Arc::new(Mutex::new(Some(Tracks::default())));
+        let caption = Arc::new(Mutex::new(Some(String::new())));
+        let (listed, spoken) = (tracks.clone(), caption.clone());
         let (mut from_ui, heard, tagged) = (sock.try_clone().ok()?, status.clone(), tags.clone());
         std::thread::Builder::new()
             .name(format!("ui-url-{id:x}"))
@@ -142,6 +148,14 @@ impl UiUrlPlayer {
                                 if let Some(s) = parse_url_status(&m.rest) {
                                     *heard.lock().unwrap_or_else(|e| e.into_inner()) = s;
                                 }
+                            }
+                            ui_planes::TRACKS => {
+                                *listed.lock().unwrap_or_else(|e| e.into_inner()) =
+                                    Some(parse_tracks(&m.rest));
+                            }
+                            ui_planes::CAPTION => {
+                                *spoken.lock().unwrap_or_else(|e| e.into_inner()) =
+                                    Some(String::from_utf8_lossy(&m.rest).into_owned());
                             }
                             ui_planes::TAGS => {
                                 *tagged.lock().unwrap_or_else(|e| e.into_inner()) =
@@ -164,6 +178,8 @@ impl UiUrlPlayer {
             sock,
             status,
             tags,
+            tracks,
+            caption,
         })
     }
 
@@ -185,6 +201,21 @@ impl UrlPlay for UiUrlPlayer {
 
     fn set_muted(&self, muted: bool) {
         self.send(ui_planes::PLAY_MUTE, &[u8::from(muted)]);
+    }
+
+    fn pick_track(&self, kind: TrackKind, pick: Pick) {
+        self.send(ui_planes::PLAY_TRACK, &pick_body(kind, &pick));
+    }
+
+    fn take_tracks(&self) -> Option<Tracks> {
+        self.tracks.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    fn take_caption(&self) -> Option<String> {
+        self.caption
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
     }
 
     fn status(&self) -> UrlStatus {
@@ -344,7 +375,8 @@ mod tests {
         player.set_rate(0.0);
         player.seek(12.5);
         player.set_muted(true);
-        let got: Vec<(u8, Vec<u8>)> = (0..3)
+        player.pick_track(TrackKind::Subtitles, Pick::At(2));
+        let got: Vec<(u8, Vec<u8>)> = (0..4)
             .map(|_| next(&mut ui, &mut framer))
             .map(|m| (m.op, m.rest))
             .collect();
@@ -354,6 +386,10 @@ mod tests {
                 (ui_planes::PLAY_RATE, 0.0f64.to_le_bytes().to_vec()),
                 (ui_planes::PLAY_SEEK, 12.5f64.to_le_bytes().to_vec()),
                 (ui_planes::PLAY_MUTE, vec![1]),
+                (
+                    ui_planes::PLAY_TRACK,
+                    pick_body(TrackKind::Subtitles, &Pick::At(2))
+                ),
             ]
         );
 
@@ -374,8 +410,25 @@ mod tests {
             b"[gst_video] a line from the UI",
         ))
         .unwrap();
+        assert_eq!(player.take_caption().as_deref(), Some(""), "starts blank");
+        assert_eq!(player.take_tracks(), Some(Tracks::default()));
+        let tracks = Tracks {
+            subtitles: vec![Default::default()],
+            ..Tracks::default()
+        };
+        ui.write_all(&encode_reply(
+            ui_planes::TRACKS,
+            9,
+            &livi_output_proto::tracks::tracks_body(&tracks),
+        ))
+        .unwrap();
+        ui.write_all(&encode_reply(ui_planes::CAPTION, 9, "Größe".as_bytes()))
+            .unwrap();
         ui.write_all(&status).unwrap();
         wait_for(&player, |s| *s == playing);
+        assert_eq!(player.take_tracks(), Some(tracks));
+        assert_eq!(player.take_caption().as_deref(), Some("Größe"));
+        assert_eq!(player.take_caption(), None);
 
         drop(ui);
         wait_for(&player, |s| s.failed);

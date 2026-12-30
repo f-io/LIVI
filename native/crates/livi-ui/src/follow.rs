@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use livi_core_proto::state::{Cd, Files, Front, Line, Protocol, State, VideoPlayback};
+use livi_core_proto::state::{Cd, Files, Front, Line, Protocol, State, VideoPlayback, VideoTracks};
 use livi_ui_model::shell::{Look, Tab, look};
 use livi_ui_model::sources::{Source, sources};
 
@@ -43,6 +43,8 @@ pub enum Update {
     ViewArea(livi_core_proto::config::ViewArea),
     Fonts(Vec<String>),
     Video(Option<VideoPlayback>),
+    Tracks(VideoTracks),
+    Caption(String),
     Mirrored(bool),
     Projection(Option<Protocol>),
     Held(bool),
@@ -77,6 +79,8 @@ pub struct Follow {
     view_area: Option<livi_core_proto::config::ViewArea>,
     fonts: Option<Vec<String>>,
     video: Option<Option<VideoPlayback>>,
+    tracks: VideoTracks,
+    caption: String,
     mirrored: Option<bool>,
     projection: Option<Option<Protocol>>,
     held: Option<bool>,
@@ -212,6 +216,14 @@ impl Follow {
                 self.video = Some(next);
                 out.push(Update::Video(next));
             }
+        }
+        if hit("videoTracks") && self.tracks != state.video_tracks {
+            self.tracks.clone_from(&state.video_tracks);
+            out.push(Update::Tracks(state.video_tracks.clone()));
+        }
+        if hit("videoCaption") && self.caption != state.video_caption {
+            self.caption.clone_from(&state.video_caption);
+            out.push(Update::Caption(state.video_caption.clone()));
         }
         if hit("sessions") || hit("config") {
             let next = mask(state, Stream::Main);

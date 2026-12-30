@@ -46,6 +46,14 @@ pub enum OutputEvent {
         plane: u32,
         status: livi_output_proto::UrlStatus,
     },
+    Tracks {
+        plane: u32,
+        tracks: livi_output_proto::tracks::Tracks,
+    },
+    Caption {
+        plane: u32,
+        text: String,
+    },
     Cameras {
         list: Vec<livi_output_proto::CameraSeen>,
     },
@@ -450,6 +458,20 @@ impl Output {
                         .send(OutputEvent::FileTags { stream: id, tags });
                 }
             }
+            REPLY_TRACKS => {
+                let tracks = livi_output_proto::tracks::parse_tracks(rest);
+                let _ = self
+                    .inner
+                    .events
+                    .send(OutputEvent::Tracks { plane: id, tracks });
+            }
+            REPLY_CAPTION => {
+                let text = String::from_utf8_lossy(rest).into_owned();
+                let _ = self
+                    .inner
+                    .events
+                    .send(OutputEvent::Caption { plane: id, text });
+            }
             REPLY_URL_STATUS => {
                 if let Some(status) = livi_output_proto::parse_url_status(rest) {
                     let _ = self
@@ -686,6 +708,16 @@ impl Output {
 
     pub fn seek(&self, plane: u32, seconds: f64) {
         self.send(frame(OP_PLAY_SEEK, plane, &seconds.to_le_bytes()));
+    }
+
+    pub fn pick_track(
+        &self,
+        plane: u32,
+        kind: livi_output_proto::tracks::TrackKind,
+        pick: &livi_output_proto::tracks::Pick,
+    ) {
+        let body = livi_output_proto::tracks::pick_body(kind, pick);
+        self.send(frame(OP_PLAY_TRACK, plane, &body));
     }
 
     pub fn set_play_muted(&self, plane: u32, muted: bool) {

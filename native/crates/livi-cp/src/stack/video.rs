@@ -148,6 +148,13 @@ impl<M: Media> Conn<M> {
             Some("setRate") => self.ctx.media.set_video_rate(self.video_player.rate()),
             Some("seek") => self.ctx.media.seek_video(self.video_player.position()),
             Some("setProperty")
+                if message.get("property").and_then(Value::as_str)
+                    == Some("selectedMediaArray") =>
+            {
+                let (audio, subtitles) = video_playback::tracks_wanted(&message);
+                self.ctx.media.pick_video_tracks(audio, subtitles);
+            }
+            Some("setProperty")
                 if message.get("property").and_then(Value::as_str) == Some("muted") =>
             {
                 if let Some(Value::Bool(muted)) = message.get("value") {

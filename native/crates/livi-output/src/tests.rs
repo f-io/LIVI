@@ -3,6 +3,7 @@
 // Additional terms: see NOTICE
 
 use super::*;
+use livi_output_proto::tracks::pick_body;
 
 const MAIN_PLANE: u32 = 0x7a00_0001;
 const KEYFRAME: u8 = 5;
@@ -57,6 +58,9 @@ struct UrlLog {
     rates: Vec<f64>,
     seeks: Vec<f64>,
     muted: Option<bool>,
+    picks: Vec<(TrackKind, Pick)>,
+    tracks: Option<Tracks>,
+    caption: Option<String>,
     dropped: bool,
 }
 
@@ -85,6 +89,18 @@ impl UrlPlay for FakeUrlPlayer {
 
     fn set_muted(&self, muted: bool) {
         self.0.borrow_mut().muted = Some(muted);
+    }
+
+    fn pick_track(&self, kind: TrackKind, pick: Pick) {
+        self.0.borrow_mut().picks.push((kind, pick));
+    }
+
+    fn take_tracks(&self) -> Option<Tracks> {
+        self.0.borrow_mut().tracks.take()
+    }
+
+    fn take_caption(&self) -> Option<String> {
+        self.0.borrow_mut().caption.take()
     }
 }
 
@@ -1057,6 +1073,40 @@ fn every_url_player_reports_its_status() {
     assert_eq!(
         f.replies(),
         vec![(REPLY_URL_STATUS, VIDEO_PLANE, url_status_body(&status))]
+    );
+}
+
+#[test]
+fn tracks_and_captions_are_told_and_a_pick_reaches_the_player() {
+    let mut f = Fixture::new();
+    f.send(
+        OP_PLAY_URL,
+        VIDEO_PLANE,
+        &livi_output_proto::url_body("http://h/", ""),
+    );
+    let pick = (TrackKind::Audio, Pick::At(1));
+    f.send(OP_PLAY_TRACK, VIDEO_PLANE, &pick_body(pick.0, &pick.1));
+    f.send(OP_PLAY_TRACK, VIDEO_PLANE, b"a");
+    f.send(OP_PLAY_TRACK, MAIN_PLANE, &pick_body(pick.0, &pick.1));
+    assert_eq!(url_log(&f, 0).borrow().picks, [pick]);
+
+    let tracks = Tracks {
+        audio: vec![Default::default()],
+        ..Tracks::default()
+    };
+    url_log(&f, 0).borrow_mut().tracks = Some(tracks.clone());
+    url_log(&f, 0).borrow_mut().caption = Some("Hi".into());
+    f.host.pump_tracks();
+    f.host.pump_tracks();
+    f.send(OP_STOP, VIDEO_PLANE, &[]);
+    assert_eq!(
+        f.replies(),
+        [
+            (REPLY_TRACKS, VIDEO_PLANE, tracks_body(&tracks)),
+            (REPLY_CAPTION, VIDEO_PLANE, b"Hi".to_vec()),
+            (REPLY_TRACKS, VIDEO_PLANE, Vec::new()),
+            (REPLY_CAPTION, VIDEO_PLANE, Vec::new()),
+        ]
     );
 }
 

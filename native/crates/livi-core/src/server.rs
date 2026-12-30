@@ -20,6 +20,8 @@ use tokio::net::unix::OwnedWriteHalf;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Mutex, Notify, broadcast, oneshot, watch};
 
+use livi_output_proto::tracks::{Pick as TrackPick, TrackKind};
+
 use crate::audio::spectrum::Viewer;
 use crate::cd::CdAsk;
 use crate::devices::Shared;
@@ -304,6 +306,13 @@ impl Core {
         s.files.video && s.front.main != Front::Projection
     }
 
+    fn ask_track(&self, ask: crate::video_tracks::TrackAsk) -> Result<(), String> {
+        self.asks
+            .tracks
+            .send(ask)
+            .map_err(|_| "no video".to_string())
+    }
+
     fn ask_files(&self, ask: FilesAsk) -> Result<(), String> {
         self.asks
             .files
@@ -487,6 +496,13 @@ impl Core {
             Action::VideoSeek { position_ms } if self.local_video() => {
                 self.ask_files(FilesAsk::Seek(position_ms))
             }
+            Action::VideoAudioTrack { index } => {
+                self.ask_track((TrackKind::Audio, TrackPick::At(index)))
+            }
+            Action::VideoSubtitles { index } => self.ask_track((
+                TrackKind::Subtitles,
+                index.map_or(TrackPick::Off, TrackPick::At),
+            )),
             Action::VideoClose if self.local_video() => self.ask_files(FilesAsk::Close),
             Action::VideoPlay { playing } => {
                 let _ = self.asks.commands.send(UiCommand::VideoPlay(playing));
@@ -858,6 +874,8 @@ pub(crate) mod tests {
             now_playing: Default::default(),
             audio: None,
             video_playback: None,
+            video_tracks: Default::default(),
+            video_caption: String::new(),
             signals: Default::default(),
             gnss: Default::default(),
             navigation: Default::default(),

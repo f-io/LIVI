@@ -32,6 +32,7 @@ pub const OP_CAMERAS_WATCH: u8 = 27;
 pub const OP_AUDIO_MUTE: u8 = 28;
 pub const OP_AUDIO_EQ: u8 = 29;
 pub const OP_FILE_OPEN: u8 = 30;
+pub const OP_PLAY_TRACK: u8 = 31;
 
 pub const REPLY_PORT: u8 = 1;
 pub const REPLY_CONFIG: u8 = 2;
@@ -45,3 +46,5 @@ pub const REPLY_AUDIO_DELAY: u8 = 9;
 pub const REPLY_CAMERAS: u8 = 10;
 pub const REPLY_AUDIO_INFO: u8 = 11;
 pub const REPLY_FILE_TAGS: u8 = 12;
+pub const REPLY_TRACKS: u8 = 13;
+pub const REPLY_CAPTION: u8 = 14;

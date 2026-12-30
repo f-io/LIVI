@@ -111,6 +111,14 @@ impl Media for FakeMedia {
     fn seek_video(&self, seconds: f64) {
         self.log(format!("seek_video {seconds}"));
     }
+    fn pick_video_tracks(
+        &self,
+        audio: Option<crate::media::VideoTrackWish>,
+        subtitles: Option<crate::media::VideoTrackWish>,
+    ) {
+        let name = |t: Option<crate::media::VideoTrackWish>| t.map_or("-".into(), |t| t.name);
+        self.log(format!("video_tracks {} {}", name(audio), name(subtitles)));
+    }
     fn set_video_muted(&self, muted: bool) {
         self.log(format!("video_muted {muted}"));
     }
@@ -505,6 +513,17 @@ async fn a_queued_video_plays_on_the_host_and_follows_the_phone() {
             ("value", Value::Bool(true)),
         ]),
         dict([kind("setProperty"), muted, ("value", Value::Int(1))]),
+        dict([
+            kind("setProperty"),
+            ("property", Value::String("selectedMediaArray".into())),
+            (
+                "value",
+                Value::Array(vec![dict([
+                    ("MediaSelectionGroupMediaType", Value::String("soun".into())),
+                    ("MediaSelectionOptionsName", Value::String("Deutsch".into())),
+                ])]),
+            ),
+        ]),
         dict([kind("stop")]),
     ] {
         let body = dict([(
@@ -542,6 +561,7 @@ async fn a_queued_video_plays_on_the_host_and_follows_the_phone() {
             "video_rate 0",
             "seek_video 12",
             "video_muted true",
+            "video_tracks Deutsch -",
             "stop_video"
         ]
     );

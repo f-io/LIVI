@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms: see NOTICE
+
+import { Theme } from "theme.slint";
+
+export struct TrackRow {
+    label: string,
+    heading: bool,
+    on: bool,
+}
+
+export global VideoTracks {
+    in property <[TrackRow]> rows;
+    in property <styled-text> caption;
+    in property <bool> captioned;
+    in-out property <bool> open;
+    in-out property <int> row: -1;
+    callback pick(int);
+}
+
+export component VideoCaption inherits Rectangle {
+    in property <length> size;
+
+    if VideoTracks.captioned: Rectangle {
+        width: min(text.preferred-width + 24px, parent.width);
+        height: text.preferred-height;
+        y: parent.height - self.height;
+        border-radius: 6px;
+        background: #000000a6;
+        text := StyledText {
+            x: 12px;
+            width: parent.width - 24px;
+            text: VideoTracks.caption;
+            default-color: #ffffff;
+            default-font-size: root.size;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component TracksMenu inherits Rectangle {
+    in property <length> room;
+
+    property <length> row-h: 44px;
+
+    width: 280px;
+    height: min(root.room, VideoTracks.rows.length * root.row-h + 16px);
+    border-radius: 12px;
+    background: Theme.paper;
+    clip: true;
+
+    property <int> focused-row: VideoTracks.row;
+    changed focused-row => {
+        if (root.focused-row >= 0) {
+            flick.content-y = clamp(flick.content-y, -root.focused-row * root.row-h, flick.height - (root.focused-row + 1) * root.row-h);
+        }
+    }
+
+    TouchArea {}
+    flick := Flickable {
+        y: 8px;
+        height: parent.height - 16px;
+        content-height: VideoTracks.rows.length * root.row-h;
+        for item[i] in VideoTracks.rows: Rectangle {
+            y: i * root.row-h;
+            height: root.row-h;
+            background: !item.heading && (touch.has-hover || touch.pressed) ? Theme.lit : transparent;
+            Rectangle {
+                border-width: VideoTracks.row == i ? 3px : 0;
+                border-color: Theme.primary;
+                border-radius: 8px;
+            }
+            Text {
+                x: 16px;
+                width: parent.width - 60px;
+                height: parent.height;
+                text: item.label;
+                color: item.heading ? Theme.text-secondary : Theme.text;
+                font-size: item.heading ? 13px : 16px;
+                font-weight: item.heading ? 500 : 400;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if item.on: Image {
+                x: parent.width - self.width - 14px;
+                width: 20px;
+                height: 20px;
+                source: @image-url("icons/Check.svg");
+                colorize: Theme.primary;
+            }
+            touch := TouchArea {
+                enabled: !item.heading;
+                clicked => { VideoTracks.pick(i); }
+            }
+        }
+    }
+}

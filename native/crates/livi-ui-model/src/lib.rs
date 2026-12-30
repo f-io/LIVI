@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
+pub mod caption;
 pub mod dashboard;
 pub use livi_i18n as i18n;
 pub mod icons;
@@ -16,6 +17,7 @@ pub mod settings;
 pub mod shell;
 pub mod sources;
 pub mod touch;
+pub mod tracks;
 
 #[cfg(test)]
 mod testing {

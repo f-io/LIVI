@@ -532,6 +532,7 @@ pub struct UiAsks {
     pub line: Option<crate::line::LineAsks>,
     pub cd: Option<crate::cd::CdAsks>,
     pub files: Option<crate::local::FilesAsks>,
+    pub tracks: Option<mpsc::UnboundedReceiver<crate::video_tracks::TrackAsk>>,
     pub router: Arc<crate::media::Router>,
     pub radio_from_phone: mpsc::UnboundedSender<crate::radio::RadioAsk>,
     pub line_from_phone: mpsc::UnboundedSender<crate::line::LineAsk>,
@@ -559,6 +560,7 @@ pub struct UiSenders {
     pub line: mpsc::UnboundedSender<crate::line::LineAsk>,
     pub cd: mpsc::UnboundedSender<crate::cd::CdAsk>,
     pub files: mpsc::UnboundedSender<crate::local::FilesAsk>,
+    pub tracks: mpsc::UnboundedSender<crate::video_tracks::TrackAsk>,
     pub router: Arc<crate::media::Router>,
     pub ap_ready: watch::Sender<bool>,
     pub ui_keys: broadcast::Sender<String>,
@@ -586,6 +588,7 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
     let (line_tx, line_rx) = mpsc::unbounded_channel();
     let (cd_tx, cd_rx) = mpsc::unbounded_channel();
     let (files_tx, files_rx) = mpsc::unbounded_channel();
+    let (tracks_tx, tracks_rx) = mpsc::unbounded_channel();
     let router = Arc::new(crate::media::Router::default());
     let (ap_ready_tx, ap_ready_rx) = watch::channel(true);
     let ui_keys = broadcast::channel(8).0;
@@ -607,6 +610,7 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
             line: line_tx.clone(),
             cd: cd_tx.clone(),
             files: files_tx.clone(),
+            tracks: tracks_tx,
             router: router.clone(),
             ap_ready: ap_ready_tx,
             ui_keys: ui_keys.clone(),
@@ -624,6 +628,7 @@ pub fn ui_channels(wants: PerScreen<Front>) -> (UiSenders, UiAsks, DongleAsks, U
             line: Some(line_rx),
             cd: Some(cd_rx),
             files: Some(files_rx),
+            tracks: Some(tracks_rx),
             router,
             radio_from_phone: radio_tx,
             line_from_phone: line_tx,

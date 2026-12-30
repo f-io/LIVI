@@ -306,6 +306,17 @@ impl<O: Outside> Host<O> {
         }
     }
 
+    pub fn pump_tracks(&self) {
+        for (id, p) in &self.url_players {
+            if let Some(tracks) = p.take_tracks() {
+                self.wire.reply(REPLY_TRACKS, *id, &tracks_body(&tracks));
+            }
+            if let Some(caption) = p.take_caption() {
+                self.wire.reply(REPLY_CAPTION, *id, caption.as_bytes());
+            }
+        }
+    }
+
     pub(super) fn open_file(&mut self, id: u32, rest: &[u8]) {
         let Some((from, uri)) = audio::parse_file_body(rest) else {
             eprintln!("livi: file 0x{id:x} open is malformed");

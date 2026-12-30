@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use livi_audio::stream::{AudioSink, Codec as AudioCodec};
 use livi_audio::uplink::UplinkCodec;
 pub use livi_output_proto::UrlStatus;
+use livi_output_proto::tracks::{Pick, TrackKind, Tracks, parse_pick, tracks_body};
 use livi_output_proto::{
     CLUSTER_PLANE_MAX, CLUSTER_PLANE_MIN, CLUSTER_RECV_ID, Framer, TooLarge, cameras_body,
     feed as feedproto, feeder_of, parse_camera_body, parse_plane_body, parse_url_body,
@@ -98,6 +99,9 @@ pub trait UrlPlay: 'static {
     fn set_rate(&self, rate: f64);
     fn seek(&self, seconds: f64);
     fn set_muted(&self, muted: bool);
+    fn pick_track(&self, kind: TrackKind, pick: Pick);
+    fn take_tracks(&self) -> Option<Tracks>;
+    fn take_caption(&self) -> Option<String>;
     fn status(&self) -> UrlStatus;
     fn take_tags(&self) -> Option<livi_output_proto::audio::FileTags>;
 }
@@ -463,6 +467,9 @@ impl<O: Outside> Host<O> {
                 self.planes.borrow_mut().remove(&id);
                 self.cameras.remove(&id);
                 if self.url_players.remove(&id).is_some() {
+                    self.wire
+                        .reply(REPLY_TRACKS, id, &tracks_body(&Tracks::default()));
+                    self.wire.reply(REPLY_CAPTION, id, &[]);
                     eprintln!(
                         "{}",
                         livi_video_player::stamped("[gst_video] player dropped with all it held")
@@ -481,6 +488,12 @@ impl<O: Outside> Host<O> {
             OP_PLAY_SEEK => {
                 if let (Some(p), Some(seconds)) = (self.url_players.get(&id), f64_le(rest)) {
                     p.seek(seconds);
+                }
+            }
+            OP_PLAY_TRACK => {
+                if let (Some(p), Some((kind, pick))) = (self.url_players.get(&id), parse_pick(rest))
+                {
+                    p.pick_track(kind, pick);
                 }
             }
             OP_PLAY_MUTE => {

@@ -21,6 +21,10 @@ pub struct State {
     pub audio: Option<AudioStream>,
     #[serde(default)]
     pub video_playback: Option<VideoPlayback>,
+    #[serde(default)]
+    pub video_tracks: VideoTracks,
+    #[serde(default)]
+    pub video_caption: String,
     pub navigation: Navigation,
     pub system: System,
     pub devices: Vec<DeviceView>,
@@ -79,6 +83,8 @@ impl State {
             "nowPlaying" => self.now_playing = read(value)?,
             "audio" => self.audio = read(value)?,
             "videoPlayback" => self.video_playback = read(value)?,
+            "videoTracks" => self.video_tracks = read(value)?,
+            "videoCaption" => self.video_caption = read(value)?,
             "navigation" => self.navigation = read(value)?,
             "system" => self.system = read(value)?,
             "devices" => self.devices = read(value)?,
@@ -813,6 +819,22 @@ pub struct VideoPlayback {
     pub playing: bool,
     pub position_ms: f64,
     pub duration_ms: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoTracks {
+    pub audio: Vec<VideoTrack>,
+    pub subtitles: Vec<VideoTrack>,
+    pub audio_on: Option<usize>,
+    pub subtitles_on: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoTrack {
+    pub name: String,
+    pub language: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

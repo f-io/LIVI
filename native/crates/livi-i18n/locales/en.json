@@ -521,6 +521,12 @@
     "noArtwork": "No Artwork",
     "noFiles": "No music here"
   },
+  "video": {
+    "audio": "Audio",
+    "subtitles": "Subtitles",
+    "off": "Off",
+    "track": "Track {{n}}"
+  },
   "camera": {
     "noCamera": "No camera found"
   },

@@ -173,7 +173,9 @@ macro_rules! sections {
             signals "signals",
             system "system",
             update "update",
-            video_playback "videoPlayback"
+            video_caption "videoCaption",
+            video_playback "videoPlayback",
+            video_tracks "videoTracks"
         )
     };
 }
@@ -229,6 +231,8 @@ mod tests {
             now_playing: Default::default(),
             audio: None,
             video_playback: None,
+            video_tracks: Default::default(),
+            video_caption: String::new(),
             signals: Default::default(),
             gnss: Default::default(),
             navigation: Default::default(),

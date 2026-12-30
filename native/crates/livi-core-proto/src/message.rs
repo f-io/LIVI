@@ -88,6 +88,12 @@ pub enum Action {
         position_ms: u32,
     },
     VideoClose,
+    VideoAudioTrack {
+        index: usize,
+    },
+    VideoSubtitles {
+        index: Option<usize>,
+    },
     SelectDevice {
         id: String,
     },
