@@ -25,7 +25,7 @@ use crate::audio::spectrum;
 use crate::cd::CdAsk;
 use crate::devices::{Devices, Shared};
 use crate::files::paths::Paths;
-use crate::helper::{self, Helper, HelperSupervisor, Spec};
+use crate::helper::{self, HelperSupervisor, Spec};
 use crate::hub::Hub;
 use crate::local::FilesAsk;
 use crate::media::{Activity, Router};
@@ -52,9 +52,39 @@ pub struct Services {
     ui: Option<UiSupervisor>,
 }
 
-struct Watched {
+pub struct Watched {
     stop: oneshot::Sender<()>,
     task: tokio::task::JoinHandle<()>,
+}
+
+impl Watched {
+    pub async fn stop(self) {
+        let _ = self.stop.send(());
+        let _ = self.task.await;
+    }
+}
+
+fn compositor_ctrl(paths: &Paths) -> PathBuf {
+    paths.runtime.join("compositor.ctrl")
+}
+
+pub fn start_compositor(
+    res: &Resources,
+    paths: &Paths,
+    user_data: &Path,
+    cfg: &Config,
+    quit: Arc<Notify>,
+) -> Option<Watched> {
+    let bin = res
+        .compositor
+        .as_deref()
+        .filter(|_| cfg!(target_os = "linux"))?;
+    let log = user_data.join("log/compositor.log");
+    let started = compositor::start(bin, cfg, &compositor_ctrl(paths), &log);
+    if started.is_none() {
+        println!("[core] running without the compositor");
+    }
+    started.map(|child| watch_compositor(child, quit))
 }
 
 fn watch_compositor(mut child: Child, quit: Arc<Notify>) -> Watched {
@@ -142,6 +172,7 @@ impl Services {
     #[allow(clippy::too_many_arguments)]
     pub fn start(
         res: Resources,
+        compositor: Option<Watched>,
         paths: &Paths,
         user_data: &Path,
         hub: Arc<Hub>,
@@ -162,7 +193,7 @@ impl Services {
             || crate::system::hwaddr::accessory_id(&cfg.wifi_interface),
         );
         #[cfg(target_os = "linux")]
-        if matches!(res.helper, Some(Helper::Process(_))) {
+        if matches!(res.helper, Some(helper::Helper::Process(_))) {
             livi_netstack::client::at(paths.helper.netstack.clone());
         }
         let airplay = carplay_listener();
@@ -196,10 +227,6 @@ impl Services {
         let env_identity = identity.clone();
         let env_accessory = accessory.clone();
         let helper = res.helper.clone().map(|helper| {
-            let helper = match helper {
-                Helper::Process(bin) => Helper::Process(helper::resolve_bin(&bin, user_data)),
-                other => other,
-            };
             HelperSupervisor::start(Spec {
                 helper,
                 ready: Some(Box::pin(async move {
@@ -236,21 +263,13 @@ impl Services {
             println!("[core] running without the helper");
         }
 
-        let ctrl_path = paths.runtime.join("compositor.ctrl");
-        let compositor = match &res.compositor {
-            Some(bin) if cfg!(target_os = "linux") => {
-                let started =
-                    compositor::start(bin, &cfg, &ctrl_path, &user_data.join("log/compositor.log"));
-                if started.is_none() {
-                    println!("[core] running without the compositor");
-                }
-                let profiles = started.is_some() && crate::color_profile::SUPPORTED;
-                hub.update(|s| s.system.color_profiles = profiles);
-                started
-            }
-            _ => None,
+        let ctrl_path = compositor_ctrl(paths);
+        let ctrl = if compositor.is_some() {
+            hub.update(|s| s.system.color_profiles = crate::color_profile::SUPPORTED);
+            CompositorControl::connect_starting(ctrl_path)
+        } else {
+            CompositorControl::connect(ctrl_path)
         };
-        let ctrl = CompositorControl::connect(ctrl_path);
         tokio::spawn(follow_displays(ctrl.displays(), hub.clone()));
         tokio::spawn(follow_blurs(ctrl.blurs(), hub.clone()));
         if let Some(blur) = asks.blur.take() {
@@ -292,11 +311,10 @@ impl Services {
         let ui = res
             .ui
             .clone()
-            .map(|cmd| UiSupervisor::start(cmd, paths.socket(), display, quit.clone()));
+            .map(|cmd| UiSupervisor::start(cmd, paths.socket(), display, quit));
         if ui.is_none() {
             println!("[core] running without a UI");
         }
-        let compositor = compositor.map(|child| watch_compositor(child, quit));
         tokio::spawn(spectrum::follow(
             gst.clone(),
             asks.spectrum.clone(),
@@ -452,8 +470,7 @@ impl Services {
             ui.stop().await;
         }
         if let Some(compositor) = self.compositor.take() {
-            let _ = compositor.stop.send(());
-            let _ = compositor.task.await;
+            compositor.stop().await;
         }
         if let Some(helper) = self.helper.take() {
             helper.stop().await;
@@ -1440,7 +1457,7 @@ mod tests {
     #[test]
     fn the_host_lands_on_the_compositor_display() {
         let res = Resources {
-            helper: Some(Helper::Process(PathBuf::from("/h"))),
+            helper: Some(helper::Helper::Process(PathBuf::from("/h"))),
             output: Some(OutputBackend::Process(PathBuf::from("/g"))),
             compositor: Some(PathBuf::from("/c")),
             gstreamer: None,

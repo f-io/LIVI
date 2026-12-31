@@ -111,7 +111,7 @@ async fn goodbye(core: &Core) {
 
 pub async fn run(
     instance: Instance,
-    res: Resources,
+    mut res: Resources,
     stop: impl Future<Output = ()>,
 ) -> Result<Exit, String> {
     // SAFETY: geteuid has no preconditions.
@@ -192,6 +192,8 @@ pub async fn run(
     let listener = UnixListener::bind(&socket)
         .map_err(|e| format!("cannot listen on {}: {e}", socket.display()))?;
     println!("[core] listening on {}", socket.display());
+    let compositor =
+        services::start_compositor(&res, paths, &user_data, &core.hub.config(), quit.clone());
 
     tokio::spawn(dongle::run(core.hub.clone(), dongle_asks));
     tokio::spawn(core.clone().save_on_apply());
@@ -262,20 +264,30 @@ pub async fn run(
         ));
     }
     system::host_setup::prepare();
+    if let Some(Helper::Process(bin)) = &mut res.helper {
+        *bin = helper::resolve_bin(bin, &user_data);
+    }
     let privileged = res
         .helper_bin()
         .zip(res.templates.clone())
         .map(|(helper, templates)| system::privileged::Privileged {
             templates,
-            helper: helper::resolve_bin(helper, &user_data),
+            helper: helper.to_path_buf(),
             user_data: user_data.clone(),
         });
     if let Some(privileged) = privileged {
-        if system::udev_rule::ensure(&privileged).await {
-            return Ok(Exit::Restart(None));
-        }
-        if system::kiosk_unit::ensure(&privileged).await {
-            return Ok(Exit::Quit);
+        let leave = if system::udev_rule::ensure(&privileged).await {
+            Some(Exit::Restart(None))
+        } else if system::kiosk_unit::ensure(&privileged).await {
+            Some(Exit::Quit)
+        } else {
+            None
+        };
+        if let Some(exit) = leave {
+            if let Some(compositor) = compositor {
+                compositor.stop().await;
+            }
+            return Ok(exit);
         }
         tokio::spawn(system::gvfs_guard::start(privileged.clone()));
         if cfg!(target_os = "linux") && system::wifi_ap::wanted(&core.hub.config()) {
@@ -304,6 +316,7 @@ pub async fn run(
     });
     let services = Services::start(
         res,
+        compositor,
         paths,
         &user_data,
         core.hub.clone(),

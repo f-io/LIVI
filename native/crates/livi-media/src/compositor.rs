@@ -19,6 +19,7 @@ use tokio::sync::{broadcast, mpsc, watch};
 
 const TITLEBAR_H: u32 = 32;
 const RECONNECT_EVERY: Duration = Duration::from_millis(500);
+const STARTING_EVERY: Duration = Duration::from_millis(20);
 const TOUCH_BACKLOG: usize = 64;
 
 pub fn env(cfg: &Config, ctrl: &Path) -> Vec<(String, String)> {
@@ -272,6 +273,14 @@ pub struct CompositorControl {
 
 impl CompositorControl {
     pub fn connect(path: PathBuf) -> Self {
+        Self::connect_every(path, RECONNECT_EVERY)
+    }
+
+    pub fn connect_starting(path: PathBuf) -> Self {
+        Self::connect_every(path, STARTING_EVERY)
+    }
+
+    fn connect_every(path: PathBuf, every: Duration) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         let (panels_tx, panels) = watch::channel(HashMap::new());
         let (ui_tx, ui) = watch::channel(None);
@@ -291,7 +300,7 @@ impl CompositorControl {
                 fullscreen.clone(),
                 volume_keys.clone(),
             )
-            .run(rx),
+            .run(rx, every),
         );
         Self {
             tx,
@@ -520,9 +529,10 @@ impl Actor {
         }
     }
 
-    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Cmd>) {
+    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Cmd>, every: Duration) {
         let (lines_tx, mut lines) = mpsc::unbounded_channel::<Option<String>>();
-        let mut retry = tokio::time::interval(RECONNECT_EVERY);
+        let mut retry = tokio::time::interval(every);
+        retry.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 cmd = rx.recv() => match cmd {
