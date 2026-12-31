@@ -247,8 +247,7 @@ impl Raon {
     }
 
     fn read(&mut self, len: usize) -> Result<Vec<u8>, Error> {
-        let buf = self.inp.allocate(len.div_ceil(PACKET) * PACKET);
-        self.inp.submit(buf);
+        self.inp.submit(Buffer::new(len.div_ceil(PACKET) * PACKET));
         finish(&mut self.inp).map(|b| b.to_vec())
     }
 

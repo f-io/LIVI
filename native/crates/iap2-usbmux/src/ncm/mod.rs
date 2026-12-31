@@ -344,8 +344,7 @@ fn spawn_from_phone(
 ) -> JoinHandle<()> {
     std::thread::spawn(move || {
         while ep_in.pending() < READS_IN_FLIGHT {
-            let buf = ep_in.allocate(USB_READ_BUF);
-            ep_in.submit(buf);
+            ep_in.submit(Buffer::new(USB_READ_BUF));
         }
         while run.load(Ordering::SeqCst) {
             let Some(mut completion) = ep_in.wait_next_complete(POLL) else {

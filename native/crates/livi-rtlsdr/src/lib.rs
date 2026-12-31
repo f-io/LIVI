@@ -232,8 +232,7 @@ impl RtlSdr {
         self.regs.write_reg(BLOCK_USB, USB_EPA_CTL, 0x0000, 2)?;
         let mut ep = self.iface.endpoint::<Bulk, In>(BULK_IN)?;
         for _ in 0..buffers {
-            let buf = ep.allocate(len);
-            ep.submit(buf);
+            ep.submit(Buffer::new(len));
         }
         Ok(IqStream { ep, held: None })
     }

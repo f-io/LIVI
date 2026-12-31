@@ -73,8 +73,8 @@ impl BulkDevice {
         let mut out = Vec::with_capacity(len);
         while out.len() < len {
             let want = (len - out.len()).min(CHUNK);
-            let buf = self.ep_in.allocate(want.div_ceil(PACKET) * PACKET);
-            self.ep_in.submit(buf);
+            self.ep_in
+                .submit(Buffer::new(want.div_ceil(PACKET) * PACKET));
             let done = self
                 .ep_in
                 .wait_next_complete(BULK_TIMEOUT)

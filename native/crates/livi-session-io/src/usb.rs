@@ -153,8 +153,7 @@ impl UsbStream {
 
 async fn pump_in(mut ep: Endpoint<Bulk, In>, tx: mpsc::Sender<Vec<u8>>, _iface: Interface) {
     for _ in 0..READS_IN_FLIGHT {
-        let buf = ep.allocate(READ_LEN);
-        ep.submit(buf);
+        ep.submit(Buffer::new(READ_LEN));
     }
     loop {
         let done = tokio::select! {
@@ -183,8 +182,7 @@ async fn pump_in(mut ep: Endpoint<Bulk, In>, tx: mpsc::Sender<Vec<u8>>, _iface: 
                 break;
             }
         }
-        let buf = ep.allocate(READ_LEN);
-        ep.submit(buf);
+        ep.submit(Buffer::new(READ_LEN));
     }
 }
 
