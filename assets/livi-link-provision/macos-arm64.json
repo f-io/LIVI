@@ -1,7 +1,7 @@
 {
-  "version": "11.1.0",
-  "build": "d23238a",
+  "version": "11.2.0",
+  "build": "516ddfb",
   "file": "livi-link-provision-macos-arm64",
-  "size": 63763008,
-  "sha256": "2f8288eae7caa41b3e9e7731ce93b2c36d32d8a46a15bab832ccf295a20ce881"
+  "size": 60332960,
+  "sha256": "57bd87ec08552a5cf068d885db6982d4ff6d58e52411c4baf0e3a4644391f590"
 }
