@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::state::MfiChip;
+use crate::state::{MfiChip, MfiMiss};
 
 const HELPER_DIR: &str = "/tmp";
 pub const USER_DATA: &str = "LIVI_USER_DATA";
@@ -97,14 +97,14 @@ impl HelperSockets {
     }
 }
 
-pub fn write_mfi_chip(path: &Path, chip: Option<&MfiChip>) {
-    if let Err(e) = std::fs::write(path, serde_json::to_vec(&chip).unwrap_or_default()) {
+pub fn write_mfi_chip(path: &Path, probe: &Result<MfiChip, MfiMiss>) {
+    if let Err(e) = std::fs::write(path, serde_json::to_vec(probe).unwrap_or_default()) {
         eprintln!("[helper] {}: {e}", path.display());
     }
 }
 
-/// `None` while no helper has probed I2C, `Some(None)` when it found no chip.
-pub fn read_mfi_chip(path: &Path) -> Option<Option<MfiChip>> {
+/// `None` while no helper has probed I2C, `Some(Err)` when it found no chip.
+pub fn read_mfi_chip(path: &Path) -> Option<Result<MfiChip, MfiMiss>> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 

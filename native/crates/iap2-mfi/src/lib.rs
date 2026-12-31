@@ -23,12 +23,29 @@ pub const AUTH_DONE: u8 = 0x10;
 
 pub const DEV_ADDR_CANDIDATES: [u16; 2] = [0x10, 0x11];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Miss {
+    Empty,
+    Busy,
+    Denied,
+}
+
+impl core::fmt::Display for Miss {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Miss::Empty => "no chip",
+            Miss::Busy => "address in use",
+            Miss::Denied => "permission denied",
+        })
+    }
+}
+
 #[derive(Debug)]
 pub enum MfiError {
     Timeout(String),
     ChallengeSize(usize),
     AuthFailed { error_code: Option<u8> },
-    NoChip { probed: Vec<u16> },
+    NoChip { missed: Vec<(u32, Miss)> },
     Io(String),
     File(String),
 }
@@ -46,9 +63,13 @@ impl core::fmt::Display for MfiError {
             MfiError::AuthFailed { error_code: None } => {
                 write!(f, "auth failed (error unreadable)")
             }
-            MfiError::NoChip { probed } => {
-                let addrs: Vec<String> = probed.iter().map(|a| format!("0x{a:02X}")).collect();
-                write!(f, "no coprocessor answered at {}", addrs.join("/"))
+            MfiError::NoChip { missed } if missed.is_empty() => write!(f, "no I2C bus"),
+            MfiError::NoChip { missed } => {
+                let buses: Vec<String> = missed
+                    .iter()
+                    .map(|(bus, miss)| format!("i2c-{bus} {miss}"))
+                    .collect();
+                write!(f, "{}", buses.join(", "))
             }
             MfiError::Io(e) => write!(f, "i2c io: {e}"),
             MfiError::File(e) => write!(f, "mfi files: {e}"),
@@ -57,6 +78,19 @@ impl core::fmt::Display for MfiError {
 }
 
 impl std::error::Error for MfiError {}
+
+impl MfiError {
+    pub fn miss(&self) -> Miss {
+        match self {
+            MfiError::NoChip { missed } => missed
+                .iter()
+                .map(|(_, miss)| *miss)
+                .max()
+                .unwrap_or(Miss::Empty),
+            _ => Miss::Empty,
+        }
+    }
+}
 
 pub trait AuthCoprocessor {
     fn protocol_major(&mut self) -> Result<u8, MfiError>;
@@ -94,6 +128,8 @@ pub const PROBE_TIMEOUT: Duration = Duration::from_millis(200);
 pub const AUTH_POLL: Duration = Duration::from_millis(10);
 pub const AUTH_TIMEOUT: Duration = Duration::from_secs(3);
 
+#[cfg(target_os = "android")]
+mod android;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -111,12 +147,26 @@ pub use file::FileCoprocessor;
 
 #[cfg(test)]
 mod tests {
-    use super::der_fits;
+    use super::*;
 
     #[test]
     fn a_certificate_header_fits_its_length() {
         let cert = include_bytes!("testdata/certificate.p7b");
         assert!(der_fits(&cert[..4], cert.len()));
+    }
+
+    #[test]
+    fn a_denied_bus_outranks_the_others() {
+        let missed = vec![(1, Miss::Denied), (2, Miss::Busy), (4, Miss::Empty)];
+        let e = MfiError::NoChip { missed };
+        assert_eq!(e.miss(), Miss::Denied);
+        assert_eq!(
+            e.to_string(),
+            "i2c-1 permission denied, i2c-2 address in use, i2c-4 no chip"
+        );
+        let none = MfiError::NoChip { missed: Vec::new() };
+        assert_eq!(none.miss(), Miss::Empty);
+        assert_eq!(none.to_string(), "no I2C bus");
     }
 
     #[test]

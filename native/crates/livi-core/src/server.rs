@@ -167,8 +167,8 @@ impl Core {
         let files = crate::mfi::digest(&self.mfi_dir);
         self.hub.update(|s| {
             s.mfi = livi_core_proto::state::Mfi {
-                probed: s.mfi.probed,
                 chip: s.mfi.chip.take(),
+                miss: s.mfi.miss,
                 ..view
             }
         });

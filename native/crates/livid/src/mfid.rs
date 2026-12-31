@@ -15,7 +15,7 @@ pub fn run() -> i32 {
     let mut chip = match I2cCoprocessor::open(-1) {
         Ok(chip) => chip,
         Err(e) => {
-            eprintln!("[mfid] no MFi chip on any I2C bus: {e}");
+            eprintln!("[mfid] no MFi chip found: {e}");
             let _ = fs::remove_file(STATE);
             return 1;
         }

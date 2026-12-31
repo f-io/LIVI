@@ -83,6 +83,8 @@
     "mfiFiles2": "文件，2.0（RSA）",
     "mfiChip": "协处理器",
     "mfiNoChip": "未找到协处理器",
+    "mfiDenied": "无法访问 I²C",
+    "mfiBusy": "I²C 地址被占用",
     "gps": "GPS",
     "autoSwitchOnReverse": "倒车时自动显示",
     "dashboard": "仪表盘",

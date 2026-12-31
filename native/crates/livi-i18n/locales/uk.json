@@ -83,6 +83,8 @@
     "mfiFiles2": "Файли, 2.0 (RSA)",
     "mfiChip": "Співпроцесор",
     "mfiNoChip": "Співпроцесор не знайдено",
+    "mfiDenied": "Немає доступу до I²C",
+    "mfiBusy": "Адреса I²C зайнята",
     "gps": "GPS",
     "autoSwitchOnReverse": "Автоматично на задній передачі",
     "dashboard": "Дашборд",

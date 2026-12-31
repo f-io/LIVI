@@ -6,7 +6,7 @@ use livi_base::proc;
 #[cfg(target_os = "linux")]
 use livi_base::proc::read_trim;
 use livi_core_proto::config::Config;
-use livi_core_proto::state::Mfi;
+use livi_core_proto::state::{Mfi, MfiMiss};
 use livi_link_host::{ap, link::CHOICE};
 use serde_json::{Value, json};
 
@@ -48,6 +48,7 @@ fn cp(mfi: &Mfi) -> String {
             chip.generation.map_or("?".into(), |g| g.to_string()),
             chip.bus
         ),
+        None if mfi.miss == Some(MfiMiss::Denied) => "no access to I2C".into(),
         None => "not found".into(),
     }
 }
@@ -198,6 +199,8 @@ mod tests {
     fn the_files_sign_before_the_chip() {
         let mut mfi = Mfi::default();
         assert_eq!(cp(&mfi), "not found");
+        mfi.miss = Some(MfiMiss::Denied);
+        assert_eq!(cp(&mfi), "no access to I2C");
         mfi.chip = Some(MfiChip {
             bus: 1,
             address: 16,

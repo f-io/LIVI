@@ -83,6 +83,8 @@
     "mfiFiles2": "Dateien, 2.0 (RSA)",
     "mfiChip": "Coprozessor",
     "mfiNoChip": "Kein Coprozessor gefunden",
+    "mfiDenied": "Kein Zugriff auf I²C",
+    "mfiBusy": "I²C-Adresse belegt",
     "gps": "GPS",
     "autoSwitchOnReverse": "Automatisch bei Rückwärtsgang",
     "dashboard": "Dashboard",

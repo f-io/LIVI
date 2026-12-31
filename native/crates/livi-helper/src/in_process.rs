@@ -121,7 +121,7 @@ fn chip(start: &HelperStart, host: &Host) -> Option<Box<dyn AuthCoprocessor + Se
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         use livi_core_proto::helper::write_mfi_chip;
-        use livi_core_proto::state::MfiChip;
+        use livi_core_proto::state::{MfiChip, MfiMiss};
         let gpio = start.settings.mfi_power_gpio;
         println!("[helper] looking for an MFi chip on I2C, power gpio={gpio}");
         match iap2_mfi::I2cCoprocessor::open(gpio) {
@@ -135,12 +135,17 @@ fn chip(start: &HelperStart, host: &Host) -> Option<Box<dyn AuthCoprocessor + Se
                     "[helper] MFi on i2c-{} addr=0x{:02X}",
                     found.bus, found.address
                 );
-                write_mfi_chip(&host.sockets.mfi_chip, Some(&found));
+                write_mfi_chip(&host.sockets.mfi_chip, &Ok(found));
                 return Some(Box::new(chip));
             }
             Err(e) => {
-                println!("[helper] no MFi chip on any I2C bus: {e}");
-                write_mfi_chip(&host.sockets.mfi_chip, None);
+                println!("[helper] no MFi chip found: {e}");
+                let miss = match e.miss() {
+                    iap2_mfi::Miss::Empty => MfiMiss::Empty,
+                    iap2_mfi::Miss::Busy => MfiMiss::Busy,
+                    iap2_mfi::Miss::Denied => MfiMiss::Denied,
+                };
+                write_mfi_chip(&host.sockets.mfi_chip, &Err(miss));
             }
         }
     }

@@ -104,10 +104,10 @@ impl Projection {
             CpEvent::HelperConnected => {
                 let targets = self.targets();
                 self.devices.page(targets, true);
-                let chip = livi_core_proto::helper::read_mfi_chip(&self.mfi_chip);
+                let probe = livi_core_proto::helper::read_mfi_chip(&self.mfi_chip);
                 self.hub.update(|s| {
-                    s.mfi.probed = chip.is_some();
-                    s.mfi.chip = chip.flatten();
+                    s.mfi.miss = probe.as_ref().and_then(|p| p.as_ref().err().copied());
+                    s.mfi.chip = probe.and_then(Result::ok);
                 });
             }
             CpEvent::HostUiRequested { id } => {

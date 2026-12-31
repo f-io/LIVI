@@ -75,10 +75,12 @@ fn signing(state: &Value, t: &Strings) -> String {
                 .map_or(String::new(), |g| format!(" {g}.0"));
             format!("{name}{generation}, i2c-{bus} @0x{address:02X}")
         }
-        _ if mfi["probed"].as_bool() == Some(true) => {
-            t.t("settings.mfiNoChip", "No coprocessor found")
-        }
-        _ => name,
+        _ => match mfi["miss"].as_str() {
+            Some("denied") => t.t("settings.mfiDenied", "No access to I²C"),
+            Some("busy") => t.t("settings.mfiBusy", "I²C address in use"),
+            Some(_) => t.t("settings.mfiNoChip", "No coprocessor found"),
+            None => name,
+        },
     }
 }
 
@@ -137,9 +139,15 @@ mod tests {
     #[test]
     fn a_found_chip_names_its_generation_and_bus() {
         let t = Strings::default();
-        let found = json!({ "mfi": { "probed": true, "chip": { "bus": 4, "address": 16, "generation": 3 } } });
+        let found = json!({ "mfi": { "chip": { "bus": 4, "address": 16, "generation": 3 } } });
         assert_eq!(rows(&found, &t)[2].value, "Coprocessor 3.0, i2c-4 @0x10");
-        let none = json!({ "mfi": { "probed": true, "chip": null } });
-        assert_eq!(rows(&none, &t)[2].value, "No coprocessor found");
+        let value = |miss: &str| {
+            rows(&json!({ "mfi": { "miss": miss } }), &t)[2]
+                .value
+                .clone()
+        };
+        assert_eq!(value("empty"), "No coprocessor found");
+        assert_eq!(value("busy"), "I²C address in use");
+        assert_eq!(value("denied"), "No access to I²C");
     }
 }

@@ -3,14 +3,18 @@
 // Additional terms: see NOTICE
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
+use std::ops::Range;
 use std::os::fd::AsRawFd;
+use std::path::Path;
 use std::thread::sleep;
 use std::time::Instant;
 
 use crate::*;
 
 const I2C_SLAVE: libc::c_ulong = 0x0703;
+const UNLISTED_BUSES: Range<u32> = 0..32;
+const PROBE_ROUNDS: u32 = 2;
 
 const GPIO_CHIP: &str = "/dev/gpiochip0";
 const GPIO_V2_LINE_FLAG_OUTPUT: u64 = 1 << 3;
@@ -116,9 +120,7 @@ impl I2cCoprocessor {
             Ok(gpio) => Some(PowerLine::on(gpio)?),
             Err(_) => None,
         };
-        let mut chip = Self::scan().ok_or(MfiError::NoChip {
-            probed: DEV_ADDR_CANDIDATES.to_vec(),
-        })?;
+        let mut chip = Self::scan()?;
         chip._power = power;
         chip.protocol_major = chip.read_reg(REG_PROTOCOL_MAJOR, 1).ok().map(|v| v[0]);
         Ok(chip)
@@ -132,49 +134,82 @@ impl I2cCoprocessor {
         self.bus
     }
 
-    fn scan() -> Option<Self> {
-        let mut buses: Vec<u32> = fs::read_dir("/dev")
-            .ok()?
-            .filter_map(|e| {
-                e.ok()?
-                    .file_name()
-                    .to_str()?
-                    .strip_prefix("i2c-")?
-                    .parse()
-                    .ok()
-            })
-            .collect();
-        buses.sort_unstable();
-        buses.into_iter().find_map(|bus| {
-            let mut file = fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(format!("/dev/i2c-{bus}"))
-                .ok()?;
-            let mut skip = Vec::new();
-            while let Some(addr) = Self::probe(&file, &skip) {
-                let mut chip = Self {
-                    file,
-                    bus,
-                    addr,
-                    protocol_major: None,
-                    _power: None,
-                };
-                if set_slave(&chip.file, addr).is_ok() && chip.holds_certificate() {
-                    return Some(chip);
+    fn scan() -> Result<Self, MfiError> {
+        let mut missed = Vec::new();
+        for bus in buses(Path::new("/dev")) {
+            let miss = match open_bus(bus) {
+                Ok(file) => match Self::search(file, bus) {
+                    Ok(chip) => return Ok(chip),
+                    Err(miss) => miss,
+                },
+                Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                Err(e) if e.kind() == ErrorKind::PermissionDenied => Miss::Denied,
+                Err(e) => {
+                    println!("[mfi] {} does not open: {e}", node(bus));
+                    Miss::Empty
                 }
-                println!("[mfi] i2c-{bus} addr=0x{addr:02X} answers but holds no certificate");
-                file = chip.file;
-                skip.push(addr);
+            };
+            missed.push((bus, miss));
+        }
+        #[cfg(target_os = "android")]
+        {
+            let denied: Vec<u32> = missed
+                .iter()
+                .filter(|(_, miss)| *miss == Miss::Denied)
+                .map(|(bus, _)| *bus)
+                .collect();
+            if !denied.is_empty() {
+                for (bus, file) in crate::android::open_through_root(&denied) {
+                    match Self::search(file, bus) {
+                        Ok(chip) => return Ok(chip),
+                        Err(miss) => {
+                            missed.retain(|(b, _)| *b != bus);
+                            missed.push((bus, miss));
+                        }
+                    }
+                }
             }
-            None
-        })
+        }
+        Err(MfiError::NoChip { missed })
+    }
+
+    fn search(mut file: fs::File, bus: u32) -> Result<Self, Miss> {
+        let mut skip: Vec<u16> = DEV_ADDR_CANDIDATES
+            .into_iter()
+            .filter(|a| set_slave(&file, *a).is_err_and(|e| e.kind() == ErrorKind::ResourceBusy))
+            .collect();
+        let miss = if skip.is_empty() {
+            Miss::Empty
+        } else {
+            Miss::Busy
+        };
+        while let Some(addr) = Self::probe(&file, &skip) {
+            let mut chip = Self {
+                file,
+                bus,
+                addr,
+                protocol_major: None,
+                _power: None,
+            };
+            if set_slave(&chip.file, addr).is_ok() && chip.holds_certificate() {
+                return Ok(chip);
+            }
+            println!("[mfi] i2c-{bus} addr=0x{addr:02X} answers but holds no certificate");
+            file = chip.file;
+            skip.push(addr);
+        }
+        Err(miss)
     }
 
     /// A sleeping chip NACKs the first access and wakes from it, so each bus gets a few rounds.
     fn probe(mut file: &fs::File, skip: &[u16]) -> Option<u16> {
+        if DEV_ADDR_CANDIDATES.iter().all(|a| skip.contains(a)) {
+            return None;
+        }
         let deadline = Instant::now() + PROBE_TIMEOUT;
-        while Instant::now() < deadline {
+        let mut rounds = 0;
+        while rounds < PROBE_ROUNDS || Instant::now() < deadline {
+            rounds += 1;
             for cand in DEV_ADDR_CANDIDATES {
                 if skip.contains(&cand) {
                     continue;
@@ -240,17 +275,43 @@ impl I2cCoprocessor {
     }
 }
 
-fn set_slave(file: &fs::File, addr: u16) -> Result<(), MfiError> {
+fn set_slave(file: &fs::File, addr: u16) -> std::io::Result<()> {
     // SAFETY: file is open for the call and I2C_SLAVE takes the address by value.
     let rc = unsafe { libc::ioctl(file.as_raw_fd(), I2C_SLAVE as _, addr as libc::c_ulong) };
     if rc < 0 {
-        Err(MfiError::Io(format!(
-            "I2C_SLAVE 0x{addr:02X}: {}",
-            std::io::Error::last_os_error()
-        )))
+        Err(std::io::Error::last_os_error())
     } else {
         Ok(())
     }
+}
+
+pub(crate) fn node(bus: u32) -> String {
+    format!("/dev/i2c-{bus}")
+}
+
+pub(crate) fn open_bus(bus: u32) -> std::io::Result<fs::File> {
+    fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(node(bus))
+}
+
+fn buses(dev: &Path) -> Vec<u32> {
+    let Ok(entries) = fs::read_dir(dev) else {
+        return UNLISTED_BUSES.collect();
+    };
+    let mut buses: Vec<u32> = entries
+        .filter_map(|e| {
+            e.ok()?
+                .file_name()
+                .to_str()?
+                .strip_prefix("i2c-")?
+                .parse()
+                .ok()
+        })
+        .collect();
+    buses.sort_unstable();
+    buses
 }
 
 impl AuthCoprocessor for I2cCoprocessor {
@@ -296,5 +357,27 @@ impl AuthCoprocessor for I2cCoprocessor {
 
         let size = self.read_len(REG_SIGNATURE_LENGTH)?;
         self.read_reg(REG_SIGNATURE_DATA, size)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buses_come_from_the_listing_in_order() {
+        let dir = std::env::temp_dir().join(format!("livi-mfi-dev-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["i2c-11", "i2c-4", "i2c-x", "null"] {
+            fs::write(dir.join(name), b"").unwrap();
+        }
+        assert_eq!(buses(&dir), [4, 11]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_unlisted_dev_is_tried_by_name() {
+        let dir = std::env::temp_dir().join(format!("livi-mfi-gone-{}", std::process::id()));
+        assert_eq!(buses(&dir), UNLISTED_BUSES.collect::<Vec<_>>());
     }
 }

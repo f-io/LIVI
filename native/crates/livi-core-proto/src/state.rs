@@ -401,9 +401,17 @@ pub struct Mfi {
     pub generation: Option<u8>,
     pub error: Option<String>,
     #[serde(default)]
-    pub probed: bool,
-    #[serde(default)]
     pub chip: Option<MfiChip>,
+    #[serde(default)]
+    pub miss: Option<MfiMiss>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MfiMiss {
+    Empty,
+    Busy,
+    Denied,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
