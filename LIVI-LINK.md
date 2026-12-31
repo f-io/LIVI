@@ -40,6 +40,12 @@ chmod +x livi-link-provision
 ./livi-link-provision
 ```
 
+If it reports `permission denied` on Linux, run it as root and keep your home folder for the backups:
+
+```bash
+sudo env HOME="$HOME" ./livi-link-provision
+```
+
 macOS quarantines downloads, so run this first:
 
 ```bash

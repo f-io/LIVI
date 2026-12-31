@@ -199,6 +199,8 @@ fn own_ipv4() -> Vec<(String, Ipv4Addr)> {
 
 #[cfg(target_os = "linux")]
 const PROFILE: &str = "livi-link";
+#[cfg(target_os = "linux")]
+const ADDRESS_INTERVAL: Duration = Duration::from_millis(500);
 
 #[cfg(target_os = "linux")]
 fn profile_args(exists: bool, iface: &str) -> Vec<&str> {
@@ -234,6 +236,24 @@ pub fn take_address(iface: &str) -> bool {
     };
     let exists = nmcli(&["-g", "connection.id", "connection", "show", PROFILE]);
     nmcli(&profile_args(exists, iface)) && nmcli(&["connection", "up", PROFILE, "ifname", iface])
+}
+
+#[cfg(target_os = "linux")]
+pub fn keep_addressed() {
+    std::thread::spawn(|| {
+        let mut asked = None;
+        loop {
+            let iface = host_iface();
+            if let Some(name) = &iface
+                && iface != asked
+                && !own_ipv4().iter().any(|(own, _)| own == name)
+            {
+                take_address(name);
+            }
+            asked = iface;
+            std::thread::sleep(ADDRESS_INTERVAL);
+        }
+    });
 }
 
 #[cfg(target_os = "linux")]

@@ -87,6 +87,8 @@ fn run_imx6ul(args: &[String]) -> Result<bool, String> {
     let Some(command) = args.first().map(String::as_str) else {
         return Err(usage().to_string());
     };
+    #[cfg(target_os = "linux")]
+    livi_link_host::link::keep_addressed();
     let sh = Shell::new(&pick_host());
     match command {
         "backup" => {
@@ -280,6 +282,10 @@ fn run_ax520(args: &[String]) -> Result<bool, String> {
             Some(path) => ax520_flash(&PathBuf::from(path)),
             None => Err("usage: dongle arm ax520 flash <path.lfwb>".to_string()),
         },
+        Some("flash-link") => match args.get(1) {
+            Some(path) => ax520_flash_link(&PathBuf::from(path)),
+            None => Err("usage: dongle arm ax520 flash-link <path.lfwb>".to_string()),
+        },
         Some("provision") => match args.get(1) {
             Some(path) => ax520_provision(Some(&PathBuf::from(path))),
             None => ax520_provision(None),
@@ -436,6 +442,8 @@ fn wait_for_dongle() -> Found {
 
 fn menu() -> std::process::ExitCode {
     use livi_link_provision::detect::Detected;
+    #[cfg(target_os = "linux")]
+    livi_link_host::link::keep_addressed();
     loop {
         println!("\nsearching for a dongle (USB and network)…");
         let mut fel = None;
@@ -1231,6 +1239,22 @@ fn ax520_backup(out_dir: &Path) -> Result<(), String> {
 fn ax520_flash(lfwb: &Path) -> Result<(), String> {
     let mut sh = livi_link_provision::dongle::shell::BindShell::connect(180)?;
     ax520::flash_lfwb(&mut sh, lfwb)?;
+    Ok(())
+}
+
+fn ax520_flash_link(lfwb: &Path) -> Result<(), String> {
+    let bytes = std::fs::read(lfwb).map_err(|e| format!("read {lfwb:?}: {e}"))?;
+    let mut sh = Shell::new(&pick_host());
+    if !sh.reachable() && link::status(&sh.host()).is_some() {
+        println!("== switching the LIVI Link shell on");
+        sh.livi_shell_on()?;
+    }
+    ax520::write_bundle(&mut sh, &bytes)?;
+    println!("== restarting");
+    let _ = sh.run(
+        "(sleep 1; sync; reboot -f) >/dev/null 2>&1 &",
+        Duration::from_secs(5),
+    );
     Ok(())
 }
 
