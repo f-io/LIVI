@@ -141,12 +141,11 @@ async fn reconcile(p: &Privileged, cfg: &Config) -> bool {
         p.write_marker(MARKER, &u.rule);
     }
     let sc = systemctl();
-    let enable = if cfg.wifi_dedicated_interface {
-        "enable"
-    } else {
-        "disable"
-    };
-    sudo(&[&sc, enable, SERVICE]).await;
+    let enabled = quietly(&sc, &["is-enabled", "--quiet", SERVICE]).await;
+    if enabled != cfg.wifi_dedicated_interface {
+        let verb = if enabled { "disable" } else { "enable" };
+        sudo(&[&sc, verb, SERVICE]).await;
+    }
     let start = if runs_older_helper().await {
         "restart"
     } else {
