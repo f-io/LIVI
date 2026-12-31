@@ -50,6 +50,9 @@ mod modes;
 use libinput::*;
 use modes::*;
 
+const DEVICE_WAIT: Duration = Duration::from_secs(5);
+const DEVICE_RETRY: Duration = Duration::from_millis(100);
+
 type Surface =
     DrmCompositor<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
 
@@ -161,7 +164,7 @@ fn start(
         })
         .map_err(|e| e.error)?;
     let seat = session.seat();
-    let (device, notifier, fd) = open_device(&mut session, &seat)?;
+    let (device, notifier, fd) = wait_for_device(&mut session, &seat)?;
 
     let gbm = GbmDevice::new(fd.clone())?;
     // SAFETY: no other code in this process creates EGL displays, smithay tracks this one.
@@ -232,6 +235,22 @@ fn start(
         volume_held: None,
         cursor: cursor_image(),
     })
+}
+
+fn wait_for_device(
+    session: &mut LibSeatSession,
+    seat: &str,
+) -> Result<(DrmDevice, DrmDeviceNotifier, DrmDeviceFd), Box<dyn std::error::Error>> {
+    let deadline = Instant::now() + DEVICE_WAIT;
+    loop {
+        match open_device(session, seat) {
+            Err(e) if Instant::now() < deadline => {
+                log::info!("{e}, trying again");
+                std::thread::sleep(DEVICE_RETRY);
+            }
+            result => return result,
+        }
+    }
 }
 
 fn open_device(
