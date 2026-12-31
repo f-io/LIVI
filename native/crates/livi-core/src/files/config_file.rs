@@ -36,12 +36,6 @@ fn projection_from_panel(w: u32, h: u32) -> (u32, u32) {
     (w & !1, h & !1)
 }
 
-fn plausible_mm(panel: &Panel) -> bool {
-    let px = f64::from(panel.width_px) / f64::from(panel.height_px.max(1));
-    let mm = f64::from(panel.width_mm) / f64::from(panel.height_mm.max(1));
-    panel.width_mm >= 30 && panel.height_mm >= 30 && (mm / px - 1.0).abs() <= 0.1
-}
-
 #[derive(Default)]
 pub struct Board {
     pub defaults: Map<String, Value>,
@@ -153,7 +147,9 @@ impl ConfigFile {
         }
         if file.get("screenWidthMm").is_none()
             && file.get("screenHeightMm").is_none()
-            && let Some(panel) = host.panel.filter(plausible_mm)
+            && let Some(panel) = host.panel
+            && panel.width_mm > 0
+            && panel.height_mm > 0
         {
             println!(
                 "[core] screen size defaults from the panel: {}x{} mm",
@@ -601,15 +597,11 @@ pub mod tests {
     }
 
     #[test]
-    fn a_size_that_does_not_match_the_pixels_is_left_out() {
-        assert!(plausible_mm(&panel(1920, 1080, 344, 194)));
-        assert!(!plausible_mm(&panel(1920, 1080, 16, 9)));
-        assert!(!plausible_mm(&panel(1920, 1080, 300, 300)));
-        assert!(!plausible_mm(&px_only(1920, 1080)));
+    fn a_panel_without_a_known_size_leaves_the_screen_size_open() {
         let dir = TempDir::new();
         let host = HostFacts {
             car_name: None,
-            panel: Some(panel(1024, 768, 160, 90)),
+            panel: Some(px_only(1024, 768)),
         };
         assert_eq!(file_in(&dir).load(&host).screen_width_mm.main, 0);
     }

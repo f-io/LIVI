@@ -23,6 +23,27 @@ pub fn hostname() -> Option<String> {
     String::from_utf8(buf[..end].to_vec()).ok()
 }
 
+fn plausible_mm(panel: &Panel) -> bool {
+    let px = f64::from(panel.width_px) / f64::from(panel.height_px.max(1));
+    let mm = f64::from(panel.width_mm) / f64::from(panel.height_mm.max(1));
+    panel.width_mm >= 30 && panel.height_mm >= 30 && (mm / px - 1.0).abs() <= 0.1
+}
+
+fn without_implausible_mm(panel: Panel) -> Panel {
+    if plausible_mm(&panel) {
+        return panel;
+    }
+    println!(
+        "[core] ignoring the reported screen size: {}x{} mm over {}x{} px",
+        panel.width_mm, panel.height_mm, panel.width_px, panel.height_px
+    );
+    Panel {
+        width_mm: 0,
+        height_mm: 0,
+        ..panel
+    }
+}
+
 #[cfg(any(target_os = "linux", test))]
 fn edid_panel(edid: &[u8]) -> Option<Panel> {
     if edid.len() < 128 {
@@ -37,11 +58,13 @@ fn edid_panel(edid: &[u8]) -> Option<Panel> {
     let height_mm = ((b(14) & 0x0f) << 8) | b(13);
     let width = ((b(4) & 0xf0) << 4) | b(2);
     let height = ((b(7) & 0xf0) << 4) | b(5);
-    (width_mm > 0 && height_mm > 0 && width > 0 && height > 0).then_some(Panel {
-        width_mm,
-        height_mm,
-        width_px: width,
-        height_px: height,
+    (width_mm > 0 && height_mm > 0 && width > 0 && height > 0).then(|| {
+        without_implausible_mm(Panel {
+            width_mm,
+            height_mm,
+            width_px: width,
+            height_px: height,
+        })
     })
 }
 
@@ -198,7 +221,7 @@ fn screen_panel_from(
         height_px: u32::try_from(height_px).ok()?,
     };
     let known = panel.width_mm > 0 && panel.height_mm > 0 && panel.width_px > 0;
-    (known && panel.height_px > 0).then_some(panel)
+    (known && panel.height_px > 0).then(|| without_implausible_mm(panel))
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -224,9 +247,25 @@ mod tests {
     }
 
     #[test]
+    fn a_size_that_does_not_match_the_pixels_is_unknown() {
+        let panel = screen_panel_from(184.9, 33.2, 1280, 720).unwrap();
+        assert_eq!((panel.width_mm, panel.height_mm), (0, 0));
+        assert_eq!((panel.width_px, panel.height_px), (1280, 720));
+        for (width, height, width_mm, height_mm) in [
+            (1920, 1080, 16, 9),
+            (1920, 1080, 300, 300),
+            (1024, 768, 160, 90),
+        ] {
+            let panel = edid_panel(&edid(width, height, width_mm, height_mm)).unwrap();
+            assert_eq!((panel.width_mm, panel.height_mm), (0, 0));
+            assert_eq!((panel.width_px, panel.height_px), (width, height));
+        }
+    }
+
+    #[test]
     fn the_screen_is_read_or_left_alone() {
         if let Some(panel) = screen_panel() {
-            assert!(panel.width_mm > 0 && panel.width_px > 0);
+            assert!(panel.width_px > 0 && panel.height_px > 0);
         }
     }
 
