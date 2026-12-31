@@ -19,6 +19,7 @@ const SWITCHES: &[&str] = &[
     "--install-gvfs-guard",
     "--install-kiosk-unit",
     "--wifi-ap-claim",
+    "--wifi-ap-stopped",
     "--wifi-ap-teardown",
     "--wifi-client-scan",
     "--wifi-client-join",
@@ -139,6 +140,9 @@ pub fn main() -> ExitCode {
         }
         if std::env::args().any(|a| a == "--wifi-ap-claim") {
             return linux_main::run_wifi_ap_claim();
+        }
+        if std::env::args().any(|a| a == "--wifi-ap-stopped") {
+            return linux_main::run_wifi_ap_stopped();
         }
         if std::env::args().any(|a| a == "--wifi-ap-teardown") {
             return linux_main::run_wifi_ap_teardown();

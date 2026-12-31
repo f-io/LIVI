@@ -222,6 +222,7 @@ fn nm_running() -> bool {
 }
 
 pub fn release_iface_from_nm(iface: &str) {
+    let other = unmanaged_iface().filter(|kept| kept != iface);
     let content = format!("[keyfile]\nunmanaged-devices=interface-name:{iface}\n");
     if std::fs::read_to_string(NM_UNMANAGED_CONF).unwrap_or_default() != content {
         let _ = std::fs::create_dir_all("/etc/NetworkManager/conf.d");
@@ -229,6 +230,20 @@ pub fn release_iface_from_nm(iface: &str) {
     }
     if nm_installed() && nm_running() {
         run_cmd("nmcli", &["general", "reload"]);
+        if let Some(other) = other {
+            run_cmd(
+                "nmcli",
+                &[
+                    "device",
+                    "set",
+                    &other,
+                    "managed",
+                    "yes",
+                    "autoconnect",
+                    "yes",
+                ],
+            );
+        }
         run_cmd("nmcli", &["device", "set", iface, "managed", "no"]);
         run_cmd("nmcli", &["device", "disconnect", iface]);
     }
@@ -260,13 +275,17 @@ pub fn unmanaged_iface() -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
-pub fn teardown(iface: &str) {
+pub fn stopped(iface: &str) {
     firewalld_restore(iface);
     run_cmd("pkill", &["-f", &format!("hostapd.*{HOST_CONF}")]);
     #[cfg(target_os = "linux")]
     crate::gateway::WIFI.clear();
     run_cmd("ip", &["addr", "flush", "dev", iface, "scope", "global"]);
     keep_awake(iface, false);
+}
+
+pub fn teardown(iface: &str) {
+    stopped(iface);
     let _ = std::fs::remove_file(NM_UNMANAGED_CONF);
     run_cmd("nmcli", &["general", "reload"]);
     run_cmd("nmcli", &["device", "set", iface, "managed", "yes"]);

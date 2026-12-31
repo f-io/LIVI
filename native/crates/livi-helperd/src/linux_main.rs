@@ -59,6 +59,13 @@ impl DeviceConfig {
             .unwrap_or_default()
     }
 
+    fn on(&self, key: &str) -> bool {
+        [&self.file, &self.defaults]
+            .into_iter()
+            .find_map(|v| v.get(key)?.as_bool())
+            .unwrap_or_default()
+    }
+
     fn channel(&self) -> Channel {
         let band = Band::of_setting(&self.text("wifiType")).unwrap_or(Band::Ghz5);
         Channel::of_setting(band, self.number("wifiChannel"))
@@ -213,6 +220,16 @@ pub fn run_install_gvfs_guard(script: Option<String>, rule: Option<String>) -> E
 
 pub fn run_wifi_ap_claim() -> ExitCode {
     livi_helper_stack::wifi_ap::release_iface_from_nm(&DeviceConfig::load().ap_iface());
+    ExitCode::SUCCESS
+}
+
+pub fn run_wifi_ap_stopped() -> ExitCode {
+    if !DeviceConfig::load().on("wifiDedicatedInterface") {
+        return run_wifi_ap_teardown();
+    }
+    if let Some(iface) = livi_helper_stack::wifi_ap::unmanaged_iface() {
+        livi_helper_stack::wifi_ap::stopped(&iface);
+    }
     ExitCode::SUCCESS
 }
 
