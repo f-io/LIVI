@@ -1,0 +1,12 @@
+if TARGET_LIVI_LINK_AX520
+
+config SYS_BOARD
+	default "ax520"
+
+config SYS_VENDOR
+	default "livi"
+
+config SYS_CONFIG_NAME
+	default "livi_link_ax520"
+
+endif

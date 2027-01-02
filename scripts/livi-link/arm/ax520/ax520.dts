@@ -29,7 +29,7 @@
 	};
 
 	chosen {
-		bootargs = "console=ttyS0,115200 printk.time=1 loglevel=5 initcall_blacklist=jent_mod_init";
+		bootargs = "console=ttyS0,115200 loglevel=4 initcall_blacklist=jent_mod_init";
 		stdout-path = "serial0:115200n8";
 	};
 
@@ -364,53 +364,58 @@
 					#size-cells = <1>;
 
 					partition@0 {
-						label = "muboot";
-						reg = <0x00000000 0x00030000>;
+						label = "uboot";
+						reg = <0x00000000 0x00080000>;
 					};
 
-					partition@30000 {
+					partition@80000 {
+						label = "boot_a";
+						reg = <0x00080000 0x00340000>;
+					};
+
+					partition@3c0000 {
+						label = "boot_b";
+						reg = <0x003c0000 0x00340000>;
+					};
+
+					partition@700000 {
+						label = "rootfs_a";
+						reg = <0x00700000 0x00240000>;
+					};
+
+					partition@940000 {
+						label = "rootfs_b";
+						reg = <0x00940000 0x00240000>;
+					};
+
+					partition@b80000 {
 						label = "env";
-						reg = <0x00030000 0x00010000>;
+						reg = <0x00b80000 0x00010000>;
 					};
 
-					partition@40000 {
+					partition@b90000 {
 						label = "env-redund";
-						reg = <0x00040000 0x00010000>;
+						reg = <0x00b90000 0x00010000>;
 					};
 
-					partition@50000 {
-						label = "boot";
-						reg = <0x00050000 0x00300000>;
-					};
-
-					partition@350000 {
-						label = "recovery";
-						reg = <0x00350000 0x00300000>;
-					};
-
-					partition@650000 {
+					partition@ba0000 {
 						label = "customer";
-						reg = <0x00650000 0x00440000>;
+						reg = <0x00ba0000 0x00300000>;
 					};
 
-					partition@a90000 {
-						label = "rootfs";
-						reg = <0x00a90000 0x00440000>;
-					};
-
-					partition@ed0000 {
+					partition@ea0000 {
 						label = "private";
-						reg = <0x00ed0000 0x00010000>;
+						reg = <0x00ea0000 0x00010000>;
 					};
 
-					partition@ee0000 {
+					partition@eb0000 {
 						label = "logo";
-						reg = <0x00ee0000 0x000b0000>;
+						reg = <0x00eb0000 0x000b0000>;
 					};
 
-					partition@f90000 {
+					partition@f60000 {
 						label = "UDISK";
-						reg = <0x00f90000 0x00070000>;
+						reg = <0x00f60000 0x000a0000>;
 					};
 				};
 			};

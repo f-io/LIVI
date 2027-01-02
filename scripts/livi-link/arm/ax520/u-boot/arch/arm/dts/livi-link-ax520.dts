@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
+/dts-v1/;
+
+/ {
+	model = "LIVI Link AX520";
+	compatible = "axera,ax520";
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	chosen {
+		stdout-path = &uart0;
+	};
+
+	aliases {
+		spi0 = &sfc;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a7";
+			reg = <0>;
+		};
+	};
+
+	memory@10000000 {
+		device_type = "memory";
+		reg = <0x10000000 0x04000000>;
+	};
+
+	clk_apb: clock-apb {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <96000000>;
+		bootph-all;
+	};
+
+	clk_sfc: clock-sfc {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <170000000>;
+		bootph-all;
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+		bootph-all;
+
+		uart0: serial@90a0000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x090a0000 0x1000>;
+			clocks = <&clk_apb>;
+			clock-frequency = <96000000>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			bootph-all;
+			status = "okay";
+		};
+
+		sfc: spi@300000 {
+			compatible = "snps,dw-apb-ssi";
+			reg = <0x00300000 0x10000>;
+			clocks = <&clk_sfc>;
+			reg-io-width = <4>;
+			spi-max-frequency = <50000000>;
+			num-cs = <2>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			bootph-all;
+			status = "okay";
+
+			flash@0 {
+				compatible = "jedec,spi-nor";
+				reg = <0>;
+				spi-max-frequency = <50000000>;
+				spi-rx-bus-width = <1>;
+				spi-tx-bus-width = <1>;
+				bootph-all;
+			};
+		};
+	};
+};

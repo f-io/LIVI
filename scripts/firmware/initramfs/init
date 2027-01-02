@@ -18,12 +18,18 @@ echo "$BOARD_NAME initramfs" > /dev/console
 # ever loaded this way here, so the helper is switched off.
 [ -w /proc/sys/kernel/modprobe ] && echo > /proc/sys/kernel/modprobe
 
-# Rootfs is found by its MTD name, not by a hardcoded device number.
+# The A/B boot loader picks the slot and passes it as root=; honour that. Otherwise the rootfs is
+# found by its MTD name.
 ROOTDEV=
 STATE=
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        root=/dev/*) ROOTDEV=${arg#root=} ;;
+    esac
+done
 for n in /sys/class/mtd/mtd[0-9]*; do
     case "$(cat $n/name 2>/dev/null)" in
-        rootfs) ROOTDEV=/dev/mtdblock${n##*mtd} ;;
+        rootfs|rootfs_a|rootfs_b) [ -n "$ROOTDEV" ] || ROOTDEV=/dev/mtdblock${n##*mtd} ;;
         bootstate) STATE=/dev/mtd${n##*mtd} ;;
     esac
 done

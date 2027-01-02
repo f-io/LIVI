@@ -1,0 +1,19 @@
+if ARCH_AXERA
+
+config SYS_SOC
+	default "ax520"
+
+choice
+	prompt "Axera board select"
+
+config TARGET_LIVI_LINK_AX520
+	bool "LIVI Link AX520"
+	select CPU_V7A
+	select SUPPORT_SPL
+	select SPL
+
+endchoice
+
+source "board/livi/ax520/Kconfig"
+
+endif

@@ -5,10 +5,11 @@
 NAME=$1 F=$2
 [ -n "$NAME" ] && [ -f "$F" ] || { echo "usage: flash-mtd boot|customer|rootfs FILE [-y]"; exit 1; }
 case $NAME in
-boot)     MAGIC=56190527 WHAT="a little-endian uImage" ;;
-customer) MAGIC=68737173 WHAT="a squashfs" ;;
-rootfs)   MAGIC=68737173 WHAT="a squashfs" ;;
-*) echo "flash-mtd: only boot, customer and rootfs"; exit 1 ;;
+boot)                     MAGIC=56190527 WHAT="a little-endian uImage" ;;
+boot_a|boot_b)            MAGIC=d00dfeed WHAT="a FIT image" ;;
+customer)                 MAGIC=68737173 WHAT="a squashfs" ;;
+rootfs|rootfs_a|rootfs_b) MAGIC=68737173 WHAT="a squashfs" ;;
+*) echo "flash-mtd: only boot, boot_a, boot_b, customer, rootfs, rootfs_a, rootfs_b"; exit 1 ;;
 esac
 
 N=

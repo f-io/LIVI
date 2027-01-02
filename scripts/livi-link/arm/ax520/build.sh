@@ -40,6 +40,9 @@ log "apply kernel patches (fotg210 udc: second interrupt line, pullup, polarity,
 apply_patches "$COMMON/patches/linux" "$KDIR"
 apply_patches "$HERE/kernel-patches" "$KDIR"
 
+log "8250 console: drain TX on THRE, this UART never raises TEMT"
+sed -i 's/UART_LSR_BOTH_EMPTY/UART_LSR_THRE/g' "$KDIR/drivers/tty/serial/8250/8250_port.c"
+
 log "install LIVI-Link AX520 DTS"
 mkdir -p "$KDIR/arch/arm/boot/dts/axera"
 cp -f "$HERE/ax520.dts" "$KDIR/arch/arm/boot/dts/axera/ax520-livi-link.dts"
@@ -209,12 +212,10 @@ log "layer LIVI AX520 config onto allnoconfig"
   --enable NETDEVICES \
   $(aic8800_config) \
   \
-  --enable DEBUG_KERNEL \
   --enable DEBUG_FS \
   --enable DEVMEM \
   --disable STRICT_DEVMEM \
-  --enable MAGIC_SYSRQ \
-  --set-val CONSOLE_LOGLEVEL_DEFAULT 8
+  --set-val CONSOLE_LOGLEVEL_DEFAULT 4
 
 make ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
 
@@ -243,48 +244,56 @@ log "zImage: $(stat -c%s "$ZIMAGE") B   DTB: $(stat -c%s "$DTB") B"
 aic8800_collect
 
 # ---------------------------------------------------------------------------
-# 5) Wrap into this device's uImage variant: the legacy U-Boot header layout,
-#    but muboot reads every field little-endian (the magic in a real
-#    mtd3_boot.img is 56 19 05 27). mkimage only writes big-endian.
+# 5) Own U-Boot stack like x1600 and V821B: wrap zImage + DTB into a standard
+#    FIT that proper boots with bootm (load and entry 0x10008000, FDT at
+#    0x11000000), then build our SPL (muboot) and U-Boot proper.
 # ---------------------------------------------------------------------------
-le32() {
-  local v=$1
-  # shellcheck disable=SC2059
-  printf "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x' \
-    $((v & 255)) $((v >> 8 & 255)) $((v >> 16 & 255)) $((v >> 24 & 255)))"
-}
+command -v mkimage >/dev/null || { log "no mkimage in PATH (u-boot-tools)"; exit 3; }
 
-# CRC-32 as the gzip trailer carries it, little-endian
-crc32le() { gzip -c "$1" | tail -c 8 | head -c 4; }
+log "wrap zImage + DTB into the kernel FIT"
+cp "$ZIMAGE" "$OUT/kernel-zimage.bin"
+cp "$DTB" "$OUT/kernel.dtb"
+cat > "$OUT/kernel.its" <<'ITS'
+/dts-v1/;
+/ {
+	description = "LIVI Link AX520";
+	#address-cells = <1>;
+	images {
+		kernel {
+			data = /incbin/("kernel-zimage.bin");
+			type = "kernel";
+			arch = "arm";
+			os = "linux";
+			compression = "none";
+			load = <0x10008000>;
+			entry = <0x10008000>;
+			hash { algo = "crc32"; };
+		};
+		fdt {
+			data = /incbin/("kernel.dtb");
+			type = "flat_dt";
+			arch = "arm";
+			compression = "none";
+			load = <0x11000000>;
+			hash { algo = "crc32"; };
+		};
+	};
+	configurations {
+		default = "conf";
+		conf { kernel = "kernel"; fdt = "fdt"; };
+	};
+};
+ITS
+( cd "$OUT" && PATH="$KDIR/scripts/dtc:$PATH" mkimage -f kernel.its livi-link-ax520-kernel.fit >/dev/null )
 
-# make_uimage <image> <out> <name>, load and entry address 0x10008000
-make_uimage() {
-  local src=$1 dst=$2 name=${3:0:32} hdr=$2.hdr
-  {
-    le32 $((0x27051956))
-    le32 0  # header CRC, computed over this header and filled in below
-    le32 "$(date +%s)"
-    le32 "$(wc -c < "$src")"
-    le32 $((0x10008000))
-    le32 $((0x10008000))
-    crc32le "$src"
-    printf '\x05\x02\x02\x00'  # Linux, ARM, kernel, uncompressed
-    printf '%s' "$name"
-    head -c $((32 - ${#name})) /dev/zero
-  } > "$hdr"
-  { head -c 4 "$hdr"; crc32le "$hdr"; tail -c +9 "$hdr"; cat "$src"; } > "$dst"
-  rm -f "$hdr"
-}
+KERNEL_SLOT=$((0x340000))  # boot_a/boot_b slot in ax520.dts (A/B layout)
+FIT_SIZE=$(wc -c < "$OUT/livi-link-ax520-kernel.fit")
+(( FIT_SIZE <= KERNEL_SLOT )) || { log "kernel FIT is $FIT_SIZE B, the boot slot only $KERNEL_SLOT B"; exit 4; }
+log "kernel FIT: $FIT_SIZE B of $KERNEL_SLOT B"
 
-log "cat zImage + DTB, wrap as little-endian legacy uImage"
-cat "$ZIMAGE" "$DTB" > "$OUT/zImage_w_dtb.bin"
-make_uimage "$OUT/zImage_w_dtb.bin" "$OUT/livi-link-ax520-boot.uimg" "LIVI-Link AX520 $KVER"
+log "build our own U-Boot (muboot/SPL + proper)"
+OUT="$OUT" CROSS_COMPILE=arm-none-eabi- bash "$HERE/build-uboot.sh"
 
-BOOT_PART_SIZE=$((3 * 1024 * 1024))  # 3 MiB — the "boot" mtd region's real size.
-UIMG_SIZE=$(wc -c < "$OUT/livi-link-ax520-boot.uimg")
-(( UIMG_SIZE <= BOOT_PART_SIZE )) || { log "uImage is $UIMG_SIZE B, the boot partition only $BOOT_PART_SIZE B"; exit 4; }
-log "boot uImage: $UIMG_SIZE B of $BOOT_PART_SIZE B"
-
-log "done — $OUT/livi-link-ax520-boot.uimg"
+log "done — own-stack images in $OUT: livi-link-ax520-muboot.bin, u-boot-proper.bin, livi-link-ax520-kernel.fit"
 
 build_livid

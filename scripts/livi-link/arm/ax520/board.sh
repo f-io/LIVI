@@ -8,11 +8,19 @@ BUSYBOX=$USERSPACE/bin/busybox
 HOSTAPD=$USERSPACE/usr/sbin/hostapd
 LIVID=$OUT/livid
 ROOTFS_IMG=$OUT/livi-link-ax520-rootfs.bin
-ROOTFS_SIZE=$((0x440000))  # "rootfs" partition in ax520.dts
-# The MTD index in ax520.dts: 3 = boot (kernel uImage), 6 = rootfs.
+ROOTFS_SIZE=$((0x240000))  # rootfs_a/rootfs_b slot in ax520.dts
+# Own U-Boot stack like x1600 and V821B, A/B layout. MTD indices in ax520.dts:
+# 0 = uboot (SPL@0 + proper@0x30000), 1 = boot_a, 2 = boot_b, 3 = rootfs_a,
+# 4 = rootfs_b. Both slots are seeded with the same image at provisioning time.
 BUNDLE=$OUT/livi-link-ax520.lfwb
 BUNDLE_TARGET=ax520_aic8800d80
-BUNDLE_IMAGES=("3:$OUT/livi-link-ax520-boot.uimg" "6:$ROOTFS_IMG")
+BUNDLE_IMAGES=(
+  "0:$OUT/livi-link-ax520-uboot.bin"
+  "1:$OUT/livi-link-ax520-kernel.fit"
+  "2:$OUT/livi-link-ax520-kernel.fit"
+  "3:$ROOTFS_IMG"
+  "4:$ROOTFS_IMG"
+)
 
 rootfs_payload() {
   local work=$1 o n
