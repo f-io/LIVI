@@ -120,7 +120,13 @@ pub fn flash_embedded(sh: &mut BindShell) -> Result<(), String> {
 }
 
 fn flash_lfwb_bytes(sh: &mut BindShell, bytes: &[u8]) -> Result<(), String> {
-    write_bundle(sh, bytes)?;
+    if lfwb::layout(bytes).is_some() {
+        crate::dongle::spi::write_full(sh, bytes)?;
+        println!("setting the flash QE bit");
+        sh.run("sfc-sr qe")?;
+    } else {
+        write_bundle(sh, bytes)?;
+    }
     println!("sync + reboot");
     sh.run("sync")?;
     let _ = sh.run("reboot -f &");

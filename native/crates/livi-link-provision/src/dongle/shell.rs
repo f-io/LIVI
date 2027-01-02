@@ -28,7 +28,11 @@ pub fn is_up() -> bool {
 
 impl BindShell {
     pub fn connect(timeout_secs: u64) -> Result<Self, String> {
-        let addr: SocketAddr = format!("{}:{BIND_SHELL_PORT}", dongle_host())
+        Self::connect_to(&dongle_host(), timeout_secs)
+    }
+
+    pub fn connect_to(host: &str, timeout_secs: u64) -> Result<Self, String> {
+        let addr: SocketAddr = format!("{host}:{BIND_SHELL_PORT}")
             .parse()
             .map_err(|e| format!("bad addr: {e}"))?;
         let deadline = Instant::now() + Duration::from_secs(timeout_secs);

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -823,6 +823,12 @@ fn update_livi_link() -> Result<(), String> {
                 );
                 return imx6ul_provision(None);
             }
+            if before.target == ax520::TARGET {
+                println!(
+                    "== the web updater cannot replace the boot loader, writing the whole flash over a shell"
+                );
+                return ax520_relink_full(&host);
+            }
             println!(
                 "== the firmware on the dongle does not take image type {typ} yet, the rest of the bundle brings one that does"
             );
@@ -1254,6 +1260,24 @@ fn ax520_flash_link(lfwb: &Path) -> Result<(), String> {
     let _ = sh.run(
         "(sleep 1; sync; reboot -f) >/dev/null 2>&1 &",
         Duration::from_secs(5),
+    );
+    Ok(())
+}
+
+fn ax520_relink_full(host: &str) -> Result<(), String> {
+    let sh = Shell::new(host);
+    sh.livi_shell_on()?;
+    // The telnet shell mangles binary, so start a raw bind-shell on 2323 for the full-SPI write.
+    let _ = sh.run(
+        "pidof nc >/dev/null 2>&1 || nc -lk -p 2323 -e /bin/sh >/dev/null 2>&1 &",
+        Duration::from_secs(5),
+    );
+    let mut bind = livi_link_provision::dongle::shell::BindShell::connect_to(host, 30)?;
+    ax520::flash_embedded(&mut bind)?;
+    let now = wait_for_livi_link(host)?;
+    println!(
+        "\n== done, the dongle runs LIVI Link {} ({})",
+        now.version, now.build
     );
     Ok(())
 }

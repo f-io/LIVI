@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -13,6 +13,7 @@ pub mod probe;
 pub mod rescue;
 pub mod riscv;
 pub mod shell;
+pub mod spi;
 pub mod web;
 
 pub const DONGLE_HOST: &str = "192.168.50.100";
