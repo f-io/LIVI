@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -119,9 +119,11 @@ fn web_caps(args: &[String]) -> livi_web::WebCaps {
             true,
             livi_web::Flash {
                 mtd: vec![
-                    slot(3, "mtdblock3", &[0x56, 0x19, 0x05, 0x27], 0x30_0000),
-                    slot(5, "mtdblock5", b"hsqs", 0x44_0000),
-                    slot(6, "mtdblock6", b"hsqs", 0x44_0000),
+                    slot(0, "mtdblock0", &[0xff, 0x00, 0xaa, 0x55], 0x8_0000),
+                    slot(1, "mtdblock1", &[0xd0, 0x0d, 0xfe, 0xed], 0x34_0000),
+                    slot(2, "mtdblock2", &[0xd0, 0x0d, 0xfe, 0xed], 0x34_0000),
+                    slot(3, "mtdblock3", b"hsqs", 0x24_0000),
+                    slot(4, "mtdblock4", b"hsqs", 0x24_0000),
                 ],
                 check: Some("/usr/sbin/sfc-sr".into()),
                 ..Default::default()
