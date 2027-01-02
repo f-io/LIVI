@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -15,8 +15,12 @@ pub struct BindShell {
 
 const SENTINEL: &str = "LIVI-END";
 
+fn dongle_host() -> String {
+    std::env::var("LIVI_LINK_HOST").unwrap_or_else(|_| DONGLE_HOST.to_string())
+}
+
 pub fn is_up() -> bool {
-    let Ok(addr) = format!("{DONGLE_HOST}:{BIND_SHELL_PORT}").parse::<SocketAddr>() else {
+    let Ok(addr) = format!("{}:{BIND_SHELL_PORT}", dongle_host()).parse::<SocketAddr>() else {
         return false;
     };
     TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()
@@ -24,7 +28,7 @@ pub fn is_up() -> bool {
 
 impl BindShell {
     pub fn connect(timeout_secs: u64) -> Result<Self, String> {
-        let addr: SocketAddr = format!("{DONGLE_HOST}:{BIND_SHELL_PORT}")
+        let addr: SocketAddr = format!("{}:{BIND_SHELL_PORT}", dongle_host())
             .parse()
             .map_err(|e| format!("bad addr: {e}"))?;
         let deadline = Instant::now() + Duration::from_secs(timeout_secs);

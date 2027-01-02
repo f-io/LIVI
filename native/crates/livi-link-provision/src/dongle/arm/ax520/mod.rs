@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -13,6 +13,26 @@ pub const ROOTFS_MTD: u8 = 6;
 pub const BOOT_SIZE: u64 = 0x0030_0000;
 pub const CUSTOMER_SIZE: u64 = 0x0044_0000;
 pub const ROOTFS_SIZE: u64 = 0x0044_0000;
+pub const MUBOOT_MTD: u8 = 0;
+pub const MUBOOT_SIZE: u64 = 0x0003_0000;
+pub const KERNEL_MTD: u8 = 4;
+pub const KERNEL_SIZE: u64 = 0x0030_0000;
+
+pub const TARGET: &str = "ax520_aic8800d80";
+
+const AB_SLOTS: [(u8, &str, u64); 5] = [
+    (1, "boot_a", 0x0034_0000),
+    (2, "boot_b", 0x0034_0000),
+    (3, "rootfs_a", 0x0024_0000),
+    (4, "rootfs_b", 0x0024_0000),
+    (0, "uboot", 0x0008_0000),
+];
+
+fn ab_layout_fits(proc_mtd: &str) -> bool {
+    AB_SLOTS
+        .iter()
+        .all(|&(index, name, size)| mtd_is(proc_mtd, index, name, size))
+}
 
 pub(crate) const AX520_LFWB: &[u8] =
     include_bytes!("../../../../../../../assets/livi-link/ax520_aic8800d80/livi-link-ax520.lfwb");
@@ -25,9 +45,9 @@ pub struct HardwareInfo {
 impl HardwareInfo {
     pub fn looks_like_ax520_aic8800d80(&self) -> bool {
         let cortex_a7 = self.cpuinfo_head.contains("0xc07");
-        cortex_a7
-            && mtd_is(&self.proc_mtd, BOOT_MTD, "boot", BOOT_SIZE)
-            && mtd_is(&self.proc_mtd, ROOTFS_MTD, "rootfs", ROOTFS_SIZE)
+        let stock = mtd_is(&self.proc_mtd, BOOT_MTD, "boot", BOOT_SIZE)
+            && mtd_is(&self.proc_mtd, ROOTFS_MTD, "rootfs", ROOTFS_SIZE);
+        cortex_a7 && (stock || ab_layout_fits(&self.proc_mtd))
     }
 
     pub fn has_customer(&self) -> bool {
@@ -108,42 +128,33 @@ fn flash_lfwb_bytes(sh: &mut BindShell, bytes: &[u8]) -> Result<(), String> {
 }
 
 pub fn write_bundle<R: Remote>(sh: &mut R, bytes: &[u8]) -> Result<(), String> {
-    let images = lfwb::unpack(bytes)?;
-    let boot = lfwb::image(&images, BOOT_MTD).ok_or("no boot payload in bundle")?;
-    let rootfs = lfwb::image(&images, ROOTFS_MTD).ok_or("no rootfs payload in bundle")?;
-    let customer = lfwb::image(&images, CUSTOMER_MTD);
-    let mut slots = vec![("boot", boot, BOOT_SIZE), ("rootfs", rootfs, ROOTFS_SIZE)];
-    if let Some(data) = customer {
-        slots.push(("customer", data, CUSTOMER_SIZE));
-        if !verify_hardware(sh)?.has_customer() {
-            return Err("the bundle carries a customer image, but mtd5 of this dongle is not the customer partition".into());
-        }
+    if lfwb::target(bytes) != Some(TARGET) {
+        return Err(format!(
+            "this bundle is for {:?}, not the AX520 LIVI Link ({TARGET})",
+            lfwb::target(bytes)
+        ));
     }
-    for (what, data, slot) in slots {
-        if data.len() as u64 > slot {
+    let images = lfwb::unpack(bytes)?;
+    let parts = crate::dongle::parse_mtd(&sh.run("cat /proc/mtd")?);
+
+    let mut order: Vec<&(u8, &[u8])> = images.iter().collect();
+    order.sort_by_key(|(typ, _)| (*typ == 0, *typ));
+
+    for (typ, data) in order {
+        let part = parts
+            .iter()
+            .find(|p| p.index == *typ)
+            .ok_or_else(|| format!("the bundle targets mtd{typ}, which this dongle has not"))?;
+        if data.len() as u64 > part.size {
             return Err(format!(
-                "{what} image is {} B, its slot holds {slot} B",
-                data.len()
+                "the mtd{typ} ({}) image is {} B, its slot holds {} B",
+                part.name,
+                data.len(),
+                part.size
             ));
         }
-    }
-
-    println!(
-        "flashing boot ({} B) → /dev/mtdblock{BOOT_MTD}…",
-        boot.len()
-    );
-    lfwb::write_mtd_verified(sh, &format!("/dev/mtdblock{BOOT_MTD}"), boot)?;
-    println!(
-        "flashing rootfs ({} B) → /dev/mtdblock{ROOTFS_MTD}…",
-        rootfs.len()
-    );
-    lfwb::write_mtd_verified(sh, &format!("/dev/mtdblock{ROOTFS_MTD}"), rootfs)?;
-    if let Some(data) = customer {
-        println!(
-            "flashing customer ({} B) → /dev/mtdblock{CUSTOMER_MTD}…",
-            data.len()
-        );
-        lfwb::write_mtd_verified(sh, &format!("/dev/mtdblock{CUSTOMER_MTD}"), data)?;
+        println!("flashing mtd{typ} ({}) <- {} B…", part.name, data.len());
+        lfwb::write_mtd_verified(sh, &format!("/dev/mtdblock{typ}"), data)?;
     }
     Ok(())
 }
@@ -232,5 +243,31 @@ mtd9: 00070000 00010000 \"UDISK\"
     #[test]
     fn another_cpu_is_refused() {
         assert!(!info("isa\t: rv32imafdc\n", STOCK_MTD).looks_like_ax520_aic8800d80());
+    }
+
+    const AB_MTD: &str = "dev:    size   erasesize  name
+mtd0: 00080000 00010000 \"uboot\"
+mtd1: 00340000 00010000 \"boot_a\"
+mtd2: 00340000 00010000 \"boot_b\"
+mtd3: 00240000 00010000 \"rootfs_a\"
+mtd4: 00240000 00010000 \"rootfs_b\"
+mtd5: 00010000 00010000 \"env\"
+mtd6: 00010000 00010000 \"env-redund\"
+mtd7: 00300000 00010000 \"customer\"
+mtd8: 00010000 00010000 \"private\"
+mtd9: 000b0000 00010000 \"logo\"
+mtd10: 000a0000 00010000 \"UDISK\"
+";
+
+    #[test]
+    fn the_ab_layout_is_recognised() {
+        assert!(ab_layout_fits(AB_MTD));
+        assert!(info(CPUINFO, AB_MTD).looks_like_ax520_aic8800d80());
+    }
+
+    #[test]
+    fn the_ab_layout_is_told_apart_from_stock() {
+        assert!(!ab_layout_fits(STOCK_MTD));
+        assert!(!mtd_is(AB_MTD, BOOT_MTD, "boot", BOOT_SIZE));
     }
 }

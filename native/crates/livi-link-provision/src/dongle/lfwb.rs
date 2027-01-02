@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -6,7 +6,7 @@ use super::Remote;
 use super::arm::imx6ul::shell::md5_hex;
 use super::shell::BindShell;
 
-pub use livi_base::lfwb::{image, pack, unpack};
+pub use livi_base::lfwb::{image, pack, target, unpack};
 
 pub fn write_mtd(sh: &mut BindShell, node: &str, data: &[u8]) -> Result<(), String> {
     let cmd = format!(
