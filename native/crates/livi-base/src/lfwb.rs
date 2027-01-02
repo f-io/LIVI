@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -11,6 +11,7 @@ const HEADER_LEN: usize = 8;
 const DESC_LEN: usize = 12;
 const TARGET: &[u8; 4] = b"LFWT";
 const MODULES: &[u8; 4] = b"LFWM";
+const LAYOUT: &[u8; 4] = b"LFWL";
 
 pub fn pack(images: &[(u8, &[u8])]) -> Vec<u8> {
     let payload: usize = images.iter().map(|(_, data)| data.len()).sum();
@@ -46,17 +47,56 @@ pub fn modules(bytes: &[u8]) -> Vec<&str> {
     trailer(bytes, MODULES).map_or_else(Vec::new, |ids| ids.split(',').collect())
 }
 
-fn trailer<'a>(bytes: &'a [u8], tag: &[u8; 4]) -> Option<&'a str> {
+/// Flash size and one absolute offset per image type, from the "LFWL" trailer. None on bundles
+/// without it, which a caller then writes by mtd index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layout {
+    pub flash_size: u32,
+    pub regions: Vec<(u8, u32)>,
+}
+
+impl Layout {
+    pub fn offset(&self, typ: u8) -> Option<u32> {
+        self.regions
+            .iter()
+            .find(|(t, _)| *t == typ)
+            .map(|(_, o)| *o)
+    }
+}
+
+pub fn layout(bytes: &[u8]) -> Option<Layout> {
+    let value = chunk(bytes, LAYOUT)?;
+    let (size, entries) = value.split_first_chunk::<4>()?;
+    if entries.len() % 5 != 0 {
+        return None;
+    }
+    let regions = entries
+        .as_chunks::<5>()
+        .0
+        .iter()
+        .map(|e| (e[0], u32::from_le_bytes([e[1], e[2], e[3], e[4]])))
+        .collect();
+    Some(Layout {
+        flash_size: u32::from_le_bytes(*size),
+        regions,
+    })
+}
+
+fn chunk<'a>(bytes: &'a [u8], tag: &[u8; 4]) -> Option<&'a [u8]> {
     let (_, mut tail) = split(bytes).ok()?;
     while let Some((head, rest)) = tail.split_first_chunk::<4>() {
         let (&len, rest) = rest.split_first()?;
         let (value, rest) = rest.split_at_checked(usize::from(len))?;
         if head == tag {
-            return std::str::from_utf8(value).ok();
+            return Some(value);
         }
         tail = rest;
     }
     None
+}
+
+fn trailer<'a>(bytes: &'a [u8], tag: &[u8; 4]) -> Option<&'a str> {
+    std::str::from_utf8(chunk(bytes, tag)?).ok()
 }
 
 type Split<'a> = (Vec<(u8, &'a [u8])>, &'a [u8]);
@@ -147,5 +187,40 @@ mod tests {
         bundle.pop();
         assert!(modules(&bundle).is_empty(), "cut short");
         assert_eq!(target(&bundle), Some("imx6ul_88w8987"));
+    }
+
+    #[test]
+    fn the_layout_gives_each_image_an_absolute_offset() {
+        let mut bundle = pack(&[(0, b"uboot"), (1, b"boot")]);
+        assert_eq!(layout(&bundle), None, "none until the trailer is there");
+        // flash_size = 0x0100_0000, then (type 0 -> 0x0), (type 1 -> 0x0008_0000)
+        bundle.extend_from_slice(b"LFWL\x0e");
+        bundle.extend_from_slice(&0x0100_0000u32.to_le_bytes());
+        bundle.push(0);
+        bundle.extend_from_slice(&0u32.to_le_bytes());
+        bundle.push(1);
+        bundle.extend_from_slice(&0x0008_0000u32.to_le_bytes());
+        let got = layout(&bundle).expect("layout reads back");
+        assert_eq!(got.flash_size, 0x0100_0000);
+        assert_eq!(got.offset(0), Some(0));
+        assert_eq!(got.offset(1), Some(0x0008_0000));
+        assert_eq!(got.offset(2), None);
+        // the trailer does not disturb the images or the target
+        assert_eq!(
+            unpack(&bundle).unwrap(),
+            unpack(&pack(&[(0, b"uboot"), (1, b"boot")])).unwrap()
+        );
+    }
+
+    #[test]
+    fn the_layout_coexists_with_the_target_and_modules() {
+        let mut bundle = pack(&[(0, b"x")]);
+        bundle.extend_from_slice(b"LFWT\x09f133b_xfh");
+        bundle.extend_from_slice(b"LFWL\x09");
+        bundle.extend_from_slice(&0x0100_0000u32.to_le_bytes());
+        bundle.push(0);
+        bundle.extend_from_slice(&0u32.to_le_bytes());
+        assert_eq!(target(&bundle), Some("f133b_xfh"));
+        assert_eq!(layout(&bundle).unwrap().offset(0), Some(0));
     }
 }

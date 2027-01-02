@@ -48,6 +48,17 @@ mkdir -p "$(dirname "$BUNDLE")"
     # shellcheck disable=SC2059
     printf "LFWM$(printf '\\x%02x' "${#BUNDLE_MODULES}")%s" "$BUNDLE_MODULES"
   fi
+  if [[ -n ${BUNDLE_FLASH_SIZE:-} && ${#BUNDLE_LAYOUT[@]} -gt 0 ]]; then
+    # LFWL: whole-chip size, then type:u8 + absolute offset:u32 per image, for the full-SPI writer.
+    # shellcheck disable=SC2059
+    printf "LFWL$(printf '\\x%02x' $((4 + 5 * ${#BUNDLE_LAYOUT[@]})))"
+    le32 "$BUNDLE_FLASH_SIZE"
+    for entry in "${BUNDLE_LAYOUT[@]}"; do
+      # shellcheck disable=SC2059
+      printf "$(printf '\\x%02x' "$((${entry%%:*}))")"
+      le32 "$((${entry#*:}))"
+    done
+  fi
 } > "$BUNDLE"
 
 log "wrote $BUNDLE for $BUNDLE_TARGET: $(wc -c < "$BUNDLE" | tr -d ' ') B"

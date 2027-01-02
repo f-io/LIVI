@@ -21,6 +21,15 @@ BUNDLE_IMAGES=(
   "3:$ROOTFS_IMG"
   "4:$ROOTFS_IMG"
 )
+# Absolute flash offsets for a full-SPI provisioning write, matching the partitions in ax520.dts.
+BUNDLE_FLASH_SIZE=$((0x1000000))
+BUNDLE_LAYOUT=(
+  "0:0x0"
+  "1:0x80000"
+  "2:0x3c0000"
+  "3:0x700000"
+  "4:0x940000"
+)
 
 rootfs_payload() {
   local work=$1 o n
