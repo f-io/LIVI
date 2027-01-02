@@ -169,8 +169,8 @@ The dashboard is a WIP. The API takes every VSS signal, the UI currently only sh
 LIVI's core binary talks to a running LIVI over its VISS API. `publish` feeds values
 as the car does, `set` changes an actuator as an app does, `get` reads. On macOS the binary sits in
 `LIVI.app/Contents/Resources/core/livi-core`, on Linux the AppImage hands it over:
-`./LIVI-<version>.AppImage api publish Powertrain.Transmission.SelectedGear=-1`. Every signal is
-listed in API.md, the leading `Vehicle.` may be left out.
+`./LIVI-<version>.AppImage api publish Vehicle.Powertrain.Transmission.SelectedGear=-1`. Every signal is
+listed in API.md.
 
 ```bash
 # Plausible values for common signals at once
@@ -195,10 +195,10 @@ seat, fan level and fan AUTO, vents, front and rear window heating, and two-step
 
 ```bash
 # Driver at 22 °C, fan level 3 of 7 (43 %)
-livi-core api publish Cabin.HVAC.Station.Row1.Driver.Temperature=22 Cabin.HVAC.Station.Row1.Driver.FanSpeed=43
+livi-core api publish Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature=22 Vehicle.Cabin.HVAC.Station.Row1.Driver.FanSpeed=43
 
 # Driver seat heating on the second step (100 %)
-livi-core api publish Cabin.Seat.Row1.DriverSide.HeatingCooling=100
+livi-core api publish Vehicle.Cabin.Seat.Row1.DriverSide.HeatingCooling=100
 ```
 
 <p align="center">

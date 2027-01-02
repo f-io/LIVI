@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -158,7 +158,7 @@ fn document() -> String {
          - HTTPS: `POST /_livi/feed` with a JSON object of paths and values, for example \
          `{{\"Vehicle.Speed\":73}}`. It needs a token with the `provide` scope. `null` clears a \
          value.\n\
-         - Shell: `livi-core api publish Speed=73`, which uses the same endpoint.\n\
+         - Shell: `livi-core api publish Vehicle.Speed=73`, which uses the same endpoint.\n\
          - KUKSA: LIVI can read the values from a \
          [KUKSA](https://eclipse-kuksa.github.io/kuksa-website/) broker on your network. The \
          broker has to know LIVI's signals: load `vss-{version}.json` and `livi-overlay.json` \
@@ -197,14 +197,14 @@ fn document() -> String {
          curl -k --pinnedpubkey sha256//... -H \"Authorization: Bearer <token>\" -d '{{\"Vehicle.Speed\":73}}' https://livi.local:6443/_livi/feed\n\
          ```\n\n\
          `POST /` reads or sets several signals at once.\n\n\
-         Shell, the leading `Vehicle.` can be left out:\n\n\
+         Shell:\n\n\
          ```bash\n\
-         livi-core api get Speed\n\
-         livi-core api set Cabin.Infotainment.HMI.CurrentPage=/media\n\
-         livi-core api publish Speed=73\n\
-         livi-core api publish Powertrain.FuelSystem.RelativeLevel=4 Powertrain.Range=38000\n\
-         livi-core api publish CurrentLocation.Latitude=53.5912 CurrentLocation.Longitude=10.015\n\
-         livi-core api publish Speed=73 --to livi.local:6443 --pin sha256//... --token <token>\n\
+         livi-core api get Vehicle.Speed\n\
+         livi-core api set Vehicle.Cabin.Infotainment.HMI.CurrentPage=/media\n\
+         livi-core api publish Vehicle.Speed=73\n\
+         livi-core api publish Vehicle.Powertrain.FuelSystem.RelativeLevel=4 Vehicle.Powertrain.Range=38000\n\
+         livi-core api publish Vehicle.CurrentLocation.Latitude=53.5912 Vehicle.CurrentLocation.Longitude=10.015\n\
+         livi-core api publish Vehicle.Speed=73 --to livi.local:6443 --pin sha256//... --token <token>\n\
          ```\n\n\
          ## Pages\n\
          \n\
@@ -252,11 +252,11 @@ fn document() -> String {
          address. Without an address nothing happens. android auto only opens Navigation.\n\
          \n\
          ```bash\n\
-         livi-core api set Cabin.Infotainment.HMI.CurrentPage=/media/dabplus\n\
-         livi-core api set Cabin.Infotainment.HMI.CurrentPage=/projection/nowplaying\n\
-         livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/https://maps.apple.com/directions?destination=Jungfernstieg%201%2C%20Hamburg&mode=driving'\n\
-         livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/comgooglemaps://?daddr=Jungfernstieg%201%2C%20Hamburg'\n\
-         livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/waze://?q=Jungfernstieg%201%2C%20Hamburg&navigate=yes'\n\
+         livi-core api set Vehicle.Cabin.Infotainment.HMI.CurrentPage=/media/dabplus\n\
+         livi-core api set Vehicle.Cabin.Infotainment.HMI.CurrentPage=/projection/nowplaying\n\
+         livi-core api set 'Vehicle.Cabin.Infotainment.HMI.CurrentPage=/projection/https://maps.apple.com/directions?destination=Jungfernstieg%201%2C%20Hamburg&mode=driving'\n\
+         livi-core api set 'Vehicle.Cabin.Infotainment.HMI.CurrentPage=/projection/comgooglemaps://?daddr=Jungfernstieg%201%2C%20Hamburg'\n\
+         livi-core api set 'Vehicle.Cabin.Infotainment.HMI.CurrentPage=/projection/waze://?q=Jungfernstieg%201%2C%20Hamburg&navigate=yes'\n\
          ```\n\
          \n\
          ## How LIVI uses the signals\n\n\
@@ -294,16 +294,16 @@ fn document() -> String {
          `Cluster.Map` set one each and win in the same write.\n\
          - `HMI.IsDarkMode` is the theme of LIVI's own UI, independent of day and night.\n\n\
          ```bash\n\
-         livi-core api publish Cabin.Infotainment.HMI.DayNightMode=DAY Cabin.Infotainment.HMI.Cluster.Ui.DayNightMode=NIGHT Cabin.Infotainment.HMI.Cluster.Map.DayNightMode=NIGHT\n\
-         livi-core api publish Cabin.Infotainment.HMI.DayNightMode=NIGHT Cabin.Infotainment.HMI.Main.Map.DayNightMode=DAY\n\
-         livi-core api publish Cabin.Infotainment.HMI.IsDarkMode=true\n\
+         livi-core api publish Vehicle.Cabin.Infotainment.HMI.DayNightMode=DAY Vehicle.Cabin.Infotainment.HMI.Cluster.Ui.DayNightMode=NIGHT Vehicle.Cabin.Infotainment.HMI.Cluster.Map.DayNightMode=NIGHT\n\
+         livi-core api publish Vehicle.Cabin.Infotainment.HMI.DayNightMode=NIGHT Vehicle.Cabin.Infotainment.HMI.Main.Map.DayNightMode=DAY\n\
+         livi-core api publish Vehicle.Cabin.Infotainment.HMI.IsDarkMode=true\n\
          ```\n\n\
          - `HMI.Notification` shows a notification in the cluster, with carplay Ultra and a car \
          maker theme only. It stays until `IsOpen` is set to false or Enter closes it. \
          `Symbol` is an SF Symbol or the name of a PNG in `~/.config/LIVI/carplay-images`.\n\n\
          ```bash\n\
-         livi-core api publish Cabin.Infotainment.HMI.Notification.Title=Frost Cabin.Infotainment.HMI.Notification.Text=\"Icy roads\" Cabin.Infotainment.HMI.Notification.Symbol=snowflake Cabin.Infotainment.HMI.Notification.IsOpen=true\n\
-         livi-core api publish Cabin.Infotainment.HMI.Notification.Title=LIVI Cabin.Infotainment.HMI.Notification.Symbol=example Cabin.Infotainment.HMI.Notification.IsOpen=true\n\
+         livi-core api publish Vehicle.Cabin.Infotainment.HMI.Notification.Title=Frost Vehicle.Cabin.Infotainment.HMI.Notification.Text=\"Icy roads\" Vehicle.Cabin.Infotainment.HMI.Notification.Symbol=snowflake Vehicle.Cabin.Infotainment.HMI.Notification.IsOpen=true\n\
+         livi-core api publish Vehicle.Cabin.Infotainment.HMI.Notification.Title=LIVI Vehicle.Cabin.Infotainment.HMI.Notification.Symbol=example Vehicle.Cabin.Infotainment.HMI.Notification.IsOpen=true\n\
          ```\n\n\
          ## LIVI signals\n\n\
          The overlay [livi-overlay.json](native/crates/livi-core-proto/vss/livi-overlay.json) adds \

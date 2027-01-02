@@ -15,7 +15,7 @@ Reading needs no token. Setting an actuator needs a token with the `actuate` sco
 VISS can only set actuators, so sensor values such as `Vehicle.Speed` cannot be written over VISS. There are three ways to send them to LIVI:
 
 - HTTPS: `POST /_livi/feed` with a JSON object of paths and values, for example `{"Vehicle.Speed":73}`. It needs a token with the `provide` scope. `null` clears a value.
-- Shell: `livi-core api publish Speed=73`, which uses the same endpoint.
+- Shell: `livi-core api publish Vehicle.Speed=73`, which uses the same endpoint.
 - KUKSA: LIVI can read the values from a [KUKSA](https://eclipse-kuksa.github.io/kuksa-website/) broker on your network. The broker has to know LIVI's signals: load `vss-6.1.json` and `livi-overlay.json` from `native/crates/livi-core-proto/vss` with `--vss`.
 
 LIVI checks every value against the signal's type, range and allowed values. Unknown signals and invalid values are rejected, the rest of a feed still applies.
@@ -52,15 +52,15 @@ curl -k --pinnedpubkey sha256//... -H "Authorization: Bearer <token>" -d '{"Vehi
 
 `POST /` reads or sets several signals at once.
 
-Shell, the leading `Vehicle.` can be left out:
+Shell:
 
 ```bash
-livi-core api get Speed
-livi-core api set Cabin.Infotainment.HMI.CurrentPage=/media
-livi-core api publish Speed=73
-livi-core api publish Powertrain.FuelSystem.RelativeLevel=4 Powertrain.Range=38000
-livi-core api publish CurrentLocation.Latitude=53.5912 CurrentLocation.Longitude=10.015
-livi-core api publish Speed=73 --to livi.local:6443 --pin sha256//... --token <token>
+livi-core api get Vehicle.Speed
+livi-core api set Vehicle.Cabin.Infotainment.HMI.CurrentPage=/media
+livi-core api publish Vehicle.Speed=73
+livi-core api publish Vehicle.Powertrain.FuelSystem.RelativeLevel=4 Vehicle.Powertrain.Range=38000
+livi-core api publish Vehicle.CurrentLocation.Latitude=53.5912 Vehicle.CurrentLocation.Longitude=10.015
+livi-core api publish Vehicle.Speed=73 --to livi.local:6443 --pin sha256//... --token <token>
 ```
 
 ## Pages
@@ -104,11 +104,11 @@ livi-core api publish Speed=73 --to livi.local:6443 --pin sha256//... --token <t
 - `/projection/home` and `/projection/destination` use the address and navigation app from Settings > Car > Destinations. A custom app is a URL with `{address}` in place of the address. Without an address nothing happens. android auto only opens Navigation.
 
 ```bash
-livi-core api set Cabin.Infotainment.HMI.CurrentPage=/media/dabplus
-livi-core api set Cabin.Infotainment.HMI.CurrentPage=/projection/nowplaying
-livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/https://maps.apple.com/directions?destination=Jungfernstieg%201%2C%20Hamburg&mode=driving'
-livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/comgooglemaps://?daddr=Jungfernstieg%201%2C%20Hamburg'
-livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/waze://?q=Jungfernstieg%201%2C%20Hamburg&navigate=yes'
+livi-core api set Vehicle.Cabin.Infotainment.HMI.CurrentPage=/media/dabplus
+livi-core api set Vehicle.Cabin.Infotainment.HMI.CurrentPage=/projection/nowplaying
+livi-core api set 'Vehicle.Cabin.Infotainment.HMI.CurrentPage=/projection/https://maps.apple.com/directions?destination=Jungfernstieg%201%2C%20Hamburg&mode=driving'
+livi-core api set 'Vehicle.Cabin.Infotainment.HMI.CurrentPage=/projection/comgooglemaps://?daddr=Jungfernstieg%201%2C%20Hamburg'
+livi-core api set 'Vehicle.Cabin.Infotainment.HMI.CurrentPage=/projection/waze://?q=Jungfernstieg%201%2C%20Hamburg&navigate=yes'
 ```
 
 ## How LIVI uses the signals
@@ -139,16 +139,16 @@ livi-core api set 'Cabin.Infotainment.HMI.CurrentPage=/projection/waze://?q=Jung
 - `HMI.IsDarkMode` is the theme of LIVI's own UI, independent of day and night.
 
 ```bash
-livi-core api publish Cabin.Infotainment.HMI.DayNightMode=DAY Cabin.Infotainment.HMI.Cluster.Ui.DayNightMode=NIGHT Cabin.Infotainment.HMI.Cluster.Map.DayNightMode=NIGHT
-livi-core api publish Cabin.Infotainment.HMI.DayNightMode=NIGHT Cabin.Infotainment.HMI.Main.Map.DayNightMode=DAY
-livi-core api publish Cabin.Infotainment.HMI.IsDarkMode=true
+livi-core api publish Vehicle.Cabin.Infotainment.HMI.DayNightMode=DAY Vehicle.Cabin.Infotainment.HMI.Cluster.Ui.DayNightMode=NIGHT Vehicle.Cabin.Infotainment.HMI.Cluster.Map.DayNightMode=NIGHT
+livi-core api publish Vehicle.Cabin.Infotainment.HMI.DayNightMode=NIGHT Vehicle.Cabin.Infotainment.HMI.Main.Map.DayNightMode=DAY
+livi-core api publish Vehicle.Cabin.Infotainment.HMI.IsDarkMode=true
 ```
 
 - `HMI.Notification` shows a notification in the cluster, with carplay Ultra and a car maker theme only. It stays until `IsOpen` is set to false or Enter closes it. `Symbol` is an SF Symbol or the name of a PNG in `~/.config/LIVI/carplay-images`.
 
 ```bash
-livi-core api publish Cabin.Infotainment.HMI.Notification.Title=Frost Cabin.Infotainment.HMI.Notification.Text="Icy roads" Cabin.Infotainment.HMI.Notification.Symbol=snowflake Cabin.Infotainment.HMI.Notification.IsOpen=true
-livi-core api publish Cabin.Infotainment.HMI.Notification.Title=LIVI Cabin.Infotainment.HMI.Notification.Symbol=example Cabin.Infotainment.HMI.Notification.IsOpen=true
+livi-core api publish Vehicle.Cabin.Infotainment.HMI.Notification.Title=Frost Vehicle.Cabin.Infotainment.HMI.Notification.Text="Icy roads" Vehicle.Cabin.Infotainment.HMI.Notification.Symbol=snowflake Vehicle.Cabin.Infotainment.HMI.Notification.IsOpen=true
+livi-core api publish Vehicle.Cabin.Infotainment.HMI.Notification.Title=LIVI Vehicle.Cabin.Infotainment.HMI.Notification.Symbol=example Vehicle.Cabin.Infotainment.HMI.Notification.IsOpen=true
 ```
 
 ## LIVI signals

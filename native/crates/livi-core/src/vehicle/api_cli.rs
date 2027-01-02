@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -40,8 +40,7 @@ livi-core api speaks VISS with a running LIVI.
            read, actuate:Vehicle.Cabin.HVAC or provide
   pin      the pin of this LIVI's certificate
 
-  Numbers, true, false and null are typed, a,b,c is a list, the leading
-  Vehicle. may be left out.
+  Numbers, true, false and null are typed, a,b,c is a list.
 
   --to        another LIVI, 127.0.0.1:6443 when absent
   --token     the token, without it one is signed here when LIVI's own key is at hand
@@ -52,12 +51,12 @@ livi-core api speaks VISS with a running LIVI.
 Every signal is listed in API.md in the LIVI repository.
 
 Examples:
-  livi-core api get Speed
-  livi-core api get Cabin.HVAC
-  livi-core api set Cabin.Infotainment.HMI.CurrentPage=/media
-  livi-core api set Cabin.HVAC.Station.Row1.Passenger.Temperature=17
-  livi-core api publish Speed=50 Powertrain.CombustionEngine.Speed=1500
-  livi-core api publish CurrentLocation.Latitude=53.5912 CurrentLocation.Longitude=10.015
+  livi-core api get Vehicle.Speed
+  livi-core api get Vehicle.Cabin.HVAC
+  livi-core api set Vehicle.Cabin.Infotainment.HMI.CurrentPage=/media
+  livi-core api set Vehicle.Cabin.HVAC.Station.Row1.Passenger.Temperature=17
+  livi-core api publish Vehicle.Speed=50 Vehicle.Powertrain.CombustionEngine.Speed=1500
+  livi-core api publish Vehicle.CurrentLocation.Latitude=53.5912 Vehicle.CurrentLocation.Longitude=10.015
   livi-core api token actuate:Vehicle.Cabin.HVAC --days 30
 ";
 const OWN_TOKEN: Duration = Duration::from_secs(600);
