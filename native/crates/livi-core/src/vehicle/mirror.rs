@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -7,7 +7,7 @@ use livi_core_proto::signals::Snapshot;
 use livi_core_proto::state::{DabStation, FmStation, Navigation, NowPlaying, Protocol, State};
 use livi_core_proto::vss::{self, paths as p};
 use p::Cabin::Infotainment::Media::{Played, Radio};
-use p::Cabin::Infotainment::Navigation::Guidance;
+use p::Cabin::Infotainment::Navigation::{Guidance, Route, SharedDestination};
 use p::CurrentLocation::GNSSReceiver as Receiver;
 use serde_json::{Value, json};
 
@@ -72,6 +72,31 @@ const GUIDANCE: [(&str, &str); 29] = [
     (Guidance::Maneuvers, "/maneuvers"),
     (Guidance::TimeToDestination, "/timeToDestination"),
     (Guidance::TimeToDestinationText, "/timeLeftText"),
+];
+
+const ROUTE: [&str; 22] = [
+    Route::CurrentLeg,
+    Route::Destination::Altitude,
+    Route::Destination::Latitude,
+    Route::Destination::Longitude,
+    Route::GeodeticSystem,
+    Route::IsSharingEnabled,
+    Route::Legs,
+    Route::Origin::Altitude,
+    Route::Origin::Latitude,
+    Route::Origin::Longitude,
+    Route::RerouteReason,
+    Route::SharingState,
+    Route::State,
+    SharedDestination::Address,
+    SharedDestination::App,
+    SharedDestination::EntryPoints,
+    SharedDestination::Identifier,
+    SharedDestination::Latitude,
+    SharedDestination::Locale,
+    SharedDestination::Longitude,
+    SharedDestination::Name,
+    SharedDestination::Radius,
 ];
 
 const RECEIVER: [(&str, &str); 24] = [
@@ -215,6 +240,7 @@ fn bare_fm(st: &FmStation) -> FmStation {
 pub struct Mirror {
     playing: Option<NowPlaying>,
     guidance: Option<(Navigation, bool)>,
+    route: Option<Snapshot>,
     dab: Option<Vec<DabStation>>,
     fm: Option<Vec<FmStation>>,
 }
@@ -233,6 +259,15 @@ impl Mirror {
         {
             guidance(&s.navigation, android_auto, out);
             self.guidance = Some((s.navigation.clone(), android_auto));
+        }
+        if self.route.as_ref() != Some(&s.route) {
+            for path in ROUTE {
+                out.insert(
+                    path.into(),
+                    fitted(path, s.route.get(path).unwrap_or(&Value::Null)),
+                );
+            }
+            self.route = Some(s.route.clone());
         }
         out.insert(
             Radio::DabStation.into(),

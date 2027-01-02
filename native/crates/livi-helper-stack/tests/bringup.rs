@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -9,6 +9,7 @@ use tokio::sync::{Notify, mpsc};
 use iap2_csm::CsmMessage;
 use iap2_csm::messages::authentication::*;
 use iap2_csm::messages::car_play::*;
+use iap2_csm::messages::destination_information::*;
 use iap2_csm::messages::identification::*;
 use iap2_csm::messages::location::*;
 use iap2_csm::messages::now_playing::*;
@@ -178,7 +179,7 @@ async fn full_bringup_sequence() {
         .unwrap();
     assert_eq!(rx.recv().await, Some(BringupEvent::Authenticated));
 
-    for expected in [0x5000, 0x5200, 0xAE00, 0x4157, 0x4154] {
+    for expected in [0x5000, 0x5200, 0xAE00, 0x4157, 0x4154, 0x10DA] {
         phone.expect(expected).await;
     }
     assert_eq!(rx.recv().await, Some(BringupEvent::Subscribed));
@@ -462,13 +463,19 @@ async fn identification_retries_without_droppable_field() {
     reject.vehicle_status_component = true;
     phone.send(reject.encode()).await.unwrap();
 
-    let retry = phone.expect(0x1D01).await;
-    assert!(
-        IdentificationInformation::decode(&retry)
-            .unwrap()
-            .vehicle_status_component
-            .is_none()
-    );
+    let retry = IdentificationInformation::decode(&phone.expect(0x1D01).await).unwrap();
+    assert!(retry.vehicle_status_component.is_none());
+    let names = |list: &[u8], id: u16| list.chunks(2).any(|b| b == id.to_be_bytes());
+    assert!(names(&retry.messages_sent_by_accessory, 0x10DA));
+    assert!(names(&retry.messages_received_from_accessory, 0x10DB));
+
+    reject.vehicle_status_component = false;
+    reject.messages_received_from_accessory = true;
+    phone.send(reject.encode()).await.unwrap();
+    let retry = IdentificationInformation::decode(&phone.expect(0x1D01).await).unwrap();
+    assert!(!names(&retry.messages_sent_by_accessory, 0x10DA));
+    assert!(!names(&retry.messages_received_from_accessory, 0x10DB));
+    assert!(names(&retry.messages_received_from_accessory, 0x5201));
 
     phone
         .send(IdentificationAccepted {}.encode())
@@ -500,7 +507,7 @@ async fn bring_up(phone: &mut PairChannel, rx: &mut mpsc::Receiver<BringupEvent>
         .await
         .unwrap();
     assert_eq!(rx.recv().await, Some(BringupEvent::Authenticated));
-    for expected in [0x5000, 0x5200, 0xAE00, 0x4157, 0x4154] {
+    for expected in [0x5000, 0x5200, 0xAE00, 0x4157, 0x4154, 0x10DA] {
         phone.expect(expected).await;
     }
     assert_eq!(rx.recv().await, Some(BringupEvent::Subscribed));
@@ -628,4 +635,46 @@ async fn a_seek_reaches_the_phone_as_the_new_elapsed_time() {
     vehicle.push_seek(62000, Some("aa:bb:cc:dd:ee:ff".into()));
     let jump = SetNowPlayingInformation::decode(&phone.expect(0x5003).await).unwrap();
     assert_eq!(jump.elapsed_ms, Some(62000));
+}
+
+#[tokio::test]
+async fn a_destination_is_handed_on_and_answered() {
+    let (accessory, mut phone) = pair();
+    let (tx, mut rx) = mpsc::channel(32);
+    tokio::spawn(run_accessory(
+        accessory,
+        MockAuth { cert: vec![0x01] },
+        identity(),
+        cp_config(),
+        tx,
+        VehicleFeed::quiet(),
+    ));
+    bring_up(&mut phone, &mut rx).await;
+
+    let at = |latitude, longitude| Coordinate {
+        latitude,
+        longitude,
+    };
+    for (entry_points, center) in [(vec![], true), (vec![at(1, 2)], false)] {
+        let sent = DestinationInformation {
+            identifier: "d1".into(),
+            display_name: None,
+            center: at(1 << 22, -(1 << 21)),
+            address: "A 1".into(),
+            entry_points,
+            threshold_m: 50,
+            locale: "de".into(),
+            source_name: Some("Maps".into()),
+        };
+        phone.send(sent.encode()).await.unwrap();
+        let status = DestinationInformationStatus::decode(&phone.expect(0x10DD).await).unwrap();
+        assert_eq!(status.identifier, "d1");
+        assert!(!status.failed);
+        let used = status.used.unwrap();
+        assert_eq!((used.center, used.entry_point), (center, !center));
+        let Some(BringupEvent::Incoming { msg_id, .. }) = rx.recv().await else {
+            panic!("the destination goes on");
+        };
+        assert_eq!(msg_id, 0x10DB);
+    }
 }

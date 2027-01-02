@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -101,6 +101,7 @@ impl Rig {
             signals: Default::default(),
             gnss: Default::default(),
             navigation: Default::default(),
+            route: Default::default(),
             system: Default::default(),
             devices: Default::default(),
             update: Default::default(),
@@ -1093,6 +1094,32 @@ async fn the_phones_climate_is_published() {
         rig.published.try_recv(),
         Ok(json!({ p::Cabin::HVAC::IsAuto: false }))
     );
+}
+
+#[tokio::test]
+async fn the_shared_route_follows_the_phone_in_front() {
+    use p::Cabin::Infotainment::Navigation::Route;
+    let mut rig = Rig::new();
+    rig.connect(1, false);
+    rig.device(2, false, "AA:BB", "cc:dd");
+    for (id, latitude) in [(1, 1.5), (2, 2.5), (9, 9.5)] {
+        let route = json!({ Route::Destination::Latitude: latitude });
+        let route = route.as_object().cloned().unwrap();
+        rig.p.on_event(CpEvent::Route { id, route });
+    }
+    let shown = |rig: &Rig| {
+        let state = rig.hub.watch().borrow().clone();
+        let mut out = Map::new();
+        crate::vehicle::mirror::Mirror::default().changed(&state, &mut out);
+        out[Route::Destination::Latitude].clone()
+    };
+    assert_eq!(shown(&rig), 1.5);
+    rig.p.activate_next();
+    assert_eq!(shown(&rig), 2.5);
+    rig.p.on_event(CpEvent::Disconnected { id: 2 });
+    assert_eq!(shown(&rig), 1.5);
+    rig.p.on_event(CpEvent::Disconnected { id: 1 });
+    assert!(shown(&rig).is_null());
 }
 
 #[tokio::test]

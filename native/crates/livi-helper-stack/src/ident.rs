@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -57,6 +57,12 @@ const RECEIVED: &[u16] = &[
     0xFFFC, 0xAE01, 0x4158, 0x4155, 0x4E0B, 0x4300,
 ];
 
+const DESTINATION_SENT: &[u16] = &[0x10DA, 0x10DC, 0x10DD];
+
+const DESTINATION_RECEIVED: &[u16] = &[0x10DB];
+
+pub const DESTINATION: &str = "destination_information";
+
 const POWER_SOURCE_UPDATE: u16 = 0xAE03;
 
 pub const DROPPABLE: &[&str] = &[
@@ -64,6 +70,7 @@ pub const DROPPABLE: &[&str] = &[
     "vehicle_information_component",
     "vehicle_status_component",
     "route_guidance_display_component",
+    DESTINATION,
 ];
 
 pub fn build_identification(
@@ -74,6 +81,11 @@ pub fn build_identification(
     let dropped = |f: &str| exclude.contains(&f);
     let wired = transport == Transport::Wired;
     let mut sent = SENT.to_vec();
+    let mut received = RECEIVED.to_vec();
+    if !dropped(DESTINATION) {
+        sent.extend(DESTINATION_SENT);
+        received.extend(DESTINATION_RECEIVED);
+    }
     if wired {
         sent.push(POWER_SOURCE_UPDATE);
     }
@@ -85,7 +97,7 @@ pub fn build_identification(
         firmware_version: "1.0.0".into(),
         hardware_version: "1.0".into(),
         messages_sent_by_accessory: ids(&sent),
-        messages_received_from_accessory: ids(RECEIVED),
+        messages_received_from_accessory: ids(&received),
         power_providing_capability: if wired {
             PowerProvidingCapability::Advanced
         } else {

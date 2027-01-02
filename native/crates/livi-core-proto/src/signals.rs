@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -129,7 +129,7 @@ impl Side {
     }
 }
 
-pub const REPORTED: [&str; 82] = [
+pub const REPORTED: [&str; 104] = [
     p::Cabin::Infotainment::HMI::Brightness,
     p::Cabin::Infotainment::HMI::Display::Gamma,
     p::Cabin::Infotainment::HMI::Display::Contrast,
@@ -203,6 +203,28 @@ pub const REPORTED: [&str; 82] = [
     p::Cabin::Infotainment::Navigation::Guidance::Maneuvers,
     p::Cabin::Infotainment::Navigation::Guidance::TimeToDestination,
     p::Cabin::Infotainment::Navigation::Guidance::TimeToDestinationText,
+    p::Cabin::Infotainment::Navigation::Route::CurrentLeg,
+    p::Cabin::Infotainment::Navigation::Route::Destination::Altitude,
+    p::Cabin::Infotainment::Navigation::Route::Destination::Latitude,
+    p::Cabin::Infotainment::Navigation::Route::Destination::Longitude,
+    p::Cabin::Infotainment::Navigation::Route::GeodeticSystem,
+    p::Cabin::Infotainment::Navigation::Route::IsSharingEnabled,
+    p::Cabin::Infotainment::Navigation::Route::Legs,
+    p::Cabin::Infotainment::Navigation::Route::Origin::Altitude,
+    p::Cabin::Infotainment::Navigation::Route::Origin::Latitude,
+    p::Cabin::Infotainment::Navigation::Route::Origin::Longitude,
+    p::Cabin::Infotainment::Navigation::Route::RerouteReason,
+    p::Cabin::Infotainment::Navigation::Route::SharingState,
+    p::Cabin::Infotainment::Navigation::Route::State,
+    p::Cabin::Infotainment::Navigation::SharedDestination::Address,
+    p::Cabin::Infotainment::Navigation::SharedDestination::App,
+    p::Cabin::Infotainment::Navigation::SharedDestination::EntryPoints,
+    p::Cabin::Infotainment::Navigation::SharedDestination::Identifier,
+    p::Cabin::Infotainment::Navigation::SharedDestination::Latitude,
+    p::Cabin::Infotainment::Navigation::SharedDestination::Locale,
+    p::Cabin::Infotainment::Navigation::SharedDestination::Longitude,
+    p::Cabin::Infotainment::Navigation::SharedDestination::Name,
+    p::Cabin::Infotainment::Navigation::SharedDestination::Radius,
     p::Cabin::Infotainment::SmartphoneProjection::ActiveMode,
     p::Cabin::Infotainment::SmartphoneProjection::IsCallActive,
     p::Cabin::Infotainment::SmartphoneProjection::IsMediaPlaying,

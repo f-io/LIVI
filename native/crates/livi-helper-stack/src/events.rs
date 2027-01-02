@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use iap2_csm::CsmMessage;
 use iap2_csm::messages::communications::CallStateUpdate;
 use iap2_csm::messages::communications::CommunicationsUpdate;
+use iap2_csm::messages::destination_information::DestinationInformation;
 use iap2_csm::messages::device_notifications::DeviceTimeUpdate;
 use iap2_csm::messages::now_playing::{NowPlayingUpdate, PlaybackStatus};
 use iap2_csm::messages::power::PowerUpdate;
@@ -14,7 +15,8 @@ use iap2_csm::messages::route_guidance::{
     LaneGuidanceInformation, RouteGuidanceManeuverUpdate, RouteGuidanceUpdate,
 };
 use livi_core_proto::helper_events::{
-    CallPhase, DeviceSource, HelperEvent, HelperKind, NavigationPatch, NowPlayingPatch, Turn,
+    CallPhase, Destination, DeviceSource, HelperEvent, HelperKind, NavigationPatch,
+    NowPlayingPatch, Turn,
 };
 use livi_core_proto::state::{Lane, LaneGuidance, Maneuver};
 
@@ -206,8 +208,25 @@ pub fn phone_event(frame: &[u8]) -> Option<HelperKind> {
         0x4158 => cellular(frame),
         0x4155 => call(frame),
         0x4E0B => utc_offset(frame),
+        0x10DB => destination(frame),
         _ => None,
     }
+}
+
+fn destination(frame: &[u8]) -> Option<HelperKind> {
+    let m = DestinationInformation::decode(frame).ok()?;
+    let (latitude, longitude) = m.center.degrees();
+    Some(HelperKind::Destination(Box::new(Destination {
+        identifier: m.identifier,
+        name: m.display_name,
+        address: m.address,
+        latitude,
+        longitude,
+        radius: m.threshold_m,
+        entry_points: m.entry_points.iter().map(|p| p.degrees()).collect(),
+        locale: m.locale,
+        app: m.source_name,
+    })))
 }
 
 fn now_playing(frame: &[u8]) -> Option<HelperKind> {
@@ -330,6 +349,39 @@ fn lane_guidance(g: &LaneGuidanceInformation) -> LaneGuidance {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_destination_comes_in_degrees() {
+        use iap2_csm::messages::destination_information::Coordinate;
+        use livi_core_proto::vss;
+
+        let m = DestinationInformation {
+            identifier: "d1".into(),
+            display_name: Some("Harbor".into()),
+            center: Coordinate {
+                latitude: 53 << 22 | 1 << 21,
+                longitude: -(1 << 21),
+            },
+            address: "A 1\nB".into(),
+            entry_points: vec![Coordinate {
+                latitude: 1 << 22,
+                longitude: 2 << 22,
+            }],
+            threshold_m: 50,
+            locale: "de".into(),
+            source_name: None,
+        };
+        let Some(HelperKind::Destination(d)) = phone_event(&m.encode()) else {
+            panic!("a destination");
+        };
+        assert_eq!((d.latitude, d.longitude), (53.5, -0.5));
+        assert_eq!(d.entry_points, [(1.0, 2.0)]);
+        let signals = d.signals();
+        assert_eq!(signals.len(), 9);
+        for (path, v) in &signals {
+            vss::check(path, v).unwrap();
+        }
+    }
 
     fn turn(index: u16, kind: u8, road: &str) -> RouteGuidanceManeuverUpdate {
         RouteGuidanceManeuverUpdate {

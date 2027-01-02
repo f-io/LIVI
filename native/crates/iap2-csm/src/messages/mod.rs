@@ -1,10 +1,11 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
 pub mod authentication;
 pub mod car_play;
 pub mod communications;
+pub mod destination_information;
 pub mod device_notifications;
 pub mod eap;
 pub mod identification;

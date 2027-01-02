@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -31,7 +31,7 @@ pub use cluster::*;
 use driving::*;
 pub use engines::*;
 pub use media::*;
-use navigation::*;
+pub use navigation::*;
 use resources::*;
 use settings::*;
 use units::*;
@@ -579,6 +579,7 @@ pub struct VehicleState {
     images: BTreeSet<String>,
     history: Vec<HistoryEntry>,
     hidden_by_phone: Vec<u64>,
+    route_written: bool,
     zone_ready: bool,
     gauges: Snapshot,
     left_hand_drive: bool,
@@ -623,6 +624,7 @@ impl VehicleState {
             images: BTreeSet::new(),
             history: Vec::new(),
             hidden_by_phone: Vec::new(),
+            route_written: false,
             zone_ready: false,
             gauges: Snapshot::new(),
             left_hand_drive: true,
@@ -1291,6 +1293,7 @@ impl VehicleState {
                 entry.hidden = true;
                 self.hidden_by_phone.push(entry.id);
             }
+            self.route_written |= ROUTE.iter().any(|(_, at)| *at == iid);
             self.values.insert(iid, v.clone());
             if self.followed.contains(&iid) {
                 changed.push((Value::Int(iid), v.clone()));

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -637,6 +637,7 @@ mod tests {
             signals: Default::default(),
             gnss: Default::default(),
             navigation: Default::default(),
+            route: Default::default(),
             system: Default::default(),
             devices: Default::default(),
             update: Default::default(),

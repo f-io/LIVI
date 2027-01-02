@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -36,7 +36,7 @@ use crate::timing::ntp64_now;
 use crate::timing_sync::TimingSync;
 use crate::ui_sync;
 use crate::vehicle_state::{
-    self, Climate, Gauges, HistoryEntry, Lane, Notice, Radio, RadioCommand, StreamLevels,
+    self, Climate, Gauges, HistoryEntry, Lane, Notice, Radio, RadioCommand, Route, StreamLevels,
     VehicleState,
 };
 use crate::video_playback;
@@ -260,6 +260,7 @@ pub enum StackEvent {
         name: &'static str,
         level: f64,
     },
+    Route(Route),
     Cluster(ui_sync::PhoneChoice),
     Closed {
         was_active: bool,

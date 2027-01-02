@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -69,6 +69,7 @@ impl<M: Media> Conn<M> {
         let answers = state.handle(lane, message);
         let commands = state.take_radio_commands();
         let hidden = state.take_hidden_by_phone();
+        let route = state.take_route();
         let open = state.notice_open();
         if state.take_zone_ready() {
             self.notice_ready = false;
@@ -83,6 +84,9 @@ impl<M: Media> Conn<M> {
         }
         self.report_climate();
         self.report_volume();
+        if let Some(route) = route {
+            self.emit(StackEvent::Route(route));
+        }
         for c in commands {
             self.emit(StackEvent::Radio(c));
         }

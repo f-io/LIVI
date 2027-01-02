@@ -1,11 +1,13 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
 
 use crate::picture::Picture;
 use crate::state::{LaneGuidance, Maneuver, Navigation, NowPlaying, Repeat};
+use crate::vss::paths::Cabin::Infotainment::Navigation::SharedDestination as At;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -118,6 +120,51 @@ pub enum HelperKind {
     NowPlaying(NowPlayingPatch),
     #[serde(rename = "navigation")]
     Navigation(Box<NavigationPatch>),
+    #[serde(rename = "destination")]
+    Destination(Box<Destination>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Destination {
+    pub identifier: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub address: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub radius: u32,
+    pub entry_points: Vec<(f64, f64)>,
+    pub locale: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+}
+
+impl Destination {
+    pub fn signals(self) -> Map<String, Value> {
+        let entries = (!self.entry_points.is_empty()).then(|| {
+            self.entry_points
+                .iter()
+                .map(|(latitude, longitude)| {
+                    json!({ "latitude": latitude, "longitude": longitude }).to_string()
+                })
+                .collect::<Vec<_>>()
+        });
+        [
+            (At::Address, self.address.into()),
+            (At::App, self.app.into()),
+            (At::EntryPoints, entries.into()),
+            (At::Identifier, self.identifier.into()),
+            (At::Latitude, self.latitude.into()),
+            (At::Locale, self.locale.into()),
+            (At::Longitude, self.longitude.into()),
+            (At::Name, self.name.into()),
+            (At::Radius, self.radius.into()),
+        ]
+        .map(|(path, v): (&str, Value)| (path.to_string(), v))
+        .into_iter()
+        .collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -352,6 +399,8 @@ mod tests {
             json!({ "type": "call", "phase": "ringing", "number": "123" }),
             json!({ "type": "nowplaying", "title": "Song", "cid": "c1" }),
             json!({ "type": "nowplaying", "artwork": "AAEC" }),
+            json!({ "type": "destination", "identifier": "d", "address": "A 1", "latitude": 1.5,
+                "longitude": -2.5, "radius": 50, "entryPoints": [[1.25, -2.25]], "locale": "de" }),
             json!({ "type": "navigation", "status": 1, "turn": { "maneuverType": 4, "turnSide": null, "junctionType": null, "turnAngle": null, "afterRoadName": "A9" } }),
         ] {
             let ev = read(v.clone());

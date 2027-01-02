@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -2375,4 +2375,52 @@ fn cluster_signals_follow_the_published_signals() {
         value(&state, TRANSMISSION),
         Some(Value::Int(i64::from(b'N')))
     );
+}
+
+#[test]
+fn the_shared_route_is_handed_on() {
+    use p::Cabin::Infotainment::Navigation::Route;
+    let mut state = VehicleState::new(false, "9.5.0", "");
+    let at = |latitude, longitude| {
+        dict([
+            ("latitude", Value::Real(latitude)),
+            ("longitude", Value::Real(longitude)),
+            ("altitude", Value::Int(7)),
+        ])
+    };
+    let leg = dict([
+        ("identifier", Value::str("a")),
+        ("coordinates", Value::Array(vec![at(1.5, 2.5)])),
+    ]);
+    assert_eq!(state.take_route(), None);
+    let written = by_iid(&[
+        (259, Value::Int(0)),
+        (260, Value::Array(vec![leg])),
+        (262, Value::Bool(true)),
+        (266, at(3.5, -4.5)),
+        (268, Value::Null),
+    ]);
+    state.handle(Lane::High, &command("writeRequest", written));
+    let route = state.take_route().unwrap();
+    assert_eq!(route[Route::CurrentLeg], 0);
+    assert_eq!(route[Route::IsSharingEnabled], true);
+    assert_eq!(route[Route::Destination::Latitude], 3.5);
+    assert_eq!(route[Route::Destination::Longitude], -4.5);
+    assert_eq!(route[Route::Destination::Altitude], 7.0);
+    assert!(route[Route::Origin::Latitude].is_null());
+    assert!(route[Route::State].is_null());
+    let leg: serde_json::Value =
+        serde_json::from_str(route[Route::Legs][0].as_str().unwrap()).unwrap();
+    assert_eq!(leg["identifier"], "a");
+    assert_eq!(leg["coordinates"][0]["longitude"], 2.5);
+    for (path, v) in &route {
+        livi_core_proto::vss::check(path, v).unwrap();
+    }
+    assert_eq!(state.take_route(), None);
+
+    let ended = by_iid(&[(260, Value::Null), (266, Value::Null)]);
+    state.handle(Lane::High, &command("writeRequest", ended));
+    let route = state.take_route().unwrap();
+    assert!(route[Route::Legs].is_null());
+    assert!(route[Route::Destination::Latitude].is_null());
 }

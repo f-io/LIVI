@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -16,7 +16,7 @@ use crate::helper_sock::Feed;
 use crate::media::Media;
 use crate::net::{host_of, norm_host};
 use crate::stack::{self, AudioProfile, ScreenCodec, StackCmd, StackCtx, StackEvent, Surface};
-use crate::vehicle_state::{Climate, Gauges, Radio, RadioCommand, StreamLevels};
+use crate::vehicle_state::{Climate, Gauges, Radio, RadioCommand, Route, StreamLevels};
 
 const RESTART_FIRST: Duration = Duration::from_millis(500);
 const RESTART_EVERY: Duration = Duration::from_millis(1000);
@@ -138,6 +138,10 @@ pub enum CpEvent {
         id: SessionId,
         name: &'static str,
         level: f64,
+    },
+    Route {
+        id: SessionId,
+        route: Route,
     },
     Cluster {
         id: SessionId,
@@ -514,6 +518,7 @@ impl<M: Media> Manager<M> {
                 }
             }
             StackEvent::Volume { name, level } => self.emit(CpEvent::Volume { id, name, level }),
+            StackEvent::Route(route) => self.emit(CpEvent::Route { id, route }),
             StackEvent::Cluster(choice) => self.emit(CpEvent::Cluster { id, choice }),
             StackEvent::Radio(command) => self.emit(CpEvent::Radio { id, command }),
             StackEvent::DisableBluetooth(device) => {
@@ -968,7 +973,9 @@ impl<M: Media> Manager<M> {
                 };
                 self.emit(CpEvent::Call { id, phase });
             }
-            event @ (HelperKind::Navigation(_) | HelperKind::NowPlaying(_)) => {
+            event @ (HelperKind::Navigation(_)
+            | HelperKind::NowPlaying(_)
+            | HelperKind::Destination(_)) => {
                 self.emit(CpEvent::Metadata { id, event });
             }
             _ => {}

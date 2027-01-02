@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -378,7 +378,7 @@ impl Projection {
             position: position.map_or(0, |i| i as u32 + 1),
             total: self.sessions.len() as u32,
         };
-        let (now_playing, video_playback, mut navigation) = self
+        let (now_playing, video_playback, mut navigation, route) = self
             .active()
             .map(|s| {
                 (
@@ -388,6 +388,7 @@ impl Projection {
                     },
                     s.video_playback,
                     s.navigation.clone(),
+                    s.route.clone(),
                 )
             })
             .unwrap_or_default();
@@ -420,6 +421,7 @@ impl Projection {
             s.sessions = sessions;
             s.video_playback = video_playback;
             s.navigation = navigation;
+            s.route = route;
             s.devices = list;
             s.cluster = self.cluster.clone();
         });

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -180,6 +180,7 @@ struct Entry {
     now_playing: NowPlaying,
     video_playback: Option<VideoPlayback>,
     navigation: Navigation,
+    route: Map<String, Value>,
 }
 
 impl Entry {
@@ -196,6 +197,7 @@ impl Entry {
             now_playing: NowPlaying::default(),
             video_playback: None,
             navigation: Navigation::default(),
+            route: Map::new(),
         };
         entry.device.merge(device);
         entry

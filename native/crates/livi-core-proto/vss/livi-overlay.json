@@ -710,6 +710,161 @@
                       }
                     },
                     "description": "LIVI overlay."
+                  },
+                  "Route": {
+                    "type": "branch",
+                    "children": {
+                      "CurrentLeg": {
+                        "type": "sensor",
+                        "datatype": "uint32",
+                        "description": "Index of the current leg in Legs."
+                      },
+                      "Destination": {
+                        "type": "branch",
+                        "children": {
+                          "Altitude": {
+                            "type": "sensor",
+                            "datatype": "double",
+                            "unit": "m",
+                            "description": "Altitude of the destination."
+                          },
+                          "Latitude": {
+                            "type": "sensor",
+                            "datatype": "double",
+                            "unit": "degrees",
+                            "min": -90,
+                            "max": 90,
+                            "description": "Latitude of the destination."
+                          },
+                          "Longitude": {
+                            "type": "sensor",
+                            "datatype": "double",
+                            "unit": "degrees",
+                            "min": -180,
+                            "max": 180,
+                            "description": "Longitude of the destination."
+                          }
+                        },
+                        "description": "LIVI overlay."
+                      },
+                      "GeodeticSystem": {
+                        "type": "sensor",
+                        "datatype": "uint8",
+                        "description": "Geodetic system of the positions, as the phone numbers it."
+                      },
+                      "IsSharingEnabled": {
+                        "type": "sensor",
+                        "datatype": "boolean",
+                        "description": "Whether the user shares routes with the car."
+                      },
+                      "Legs": {
+                        "type": "sensor",
+                        "datatype": "string[]",
+                        "description": "Legs of the route, one JSON object each."
+                      },
+                      "Origin": {
+                        "type": "branch",
+                        "children": {
+                          "Altitude": {
+                            "type": "sensor",
+                            "datatype": "double",
+                            "unit": "m",
+                            "description": "Altitude of the origin."
+                          },
+                          "Latitude": {
+                            "type": "sensor",
+                            "datatype": "double",
+                            "unit": "degrees",
+                            "min": -90,
+                            "max": 90,
+                            "description": "Latitude of the origin."
+                          },
+                          "Longitude": {
+                            "type": "sensor",
+                            "datatype": "double",
+                            "unit": "degrees",
+                            "min": -180,
+                            "max": 180,
+                            "description": "Longitude of the origin."
+                          }
+                        },
+                        "description": "LIVI overlay."
+                      },
+                      "RerouteReason": {
+                        "type": "sensor",
+                        "datatype": "uint8",
+                        "description": "Why the route changed, as the phone numbers it."
+                      },
+                      "SharingState": {
+                        "type": "sensor",
+                        "datatype": "uint8",
+                        "description": "State of the route sharing, as the phone numbers it."
+                      },
+                      "State": {
+                        "type": "sensor",
+                        "datatype": "uint8",
+                        "description": "State of the route, as the phone numbers it: 0 none, 1 set, 2 arrived, 3 loading, 4 locating, 5 rerouting, 6 on the way to the route."
+                      }
+                    },
+                    "description": "LIVI overlay."
+                  },
+                  "SharedDestination": {
+                    "type": "branch",
+                    "children": {
+                      "Address": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Address of the destination, its lines apart by newlines."
+                      },
+                      "App": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "App the destination comes from."
+                      },
+                      "EntryPoints": {
+                        "type": "sensor",
+                        "datatype": "string[]",
+                        "description": "Places to enter the destination, one JSON object each."
+                      },
+                      "Identifier": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Identifier of the destination."
+                      },
+                      "Latitude": {
+                        "type": "sensor",
+                        "datatype": "double",
+                        "unit": "degrees",
+                        "min": -90,
+                        "max": 90,
+                        "description": "Latitude of the center of the destination."
+                      },
+                      "Locale": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Locale of the address."
+                      },
+                      "Longitude": {
+                        "type": "sensor",
+                        "datatype": "double",
+                        "unit": "degrees",
+                        "min": -180,
+                        "max": 180,
+                        "description": "Longitude of the center of the destination."
+                      },
+                      "Name": {
+                        "type": "sensor",
+                        "datatype": "string",
+                        "description": "Name of the destination."
+                      },
+                      "Radius": {
+                        "type": "sensor",
+                        "datatype": "uint32",
+                        "unit": "m",
+                        "description": "How far the place of the address may be from the center."
+                      }
+                    },
+                    "description": "LIVI overlay."
                   }
                 },
                 "description": "LIVI overlay."

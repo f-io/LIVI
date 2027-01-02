@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -26,6 +26,8 @@ pub struct State {
     #[serde(default)]
     pub video_caption: String,
     pub navigation: Navigation,
+    #[serde(default)]
+    pub route: Map<String, Value>,
     pub system: System,
     pub devices: Vec<DeviceView>,
     pub cameras: Vec<CameraView>,
@@ -86,6 +88,7 @@ impl State {
             "videoTracks" => self.video_tracks = read(value)?,
             "videoCaption" => self.video_caption = read(value)?,
             "navigation" => self.navigation = read(value)?,
+            "route" => self.route = read(value)?,
             "system" => self.system = read(value)?,
             "devices" => self.devices = read(value)?,
             "cameras" => self.cameras = read(value)?,

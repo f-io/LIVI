@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -13,6 +13,7 @@ use iap2_csm::CsmMessage;
 use iap2_csm::messages::authentication::*;
 use iap2_csm::messages::car_play::*;
 use iap2_csm::messages::communications::*;
+use iap2_csm::messages::destination_information::*;
 use iap2_csm::messages::identification::*;
 use iap2_csm::messages::location::*;
 use iap2_csm::messages::now_playing::*;
@@ -22,7 +23,7 @@ use iap2_csm::messages::wifi::*;
 use livi_wifi::{Channel, OnAir, Security};
 
 use crate::framing::frame_msg_id;
-use crate::ident::{DROPPABLE, Identity, Theme, Transport, build_identification};
+use crate::ident::{DESTINATION, DROPPABLE, Identity, Theme, Transport, build_identification};
 use crate::vehicle::{Fuels, LocationTypes, VehicleFeed, VehicleStatus};
 use crate::{AsyncAuth, ControlChannel, net};
 
@@ -114,8 +115,8 @@ impl core::fmt::Display for BringupError {
 
 impl std::error::Error for BringupError {}
 
-fn subscriptions() -> Vec<Vec<u8>> {
-    vec![
+fn subscriptions(destinations: bool) -> Vec<Vec<u8>> {
+    let mut out = vec![
         StartNowPlayingUpdates {
             media_item_attributes: Some(StartMediaItemAttributes {
                 persistent_id: false,
@@ -175,7 +176,26 @@ fn subscriptions() -> Vec<Vec<u8>> {
             start_timestamp: false,
         }
         .encode(),
-    ]
+    ];
+    if destinations {
+        out.push(StartDestinationInformation { source_name: true }.encode());
+    }
+    out
+}
+
+fn destination_taken(frame: &[u8]) -> Option<Vec<u8>> {
+    let m = DestinationInformation::decode(frame).ok()?;
+    let entry_point = !m.entry_points.is_empty();
+    let status = DestinationInformationStatus {
+        identifier: m.identifier,
+        failed: false,
+        used: Some(DestinationParametersUsed {
+            center: !entry_point,
+            address: false,
+            entry_point,
+        }),
+    };
+    Some(status.encode())
 }
 
 async fn recv<C: ControlChannel>(ch: &mut C) -> Result<Vec<u8>, BringupError> {
@@ -186,7 +206,7 @@ async fn run_identification<C: ControlChannel>(
     ch: &mut C,
     id: &Identity,
     transport: Transport,
-) -> Result<(), BringupError> {
+) -> Result<bool, BringupError> {
     let mut exclude: Vec<&str> = Vec::new();
     loop {
         let frame = recv(ch).await?;
@@ -197,7 +217,7 @@ async fn run_identification<C: ControlChannel>(
                     .await
                     .map_err(|_| BringupError::Channel)?;
             }
-            Some(0x1D02) => return Ok(()),
+            Some(0x1D02) => return Ok(!exclude.contains(&DESTINATION)),
             Some(0x1D03) => {
                 let rejected = IdentificationRejected::decode(&frame)
                     .map_err(|e| BringupError::Identification(e.to_string()))?;
@@ -243,6 +263,10 @@ fn flagged_fields(r: &IdentificationRejected) -> Vec<&'static str> {
         "vehicle_information_component",
     );
     push(r.vehicle_status_component, "vehicle_status_component");
+    push(
+        r.messages_sent_by_accessory || r.messages_received_from_accessory,
+        DESTINATION,
+    );
     out
 }
 
@@ -466,9 +490,15 @@ pub async fn run_accessory<C: ControlChannel, A: AsyncAuth>(
     events: mpsc::Sender<BringupEvent>,
     mut vehicle: VehicleFeed,
 ) {
-    if let Err(e) = run_identification(&mut ch, &id, cp.transport).await {
-        let _ = events.send(BringupEvent::Failed(e.to_string())).await;
-        return;
+    let destinations = match run_identification(&mut ch, &id, cp.transport).await {
+        Ok(destinations) => destinations,
+        Err(e) => {
+            let _ = events.send(BringupEvent::Failed(e.to_string())).await;
+            return;
+        }
+    };
+    if !destinations {
+        println!("[cp] the phone takes no destination messages, going on without");
     }
     let _ = events.send(BringupEvent::Identified).await;
 
@@ -490,7 +520,7 @@ pub async fn run_accessory<C: ControlChannel, A: AsyncAuth>(
         }
     }
 
-    for sub in subscriptions() {
+    for sub in subscriptions(destinations) {
         if ch.send(sub).await.is_err() {
             let _ = events.send(BringupEvent::Closed).await;
             return;
@@ -590,6 +620,15 @@ pub async fn run_accessory<C: ControlChannel, A: AsyncAuth>(
                     break;
                 }
             }
+            0x10DB => match destination_taken(&frame) {
+                Some(status) => {
+                    println!("[cp] the phone sent a destination");
+                    if ch.send(status).await.is_err() {
+                        break;
+                    }
+                }
+                None => eprintln!("[cp] the phone sent a destination LIVI cannot read"),
+            },
             0xA102 => {
                 status_wanted = false;
                 println!("[cp] vehicle status: stopped");

@@ -281,6 +281,9 @@ fn document() -> String {
          - `Media.Played.ArtworkURI` and `Navigation.Guidance.ImageURI` are paths on this server, \
          for example `https://livi.local:6443/_livi/image/...`. They return the image itself.\n\
          - `Navigation.Guidance` carries the route guidance of carplay and android auto.\n\
+         - `Navigation.Route` carries the route an iPhone shares with the car. It stays empty \
+         without consent on the phone, or if the app or the region does not support it.\n\
+         - `Navigation.SharedDestination` carries the last destination an iPhone sent to the car.\n\
          - A list such as `Navigation.Guidance.Maneuvers` is an array of strings, each one a \
          JSON object.\n\
          - `LowVoltageSystemState` changing to `OFF` saves the last source and its position for the \

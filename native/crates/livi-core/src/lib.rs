@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -155,6 +155,7 @@ pub async fn run(
         signals: Default::default(),
         gnss: Default::default(),
         navigation: Default::default(),
+        route: Default::default(),
         system: livi_core_proto::state::System {
             start_page: start,
             ..Default::default()

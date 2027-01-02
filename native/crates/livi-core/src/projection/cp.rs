@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025-2026 Lasse Heitgres
+// SPDX-FileCopyrightText: 2025-2027 Lasse Heitgres
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms: see NOTICE
 
@@ -151,6 +151,20 @@ impl Projection {
                 self.cp_signals.phone_shows(&climate);
                 let _ = self.publish.send(serde_json::Value::Object(climate));
             }
+            CpEvent::Route { id, route } => {
+                let link = Link::Cp(id);
+                if let Some(entry) = self
+                    .sessions
+                    .iter_mut()
+                    .chain(&mut self.waiting)
+                    .find(|s| s.link == link)
+                {
+                    entry.route.extend(route);
+                }
+                if self.is_active(link) {
+                    self.publish();
+                }
+            }
             CpEvent::NotificationClosed { .. } => {
                 let _ = self
                     .publish
@@ -299,6 +313,7 @@ impl Projection {
         };
         match event {
             HelperKind::Navigation(patch) => patch.apply_to(&mut entry.navigation),
+            HelperKind::Destination(sent) => entry.route.extend(sent.signals()),
             HelperKind::NowPlaying(patch) => patch.apply_to(&mut entry.now_playing),
             _ => return,
         }
