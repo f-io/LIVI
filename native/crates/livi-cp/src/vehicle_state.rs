@@ -1291,8 +1291,8 @@ impl VehicleState {
                 entry.hidden = true;
                 self.hidden_by_phone.push(entry.id);
             }
-            let before = self.values.insert(iid, v.clone());
-            if before.as_ref() != Some(v) && self.followed.contains(&iid) {
+            self.values.insert(iid, v.clone());
+            if self.followed.contains(&iid) {
                 changed.push((Value::Int(iid), v.clone()));
             }
         }

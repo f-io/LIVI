@@ -181,11 +181,12 @@ fn the_phone_reads_follows_and_writes() {
     );
 
     let same = by_iid(&[(262, Value::Bool(true))]);
+    let answers = state.handle(Lane::High, &command("writeRequest", same.clone()));
+    assert_eq!(answers.len(), 2);
     assert_eq!(
-        state
-            .handle(Lane::High, &command("writeRequest", same))
-            .len(),
-        1
+        opened(&answers[1].1).get("values"),
+        Some(&same),
+        "the phone waits for every write to be confirmed"
     );
     let unfollowed = by_iid(&[(266, Value::Dict(Vec::new()))]);
     assert_eq!(
